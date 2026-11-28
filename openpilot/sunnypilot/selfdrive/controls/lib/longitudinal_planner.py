@@ -37,7 +37,7 @@ class LongitudinalPlannerSP:
     self.e2e_alerts_helper = E2EAlertsHelper(profile.green_light)
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
-    self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed)
+    self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
     self.accel_boost_sp = AccelBoostSP()
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     self._follow_prev = False

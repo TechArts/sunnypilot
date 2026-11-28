@@ -208,7 +208,7 @@ class TestPassthrough(unittest.TestCase):
     out = _ccnc_0x161(passthrough_lat=True, msg_161=self._camera())
     self.assertEqual((out["LFA_ICON"], out["LKA_ICON"], out["CENTERLINE"], out["LANELINE_LEFT"], out["LANELINE_RIGHT"], out["LCA_LEFT_ICON"]),
                      (2, 4, 1, 6, 6, 2))
-    self.assertEqual((out["SETSPEED_HUD"], out["SETSPEED"], out["DISTANCE"]), (1, 1, 4))  # cruise is still ours (main on, standby)
+    self.assertEqual((out["SETSPEED_HUD"], out["SETSPEED"], out["DISTANCE"]), (1, 1, 2))  # cruise is still ours (main on, standby, our bars)
 
   def test_lateral_is_ours_without_passthrough(self):
     out = _ccnc_0x161(msg_161=self._camera())
@@ -219,6 +219,78 @@ class TestPassthrough(unittest.TestCase):
     cam.update({"ALERTS_1": 3, "ALERTS_2": 7})
     out = _ccnc_0x161(passthrough_lat=True, msg_161=cam)
     self.assertEqual((out["ALERTS_1"], out["ALERTS_2"]), (3, 7))
+
+
+class TestDistancePopup(unittest.TestCase):
+  """CcncCarController.update frame by frame: the "Distance N" pop-up (ALERTS_3 7..10) and the DISTANCE icon always show the same level,
+  openpilot's personality (leadDistanceBars 1..3), never the camera's own 4-level gap (route b3 segment 3, 2026-11-28: the camera stepped
+  3 -> 2 -> 1 -> 4 and its pop-up reached the dash as "Distance 4" next to a 1-bar icon)."""
+
+  def setUp(self):
+    self.cc, self.cs = _carcontroller()
+    self.cs.out = structs.CarState(vEgo=20.0, vCruiseCluster=100.0)
+    self.cs.mdps = {"MDPS_ADASAciActvSta_Lv2": 1}
+    self.cs.lfa_alt = {"COUNTER": 100, "ADAS_ActvACILvl2Sta": 2}
+    self.cs.cruise_info = {"COUNTER": 50, "MainMode_ACC": 1}
+    self.cs.cruise_buttons_msg = _defaults("CRUISE_BUTTONS")
+    self.cs.speed_limiter_request = self.cs.speed_limiter_on = False
+    self.cs.msg_161, self.cs.msg_162 = _defaults("CCNC_0x161"), _defaults("CCNC_0x162")
+    self.cs.main_cruise_enabled = True
+    self.cc.mads = MadsDataSP(True, False, False, True)
+    self.frame = 0
+
+  def _run(self, frames, bars, enabled, camera_popup=0):
+    """Steps the controller `frames` frames; returns the (ALERTS_3, DISTANCE) of every 0x161 sent."""
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_3=camera_popup, DISTANCE=camera_popup - 6 if camera_popup else 4)
+    cc = structs.CarControl(enabled=enabled)
+    cc.hudControl.leadDistanceBars = bars
+    out = []
+    for _ in range(frames):
+      self.cc.frame = self.frame
+      for m in CcncCarController.update(self.cc, self.cs, cc):
+        if m[0] == 0x161:
+          parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], m[2])
+          parser.update([(0, [m])])
+          out.append((parser.vl["CCNC_0x161"]["ALERTS_3"], parser.vl["CCNC_0x161"]["DISTANCE"]))
+      self.frame += 1
+    return out
+
+  def assertInSync(self, out, bars, popup):
+    self.assertTrue(out)
+    for alerts_3, distance in out:
+      self.assertEqual(distance, bars)
+      self.assertEqual(alerts_3, 6 + bars if popup else 0)
+
+  def test_route_b3_presses(self):
+    self._run(10, 1, False)  # standby, aggressive, the camera at its 3
+    self.assertInSync(self._run(100, 1, True, camera_popup=9), 1, True)  # engage: the camera's "Distance 3", ours 1
+    self.assertInSync(self._run(300, 1, True), 1, True)  # 4 s after engaging
+    self.assertInSync(self._run(100, 1, True), 1, False)
+    # each press: openpilot 1 -> 3 -> 2 -> 1 (relaxed, standard, aggressive), the camera 3 -> 2 -> 1 -> 4
+    for bars, camera in ((3, 8), (2, 7), (1, 10)):
+      with self.subTest(bars=bars, camera=camera):
+        self.assertInSync(self._run(100, bars, True, camera_popup=camera), bars, True)
+    self.assertInSync(self._run(300, 1, True, camera_popup=10), 1, True)
+    self.assertInSync(self._run(100, 1, True, camera_popup=10), 1, False)  # the camera's late pop-up never reaches the dash
+
+  def test_standby_press(self):
+    """Main on, not engaged: the press still steps openpilot's personality, so the icon and the pop-up are ours too."""
+    self.assertInSync(self._run(10, 3, False), 3, False)
+    self.assertInSync(self._run(400, 2, False, camera_popup=10), 2, True)
+    self.assertInSync(self._run(50, 2, False, camera_popup=10), 2, False)
+
+  def test_a_stock_alert_on_alerts_3_still_wins(self):
+    self._run(10, 2, False)
+    out = self._run(20, 2, True, camera_popup=0)
+    self.assertEqual(out[-1], (8, 2))
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_3=19)  # "Conditions not met"
+    cc = structs.CarControl(enabled=True)
+    cc.hudControl.leadDistanceBars = 2
+    self.cc.frame = self.frame + (5 - self.frame % 5) % 5
+    m = next(m for m in CcncCarController.update(self.cc, self.cs, cc) if m[0] == 0x161)
+    parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], m[2])
+    parser.update([(0, [m])])
+    self.assertEqual(parser.vl["CCNC_0x161"]["ALERTS_3"], 19)
 
 
 class TestHandbackDash(unittest.TestCase):

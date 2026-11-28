@@ -118,9 +118,11 @@ class SpeedLimit:
 
 @dataclass(frozen=True)
 class OverSpeed:
-  """Over-speed chime timing (the margin is the SpeedLimitOverSpeedAlert param)."""
+  """Over-speed chime timing; the margin is the SpeedLimitOverSpeedAlert param (0 = chime off)."""
   hold_s: float = _num(2.0, 0.5, 10.0)
   rearm_clear_s: float = _num(5.0, 1.0, 30.0)
+  # margin over a freeway limit (at or above speed_limit.freeway_min_mph; km/h display: 90), display units like the param; 0 = the param's margin
+  freeway_margin_mph: int = _num(0, 0, 30)
 
 
 @dataclass(frozen=True)

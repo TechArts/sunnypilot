@@ -37,6 +37,9 @@ LCA_ARROW_SHOWN = 2  # the value the pre-port build sent (route-verified lane-ch
 LANE_POSITION_CENTRE = 15  # LANELINE_*_POSITION: 0..30 across the lane picture, 15 + 15 = centred
 # steering angle / 4.5 (-15..15) -> LANELINE_CURVATURE (14..0 left, 31, 15..30 right; 15 straight)
 LANELINE_CURVATURE = {i: (31 if i == -1 else 13 - abs(i + 15)) if i < 0 else 15 + i for i in range(-15, 16)}
+# ALERTS_3 7..10: the "Distance 1".."Distance 4" pop-up. The camera shows its own 4-level gap (4 -> 3 -> 2 -> 1 -> 4 on each distance press, on
+# engage); with openpilot long the pop-up is openpilot's personality (leadDistanceBars 1..3), the same level as the DISTANCE icon.
+ALERTS_3_DISTANCE_1, ALERTS_3_DISTANCE_4 = 7, 10
 
 
 def lane_line_positions(msg_1b5) -> tuple[int, int]:
@@ -173,14 +176,17 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
     stop_distance = float(np.interp(v_ego, STOP_DISTANCE_BP, STOP_DISTANCE_V))
     target_distance = min(TARGET_DISTANCE_MAX, max(0.0, t_follow * v_ego + stop_distance))
 
-    if enabled and show_distance_bars and not values["ALERTS_3"]:
-      values["ALERTS_3"] = 6 + hud_control.leadDistanceBars
+    # the camera's pop-up shows its own gap (it reaches 4 and drifts from the 3 personalities), never openpilot's: replaced by ours
+    if ALERTS_3_DISTANCE_1 <= values["ALERTS_3"] <= ALERTS_3_DISTANCE_4:
+      values["ALERTS_3"] = 0
+    if (enabled or main_cruise_enabled) and show_distance_bars and not values["ALERTS_3"]:
+      values["ALERTS_3"] = ALERTS_3_DISTANCE_1 - 1 + hud_control.leadDistanceBars
 
     values.update({
       "SETSPEED": hud_state,
       "SETSPEED_HUD": hud_state,
       "SETSPEED_SPEED": set_speed if main_cruise_enabled else 255,
-      "DISTANCE": hud_control.leadDistanceBars if enabled else 4 if main_cruise_enabled else 0,
+      "DISTANCE": hud_control.leadDistanceBars if enabled or main_cruise_enabled else 0,
       "DISTANCE_SPACING": spacing_state,
       "DISTANCE_LEAD": (2 if long_active else 1 if main_cruise_enabled else 0) if lead_visible else 0,
       "DISTANCE_CAR": 2 if enabled else 1 if main_cruise_enabled else 0,
@@ -314,7 +320,8 @@ class CcncCarController:
                                      CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS)
     self.lead_distance_filter = FirstOrderFilter(TARGET_DISTANCE_MAX, LEAD_FILTER_RC, 5 * DT_CTRL, initialized=False)
     self.lead_distance_bars_last = None
-    self.distance_bar_frame = 0
+    self.enabled_last = False
+    self.distance_bar_frame = None
     self.main_button_engage = bool(CP_SP.safetyParam & HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE)
     self.long_main = LongMain()
 
@@ -362,9 +369,12 @@ class CcncCarController:
       can_sends.append(create_ccnc_mdps(self.packer, self.CAN, CS.mdps, CS.lfa_alt if self.lfa_alt_steering else None))
 
     if self.CP.openpilotLongitudinalControl:
-      if not CC.enabled or CC.hudControl.leadDistanceBars != self.lead_distance_bars_last:
+      # the pop-up shows for 4 s after a personality change (main on or engaged) and after engaging, as the camera's own did
+      bars = CC.hudControl.leadDistanceBars
+      if (self.lead_distance_bars_last is not None and bars != self.lead_distance_bars_last) or (CC.enabled and not self.enabled_last):
         self.distance_bar_frame = self.frame
-      self.lead_distance_bars_last = CC.hudControl.leadDistanceBars
+      self.lead_distance_bars_last = bars
+      self.enabled_last = CC.enabled
 
       if self.main_button_engage:
         self.long_main.update(bool(CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN")), CS.main_cruise_enabled, CS.speed_limiter_request,
@@ -393,7 +403,8 @@ class CcncCarController:
       can_sends.append(create_ccnc_0x161(self.packer, self.CAN, self.frame, CS.msg_161, long_enabled_icons, lat_active, paused,
                                          self.CP.openpilotLongitudinalControl, self.main_shown(CS), CC.cruiseControl.override,
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
-                                         self.frame - self.distance_bar_frame < 400, self.cluster_alert, passthrough_lat, camera_lfa_on,
+                                         self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, self.cluster_alert,
+                                         passthrough_lat, camera_lfa_on,
                                          CS.out, CS.msg_1b5))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
                                          self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,

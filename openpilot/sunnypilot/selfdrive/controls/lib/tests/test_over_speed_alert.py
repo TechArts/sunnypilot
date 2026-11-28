@@ -15,6 +15,7 @@ from openpilot.cereal import messaging
 from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import (
   OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms, OVER_SPEED_HOLD_TIME, OVER_SPEED_REARM_CLEAR_TIME)
+from openpilot.sunnypilot.selfdrive.driver_profile import OverSpeed
 
 LIMIT = 35 * CV.MPH_TO_MS
 HOLD = round(OVER_SPEED_HOLD_TIME / DT_MDL)
@@ -147,6 +148,33 @@ class TestOverSpeedAlert(unittest.TestCase):
     for _ in range(HOLD):
       helper.update(at52, lim40, events)
     events.add.assert_called_once()
+
+  def test_freeway_margin(self):
+    def helper_with(param_margin, freeway_margin, metric=False):
+      class FakeParams:
+        def get(self, key, return_default=False):
+          return param_margin if key == "SpeedLimitOverSpeedAlert" else 0
+
+        def get_bool(self, key):
+          return metric
+      with mock.patch.object(over_speed_alert, "Params", FakeParams):
+        return OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=freeway_margin))
+    lim65, lim54, lim40 = 65 * CV.MPH_TO_MS, 54 * CV.MPH_TO_MS, 40 * CV.MPH_TO_MS
+    h = helper_with(10, 20)
+    # a 65 freeway: 20 over; 55 is the class boundary (freeway_min_mph), 54 stays on the street margin; town keeps 10
+    self.assertEqual((h.margin_for(lim65), h.margin_for(55 * CV.MPH_TO_MS), h.margin_for(lim54), h.margin_for(lim40)), (20, 20, 10, 10))
+    self.assertEqual(helper_with(10, 0).margin_for(lim65), 10)  # 0 = the param's margin
+    self.assertEqual(helper_with(0, 20).margin_for(lim65), 0)  # the param at 0 keeps the chime off
+    self.assertEqual(helper_with(10, 20, metric=True).margin_for(90 * CV.KPH_TO_MS), 20)  # km/h display: 90 is the class
+    # follow at 80 in a 65 (freeway offset +15): silent; 84 too; 86 chimes
+    def chimes(mph):
+      events = mock.Mock()
+      for _ in range(HOLD):
+        h.update(cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS)}), lim65, events)
+      return events.add.called
+    self.assertFalse(chimes(80))
+    self.assertFalse(chimes(84))
+    self.assertTrue(chimes(86))
 
 
 if __name__ == "__main__":
