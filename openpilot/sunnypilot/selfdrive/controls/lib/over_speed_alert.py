@@ -9,7 +9,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
-from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed, SpeedLimit
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 # Audible over-speed alert: one chime when the car is faster than the resolved speed limit plus a margin.
@@ -69,11 +69,16 @@ class OverSpeedAlert:
     return False
 
 
+FREEWAY_LIMIT_KPH = 90  # km/h display: the freeway class, as in speed_limit_follow.FREEWAY_LIMIT
+
+
 class OverSpeedAlertHelper:
-  def __init__(self, cfg: OverSpeed = DEFAULT_PROFILE.over_speed):
+  def __init__(self, cfg: OverSpeed = DEFAULT_PROFILE.over_speed, speed_limit_cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
     self._params = Params()
     self.frame = -1
     self.alert = OverSpeedAlert(cfg.hold_s, cfg.rearm_clear_s)
+    self.freeway_margin = cfg.freeway_margin_mph
+    self.freeway_min_mph = speed_limit_cfg.freeway_min_mph
     self.margin = 0
     self.is_metric = False
     self.over_speed_alert = False
@@ -83,12 +88,20 @@ class OverSpeedAlertHelper:
     self.margin = int(self._params.get("SpeedLimitOverSpeedAlert", return_default=True))
     self.is_metric = self._params.get_bool("IsMetric")
 
+  def margin_for(self, speed_limit: float) -> int:
+    """The param's margin, or the profile's freeway margin over a freeway limit. The param at 0 keeps the chime off everywhere."""
+    if self.margin <= 0 or self.freeway_margin <= 0:
+      return self.margin
+    limit_u = round(speed_limit * (CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH))
+    freeway = limit_u >= (FREEWAY_LIMIT_KPH if self.is_metric else self.freeway_min_mph)
+    return self.freeway_margin if freeway else self.margin
+
   def update(self, sm: messaging.SubMaster, speed_limit: float, events_sp: EventsSP) -> None:
     """speed_limit: the limit in force now (SpeedLimitResolver.speed_limit_in_force, not a lower one ahead it is already slowing for)."""
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
       self._read_params()
     self.frame += 1
 
-    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin, self.is_metric)
+    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit), self.is_metric)
     if self.over_speed_alert:
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)
