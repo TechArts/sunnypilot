@@ -34,9 +34,10 @@ V_DESIRED_BOUND_MARGIN = 0.0
 # GV70 early stop: below 1 m/s the car delivers about 0.6 of the small decel asks and the model's stop point moves ahead with the car, so
 # stops crawled 2.4-4 s at 0.4-0.7 m/s (past the line at a red) before should_stop's 0.3 m/s. Enter stopping below EARLY_STOP_SPEED once
 # the model's near plan is a stop: its speed EARLY_STOP_PLAN_T ahead below EARLY_STOP_PLAN_SPEED, its position EARLY_STOP_DIST_T ahead
-# within EARLY_STOP_DIST, both the planner and the model asking to slow, and no lead moving at EARLY_STOP_LEAD_SPEED or more. Once in,
-# the plan bounds widen to the HOLD values so a stop the model wobbles on does not drop back to pid; a plan to go (green, lead leaving)
-# still releases it.
+# within EARLY_STOP_DIST, both the planner and the model asking to slow, and no lead within EARLY_STOP_LEAD_DIST moving at
+# EARLY_STOP_LEAD_SPEED or more. Once in, the bounds widen to the HOLD values so a stop the model or the lead's speed wobbles on does not
+# drop back to pid; a plan to go (green, lead leaving) still releases it. The car's tuning controller keeps the stopping brake request
+# until standstill on the GV70 (opendbc LongitudinalController.brake_until_standstill), since this enters stopping while still rolling.
 EARLY_STOP_SPEED = 1.0
 EARLY_STOP_PLAN_T = 2.0
 EARLY_STOP_PLAN_SPEED = 0.2
@@ -44,7 +45,9 @@ EARLY_STOP_HOLD_PLAN_SPEED = 0.5
 EARLY_STOP_DIST_T = 4.0
 EARLY_STOP_DIST = 3.0
 EARLY_STOP_HOLD_DIST = 5.0
-EARLY_STOP_LEAD_SPEED = 0.5
+EARLY_STOP_LEAD_DIST = 15.0
+EARLY_STOP_LEAD_SPEED = 0.3
+EARLY_STOP_HOLD_LEAD_SPEED = 0.5
 
 
 def early_stop(v_ego, a_target, model, lead, active=False) -> bool:
@@ -52,9 +55,10 @@ def early_stop(v_ego, a_target, model, lead, active=False) -> bool:
     return False
   if len(model.velocity.x) != len(ModelConstants.T_IDXS) or len(model.position.x) != len(ModelConstants.T_IDXS):
     return False
-  if lead.present and lead.vLead >= EARLY_STOP_LEAD_SPEED:
+  lead_speed, plan_speed, dist = ((EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_HOLD_PLAN_SPEED, EARLY_STOP_HOLD_DIST) if active else
+                                  (EARLY_STOP_LEAD_SPEED, EARLY_STOP_PLAN_SPEED, EARLY_STOP_DIST))
+  if lead.present and lead.dRel < EARLY_STOP_LEAD_DIST and lead.vLead >= lead_speed:
     return False
-  plan_speed, dist = (EARLY_STOP_HOLD_PLAN_SPEED, EARLY_STOP_HOLD_DIST) if active else (EARLY_STOP_PLAN_SPEED, EARLY_STOP_DIST)
   return bool(np.interp(EARLY_STOP_PLAN_T, ModelConstants.T_IDXS, model.velocity.x) < plan_speed and
               np.interp(EARLY_STOP_DIST_T, ModelConstants.T_IDXS, model.position.x) < dist)
 
