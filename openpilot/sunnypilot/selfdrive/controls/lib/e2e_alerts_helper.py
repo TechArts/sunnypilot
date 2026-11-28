@@ -16,6 +16,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 GREEN_LIGHT_X_THRESHOLD = 30
 LEAD_DEPART_DIST_THRESHOLD = 1.0
+LEAD_DEPART_MIN_SPEED = 0.5  # m/s the lead's own speed (radar vLead) while its distance grows: a stopped lead's radar distance jumps ~1 m (b4)
 TRIGGER_TIMER_THRESHOLD = 0.3
 # DriverProfile.green_light (driver_profile.py); the names below are its defaults
 GO_WAIT = DEFAULT_PROFILE.green_light.go_wait_s  # s, after a green / lead-depart trigger the chime waits this long for the car to start moving by itself
@@ -78,6 +79,7 @@ class E2EAlertsHelper:
     max_idx = len(model_x) - 1
     self.has_lead = sm['radarState'].leadOne.present
     lead_dRel = sm['radarState'].leadOne.dRel
+    lead_vLead = sm['radarState'].leadOne.vLead
 
     standstill = CS.standstill
     moving = not standstill and CS.vEgo > 0.1
@@ -131,7 +133,8 @@ class E2EAlertsHelper:
       if self.last_lead_distance == -1 or lead_dRel < self.last_lead_distance:
         self.last_lead_distance = lead_dRel
 
-      if self.last_lead_distance != -1 and (lead_dRel - self.last_lead_distance > LEAD_DEPART_DIST_THRESHOLD):
+      if (self.last_lead_distance != -1 and lead_dRel - self.last_lead_distance > LEAD_DEPART_DIST_THRESHOLD
+          and lead_vLead > LEAD_DEPART_MIN_SPEED):
         self.lead_depart_trigger_timer += 1
       else:
         self.lead_depart_trigger_timer = 0

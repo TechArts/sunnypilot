@@ -46,9 +46,9 @@ def disable(helper, key):
   helper.lead_depart_alert_enabled = FakeParams().get_bool("LeadDepartAlert")
 
 
-def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False):
+def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0):
   cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=GEAR_DRIVE, gasPressed=gas, brakePressed=brake)
-  lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0)
+  lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0, vLead=lead_v)
   return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead)}
 
 
@@ -131,7 +131,7 @@ class TestGreenChimeUniversal:
     """A car ahead pulls away (lead-depart cue), then the path clears (green cue) at the same stop: one chime."""
     events = FakeEvents()
     stop(helper, events, lead_d=4.0)
-    chimed = run(helper, events, round(3.0 / DT_MDL), lead_d=7.5)  # still a close lead (< 8 m), 3.5 m further away: lead-depart cue
+    chimed = run(helper, events, round(3.0 / DT_MDL), lead_d=7.5, lead_v=2.0)  # still a close lead (< 8 m), 3.5 m further away: lead-depart cue
     chimed += run(helper, events, round(3.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0)
     assert len(chimed) == 1
 
@@ -146,10 +146,10 @@ class TestGreenChimeUniversal:
   def test_lead_depart_turned_off_during_the_wait_does_not_chime(self, helper):
     events = FakeEvents()
     stop(helper, events, lead_d=4.0)
-    run(helper, events, round(0.6 / DT_MDL), lead_d=7.5)
+    run(helper, events, round(0.6 / DT_MDL), lead_d=7.5, lead_v=2.0)
     assert helper.pending_frame is not None and not helper.pending_green
     disable(helper, "LeadDepartAlert")
-    assert run(helper, events, round(3.0 / DT_MDL), lead_d=7.5) == []
+    assert run(helper, events, round(3.0 / DT_MDL), lead_d=7.5, lead_v=2.0) == []
 
 
 class TestBrakeReleaseIsGoing:
@@ -220,9 +220,33 @@ class TestBrakeReleaseIsGoing:
     events = FakeEvents()
     stop(helper, events, lead_d=4.0, brake=True)
     for _ in range(frames(2.0)):
-      run(helper, events, 1, lead_d=7.5, brake=True)
+      run(helper, events, 1, lead_d=7.5, brake=True, lead_v=2.0)
       if helper.pending_frame is not None:
         break
     assert helper.pending_frame is not None and not helper.pending_green
-    run(helper, events, frames(0.2), lead_d=7.5, brake=True)
-    assert run(helper, events, frames(3.0), lead_d=7.5) == []
+    run(helper, events, frames(0.2), lead_d=7.5, brake=True, lead_v=2.0)
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
+
+
+class TestLeadDepartNeedsAMovingLead:
+  """b4 3:04.6, 14:28.9: stopped behind a stopped lead (vLead 0), its radar distance jumped ~1.1 m for > 0.3 s: no departure."""
+  @pytest.mark.parametrize("lead_v", [0.0, 0.4])
+  def test_distance_jump_of_a_stopped_lead_does_not_chime(self, helper, lead_v):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6)
+    assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=lead_v) == []
+    assert helper.pending_frame is None
+
+  def test_moving_lead_chimes(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6)
+    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0)) == 1
+
+  def test_trigger_waits_for_the_lead_to_move(self, helper):
+    """Distance grown first (radar noise), the lead pulls away later: the trigger counts from its speed."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    run(helper, events, frames(1.0), lead_d=5.2)
+    assert helper.pending_frame is None
+    run(helper, events, frames(0.4), lead_d=5.5, lead_v=1.0)
+    assert helper.pending_frame is not None
