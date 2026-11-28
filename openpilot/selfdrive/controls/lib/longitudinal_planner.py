@@ -31,6 +31,33 @@ CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 V_DESIRED_BOUND_SPEED = 15.0
 V_DESIRED_BOUND_MARGIN = 0.0
 
+# GV70 early stop: below 1 m/s the car delivers about 0.6 of the small decel asks and the model's stop point moves ahead with the car, so
+# stops crawled 2.4-4 s at 0.4-0.7 m/s (past the line at a red) before should_stop's 0.3 m/s. Enter stopping below EARLY_STOP_SPEED once
+# the model's near plan is a stop: its speed EARLY_STOP_PLAN_T ahead below EARLY_STOP_PLAN_SPEED, its position EARLY_STOP_DIST_T ahead
+# within EARLY_STOP_DIST, both the planner and the model asking to slow, and no lead moving at EARLY_STOP_LEAD_SPEED or more. Once in,
+# the plan bounds widen to the HOLD values so a stop the model wobbles on does not drop back to pid; a plan to go (green, lead leaving)
+# still releases it.
+EARLY_STOP_SPEED = 1.0
+EARLY_STOP_PLAN_T = 2.0
+EARLY_STOP_PLAN_SPEED = 0.2
+EARLY_STOP_HOLD_PLAN_SPEED = 0.5
+EARLY_STOP_DIST_T = 4.0
+EARLY_STOP_DIST = 3.0
+EARLY_STOP_HOLD_DIST = 5.0
+EARLY_STOP_LEAD_SPEED = 0.5
+
+
+def early_stop(v_ego, a_target, model, lead, active=False) -> bool:
+  if v_ego >= EARLY_STOP_SPEED or a_target >= 0.0 or model.action.desiredAcceleration >= 0.0:
+    return False
+  if len(model.velocity.x) != len(ModelConstants.T_IDXS) or len(model.position.x) != len(ModelConstants.T_IDXS):
+    return False
+  if lead.present and lead.vLead >= EARLY_STOP_LEAD_SPEED:
+    return False
+  plan_speed, dist = (EARLY_STOP_HOLD_PLAN_SPEED, EARLY_STOP_HOLD_DIST) if active else (EARLY_STOP_PLAN_SPEED, EARLY_STOP_DIST)
+  return bool(np.interp(EARLY_STOP_PLAN_T, ModelConstants.T_IDXS, model.velocity.x) < plan_speed and
+              np.interp(EARLY_STOP_DIST_T, ModelConstants.T_IDXS, model.position.x) < dist)
+
 
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, dt):
   target_accel = np.clip(v_cruise - v_ego, A_CRUISE_MIN, ACCEL_MAX)
@@ -55,6 +82,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.a_cruise = init_a
     self.output_a_target = init_a
     self.output_should_stop = False
+    self.early_stop = False
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -150,7 +178,9 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
-    self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
+    self.early_stop = (self._soft_stop_fix() and not reset_state and
+                       early_stop(v_ego, output_a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop))
+    self.output_should_stop = any(should_stop for _, _, should_stop in candidates) or self.early_stop
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

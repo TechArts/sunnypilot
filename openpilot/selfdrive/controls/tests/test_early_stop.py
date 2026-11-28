@@ -1,0 +1,145 @@
+import numpy as np
+
+from opendbc.car.honda.interface import CarInterface as HondaInterface
+from opendbc.car.honda.values import CAR as HONDA
+from opendbc.car.hyundai.interface import CarInterface as HyundaiInterface
+from opendbc.car.hyundai.values import CAR as HYUNDAI
+from openpilot.cereal import log
+import openpilot.cereal.messaging as messaging
+from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
+from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.selfdrive.test.longitudinal_maneuvers.plant import _PlantSM
+
+T = np.array(ModelConstants.T_IDXS)
+
+
+def stop_plan(v0, dist, accel=None):
+  """modelV2 planning a stop `dist` m ahead from v0 at constant decel (the crawl: ~0.8 m/s, stop 1-1.5 m ahead)."""
+  b = v0 ** 2 / (2 * dist)
+  v = np.maximum(v0 - b * T, 0.0)
+  t_stop = v0 / b
+  x = np.where(T < t_stop, v0 * T - b * T ** 2 / 2, dist)
+  return _model(x, v, -b if accel is None else accel)
+
+
+def go_plan(v0, accel=0.5):
+  """modelV2 planning to pull away (green light / lead leaving)."""
+  return _model(v0 * T + accel * T ** 2 / 2, v0 + accel * T, accel)
+
+
+def _model(x, v, desired_accel):
+  model = messaging.new_message('modelV2').modelV2
+  model.position.x = [float(p) for p in x]
+  model.velocity.x = [float(p) for p in v]
+  model.acceleration.x = [0.0] * len(T)
+  model.action.desiredAcceleration = float(desired_accel)
+  return model
+
+
+def lead(present=False, v_lead=0.0, d_rel=6.0):
+  ld = log.RadarState.LeadData.new_message()
+  ld.present = present
+  ld.vLead = ld.vLeadK = float(v_lead)
+  ld.dRel = float(d_rel)
+  ld.modelProb = 1.0 if present else 0.0
+  ld.aLeadTau = 1.5
+  ld.radar = True
+  return ld
+
+
+class TestEarlyStopRule:
+  def test_crawl_plan_stops(self):
+    assert early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead())
+
+  def test_stopped_lead_still_stops(self):
+    assert early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead(True, -0.1))
+
+  def test_not_at_or_above_1_mps(self):
+    assert not early_stop(1.0, -0.6, stop_plan(1.0, 1.2), lead())
+    assert not early_stop(1.5, -0.8, stop_plan(1.5, 1.5), lead())
+
+  def test_not_behind_lead_pulling_away(self):
+    assert not early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead(True, 0.6))
+    assert not early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead(True, 2.0))
+
+  def test_not_when_model_plans_to_go(self):
+    # green light / launch: the model plans to pull away, the planner may still ask a little decel for a moment
+    assert not early_stop(0.8, -0.1, go_plan(0.8), lead())
+    assert not early_stop(0.5, -0.1, go_plan(0.5, 1.0), lead())
+
+  def test_not_when_planner_or_model_accelerates(self):
+    assert not early_stop(0.8, 0.1, stop_plan(0.8, 1.0), lead())
+    assert not early_stop(0.8, -0.35, stop_plan(0.8, 1.0, accel=0.05), lead())
+
+  def test_not_for_a_far_stop(self):
+    # stop point 6 m ahead: still well before the line, keep pid
+    assert not early_stop(0.9, -0.2, stop_plan(0.9, 6.0), lead())
+
+  def test_hold_band(self):
+    # the plan wobbles to a softer stop (0.46 m/s 2 s ahead): not enough to enter, but holds an early stop already in progress
+    model = stop_plan(0.55, 3.5)
+    assert not early_stop(0.55, -0.3, model, lead(), active=False)
+    assert early_stop(0.55, -0.3, model, lead(), active=True)
+    # a plan to go releases it even when active
+    assert not early_stop(0.55, -0.1, go_plan(0.55), lead(), active=True)
+
+  def test_no_plan(self):
+    model = messaging.new_message('modelV2').modelV2
+    model.action.desiredAcceleration = -0.4
+    assert not early_stop(0.8, -0.4, model, lead())
+
+
+def _planner(car):
+  if car == 'gv70':
+    CP = HyundaiInterface.get_non_essential_params(HYUNDAI.GENESIS_GV70_2ND_GEN)
+    CP_SP = HyundaiInterface.get_non_essential_params_sp(CP, HYUNDAI.GENESIS_GV70_2ND_GEN)
+  else:
+    CP = HondaInterface.get_non_essential_params(HONDA.HONDA_CIVIC)
+    CP_SP = HondaInterface.get_non_essential_params_sp(CP, HONDA.HONDA_CIVIC)
+  CP.openpilotLongitudinalControl = True
+  return LongitudinalPlanner(CP, CP_SP, init_v=1.0)
+
+
+def _step(planner, v_ego, model, ld=None, a_ego=-0.2):
+  radar = messaging.new_message('radarState').radarState
+  radar.leadOne = ld if ld is not None else lead()
+  radar.leadTwo = lead()
+  cs = messaging.new_message('carState').carState
+  cs.vEgo = float(v_ego)
+  cs.aEgo = float(a_ego)
+  cs.vCruise = 50.0
+  controls = messaging.new_message('controlsState').controlsState
+  controls.longControlState = LongCtrlState.pid
+  sm = _PlantSM({'radarState': radar, 'carState': cs,
+                 'carControl': messaging.new_message('carControl').carControl,
+                 'controlsState': controls,
+                 'selfdriveState': messaging.new_message('selfdriveState').selfdriveState,
+                 'modelV2': model,
+                 'carStateSP': messaging.new_message('carStateSP').carStateSP,
+                 'liveMapDataSP': messaging.new_message('liveMapDataSP').liveMapDataSP,
+                 'gpsLocation': messaging.new_message('gpsLocation').gpsLocation})
+  planner.update(sm)
+  return planner.output_should_stop
+
+
+class TestEarlyStopPlanner:
+  def test_gv70_enters_stopping_on_crawl(self):
+    planner = _planner('gv70')
+    assert _step(planner, 0.8, stop_plan(0.8, 1.0))
+    assert planner.output_a_target < 0.0
+
+  def test_other_cars_keep_upstream(self):
+    assert not _step(_planner('honda'), 0.8, stop_plan(0.8, 1.0))
+
+  def test_gv70_guards(self):
+    assert not _step(_planner('gv70'), 1.2, stop_plan(1.2, 1.5))
+    assert not _step(_planner('gv70'), 0.8, go_plan(0.8))
+    assert not _step(_planner('gv70'), 0.8, stop_plan(0.8, 1.0), lead(True, 1.0, 4.0))
+
+  def test_gv70_holds_then_releases(self):
+    planner = _planner('gv70')
+    assert _step(planner, 0.8, stop_plan(0.8, 1.0))
+    assert _step(planner, 0.55, stop_plan(0.55, 3.5))       # wobble inside the hold band
+    assert not _step(planner, 0.55, go_plan(0.55))          # the model plans to go
+    assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # released: the softer stop alone does not re-enter
