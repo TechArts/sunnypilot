@@ -59,6 +59,13 @@ class TestVoteFrame:
     assert vote(20, 25, None, True, 52, MPH)[2]  # School Crossing sign, no OSM (route 8b Sheep Creek Rd)
     assert not vote(25, 25, None, False, 25, MPH)[2]  # a plain 25 street
 
+  def test_school_candidate_needs_a_school_zone_value_on_a_street(self):
+    # route 91 94:16, Ronald Reagan Fwy exit: the nav 20 under OSM 65 at 40 mph is a ramp, not a school zone (nor is anything under a freeway OSM)
+    assert vote(20, 20, 65, False, 40, MPH) == (20, False, False)
+    assert not vote(25, 25, 55, True, 40, MPH)[2]
+    assert not vote(20, 20, 40, True, 30, MPH)[2]  # below 25: not a school zone (an out-of-hours fallback to OSM's 40 would raise it)
+    assert vote(25, 25, 50, False, 40, MPH)[2]
+
 
 class TestSchoolHours:
   def test_hours(self):
@@ -67,6 +74,19 @@ class TestSchoolHours:
     assert not in_school_hours(EVENING)
     assert not in_school_hours(datetime.datetime(2026, 11, 24, 6, 59, tzinfo=LOCAL_TZ))
     assert in_school_hours(datetime.datetime(2026, 11, 24, 15, 0, tzinfo=datetime.UTC))  # 07:00 in Los Angeles
+
+  def test_non_school_dates(self):
+    cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=("2026-11-11", "2026-11-23/2026-11-27"))
+    rule = SpeedLimitVote(DT_MDL, cfg).school_rule
+    at = lambda d, h=16: datetime.datetime(2026, 11, d, h, 9, tzinfo=LOCAL_TZ)  # noqa: E731
+    assert [in_school_hours(at(d), rule) for d in (10, 11, 12, 20, 23, 25, 27, 30)] == [True, False, True, True, False, False, False, True]
+    assert in_school_hours(at(27))  # the default profile lists no dates
+    assert not in_school_hours(datetime.datetime(2026, 11, 28, 0, 9, tzinfo=datetime.UTC), rule)  # Thanksgiving 16:09 in Los Angeles
+
+  def test_dates_a_profile_not_built_by_the_loader_gives_are_ignored(self):
+    for bad in (("2026-11-27/2026-11-23",), ("Nov 27",), (5,)):
+      cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=bad)  # type: ignore[arg-type]
+      assert SpeedLimitVote(DT_MDL, cfg).school_rule.off == ()
 
 
 class TestVotePersistence:
@@ -131,6 +151,22 @@ class TestVotePersistence:
   def test_low_nav_at_freeway_speed_is_a_ramp_not_a_school(self):
     # review: nav snapped to a <= 25 ramp at 62 mph under OSM 65 must not become a school zone
     assert vote(25, 25, 65, False, 62, MPH) == (65, True, False)
+
+  def test_school_zone_on_a_non_school_day_keeps_the_street_limit(self):
+    # route ab 1:28-2:34, Thanksgiving 16:09: Lassen St, the dash and nav 25 with the School Crossing sign, OSM 40, 30-38 mph
+    thanksgiving = datetime.datetime(2026, 11, 26, 16, 9, tzinfo=LOCAL_TZ)
+    cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=("2026-11-26/2026-11-27",))
+    for profile_cfg, expected in ((cfg, (40, False)), (DEFAULT_PROFILE.speed_limit, (25, True))):
+      v = SpeedLimitVote(DT_MDL, profile_cfg)
+      run(v, 1, 40, 40, 40, 38, now=thanksgiving)
+      assert run(v, 3, 25, 25, 40, 30, sign=True, now=thanksgiving) == expected
+
+  def test_freeway_exit_nav_20_is_a_plain_limit(self):
+    # route 91 94:16: the freeway's 65, then the nav 20 on the exit at 40 mph under OSM's 65: the nav's 20, not a school zone out of hours
+    # (where the school branch fell back to OSM's 65)
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 65, 65, 65, 45, now=EVENING)
+    assert run(v, 1.1, 20, 20, 65, 40, now=EVENING) == (20, False)
 
 
 def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., now=WEEKDAY_SCHOOL, closing=True):

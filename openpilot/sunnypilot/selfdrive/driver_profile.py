@@ -107,9 +107,11 @@ class SpeedLimit:
   time_zone: str = "America/Los_Angeles"  # IANA name; "" turns the school-zone time rule off (a school limit never applies)
   school_days: tuple[int, ...] = field(default=(0, 1, 2, 3, 4), metadata={"range": (0, 6)})  # 0 = Monday
   school_hours: tuple[str, str] = ("07:00", "17:00")  # local "HH:MM", start < end
-  school_zone_max_mph: int = _num(25, 15, 30)
+  # local days with no school (holidays, breaks): "YYYY-MM-DD" or "YYYY-MM-DD/YYYY-MM-DD" (both included); a school limit never applies on them
+  non_school_dates: tuple[str, ...] = ()
+  school_zone_max_mph: int = _num(25, 15, 30)  # the vote's school zones are the car's limits from min(25, this) to this
   school_street_min_mph: int = _num(35, 25, 45)
-  freeway_min_mph: int = _num(55, 40, 75)
+  freeway_min_mph: int = _num(55, 40, 75)  # also: OSM at least this is no school zone (a freeway ramp's low nav limit)
   # the vote takes OSM's lower limit ahead so early that this decel gets there; 0 = off (0.2 m/s^2 at least: 0.05 would start ~12 km out at 79 mph)
   limit_ahead_decel_mps2: float = _num_or_off(0.5, 0.2, 1.5)
 
@@ -202,6 +204,41 @@ def school_hours_times(v: Any) -> tuple[datetime.time, datetime.time] | None:
   return (start, end) if start is not None and end is not None and start < end else None
 
 
+NON_SCHOOL_DATES_MAX = 64  # entries: a school year has about 15 breaks and holidays
+
+
+def parse_date(v: Any) -> datetime.date | None:
+  """Exactly "YYYY-MM-DD" with ASCII digits; anything else (date.fromisoformat's "20261127" or "2026-W48-5" too) is None."""
+  if not isinstance(v, str) or len(v) != 10 or v[4] != "-" or v[7] != "-":
+    return None
+  digits = v[:4] + v[5:7] + v[8:]
+  if not (digits.isascii() and digits.isdigit()):
+    return None
+  try:
+    return datetime.date(int(v[:4]), int(v[5:7]), int(v[8:]))
+  except ValueError:
+    return None
+
+
+def non_school_date_ranges(v: Any) -> tuple[tuple[datetime.date, datetime.date], ...] | None:
+  """["YYYY-MM-DD" or "YYYY-MM-DD/YYYY-MM-DD" (start <= end), ...], at most NON_SCHOOL_DATES_MAX -> the (first, last) day pairs, else None.
+  The vote's school rule builds its days off with this too."""
+  if not isinstance(v, (list, tuple)) or len(v) > NON_SCHOOL_DATES_MAX:
+    return None
+  out = []
+  for entry in v:
+    if not isinstance(entry, str):
+      return None
+    parts = entry.split("/")
+    if len(parts) > 2:
+      return None
+    first, last = parse_date(parts[0]), parse_date(parts[-1])
+    if first is None or last is None or first > last:
+      return None
+    out.append((first, last))
+  return tuple(out)
+
+
 def load_zone(name: Any) -> ZoneInfo | None:
   """The ZoneInfo for an IANA name, or None if it is not a loadable zone (wrong type, typo, missing from tzdata). Never raises."""
   if not isinstance(name, str) or name == "":
@@ -240,6 +277,11 @@ def _value(section: str, f: dataclasses.Field, raw: Any, strict: bool, problems:
     if times is not None:
       return (times[0].strftime("%H:%M"), times[1].strftime("%H:%M"))
     problems.append(f"{key}: {_show(raw)} is not [\"HH:MM\", \"HH:MM\"] with start < end")
+    return default
+  if f.name == "non_school_dates":
+    if non_school_date_ranges(raw) is not None:
+      return tuple(raw)
+    problems.append(f"{key}: {_show(raw)} is not a list of \"YYYY-MM-DD\" or \"YYYY-MM-DD/YYYY-MM-DD\" (start <= end), at most {NON_SCHOOL_DATES_MAX}")
     return default
   if f.name == "time_zone":
     if raw == "" or load_zone(raw) is not None:
