@@ -111,7 +111,7 @@ class SpeedLimit:
   non_school_dates: tuple[str, ...] = ()
   school_zone_max_mph: int = _num(25, 15, 30)  # the vote's school zones are the car's limits from min(25, this) to this
   school_street_min_mph: int = _num(35, 25, 45)
-  freeway_min_mph: int = _num(55, 40, 75)  # also: OSM at least this is no school zone (a freeway ramp's low nav limit)
+  freeway_min_mph: int = _num(55, 40, 75)
   # the vote takes OSM's lower limit ahead so early that this decel gets there; 0 = off (0.2 m/s^2 at least: 0.05 would start ~12 km out at 79 mph)
   limit_ahead_decel_mps2: float = _num_or_off(0.5, 0.2, 1.5)
 

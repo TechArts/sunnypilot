@@ -261,7 +261,7 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
     assert lp.resolver._vote.school_rule.tz is not None and lp.resolver._vote.school_rule.tz.key == "Europe/Berlin"
     assert (lp.resolver._vote.mph.school_max, lp.resolver._vote.mph.school_base_min) == (20, 40)
-    assert (lp.resolver._vote.mph.school_min, lp.resolver._vote.mph.freeway) == (20, 60)
+    assert (lp.resolver._vote.mph.school_min, lp.resolver._vote.mph.freeway) == (20, 55)
     assert lp.resolver._vote.school_rule.off == ((datetime.date(2026, 11, 26), datetime.date(2026, 11, 27)),)
     assert lp.gas_resume.cfg is p.gas_resume
     assert lp.soft_stop is p.soft_stop and lp._low_speed_decel_gain(3.0) == 1.25
@@ -378,6 +378,11 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"time_zone": ""}).speed_limit)
     assert not vote.in_school_hours(weekday_school, v.school_rule)
     assert vote.in_school_hours(weekday_school)
+
+  def test_freeway_min_mph_does_not_move_the_school_ramp_guard(self):
+    # the follow's freeway class at 40 must not end the school zones under OSM 40 (Lassen St, De Soto Ave, Pearblossom Hwy)
+    v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"freeway_min_mph": 40}).speed_limit)
+    assert v.mph.freeway == 55 and vote.vote(25, 25, 40, True, 30, v.mph) == (25, False, True)
 
   def test_wheel_button_none_never_switches(self):
     params = SimpleNamespace(store={}, remove=lambda k: None, get_bool=lambda k: True, put_bool=lambda k, v, block=False: None)

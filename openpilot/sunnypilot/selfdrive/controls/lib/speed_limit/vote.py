@@ -8,8 +8,8 @@ Speed-limit policy "vote" (Hyundai CCNC, GV70): the car's dash value (the nav ma
 unit's nav limit, and OSM vote, with guards against the wrong-low values seen on 28 routes (research/speed-limit-modes-2026-11-24.md in the
 driver's notes): a camera reading counts only when OSM confirms it (truck "55" and ramp advisories on freeways), the nav snapping to a ramp at
 speed loses to OSM, a big drop at speed must persist, and a school zone's conditional limit applies only in weekday school hours off the
-profile's non-school dates (research/speed-limit-drive-2026-11-28.md: on Thanksgiving the car's 25, OSM's 40 and the School Crossing sign were
-all there as on a school day, so only the calendar tells them apart).
+profile's non-school dates (research/speed-limit-drive-2026-11-28.md: on Fri 11-27, the LAUSD Thanksgiving holiday, the car's 25, OSM's 40
+and the School Crossing sign were all there as on a school day, so only the calendar tells them apart).
 
 Lower limit ahead (research/speed-limit-ahead-2026-11-27.md): when the car and OSM agree on the current limit and OSM has a lower one ahead, the
 vote takes the lower one so early that openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The
@@ -72,11 +72,12 @@ class Units:
   school_max: int  # a school-zone limit is at most this
   school_base_min: int  # OSM at least this means the street's own limit is higher than the school zone's
   school_min: int  # and at least this: a lower car value (a freeway ramp's nav 20) is no school zone
-  freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65)
+  freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65); a constant, not the follow's freeway_min_mph (40 there
+                # would end every school zone under OSM 40)
 
 
 SL = DEFAULT_PROFILE.speed_limit
-MPH = Units(CV.MPH_TO_MS, 10, 45, 15, SL.school_zone_max_mph, SL.school_street_min_mph, 25, SL.freeway_min_mph)
+MPH = Units(CV.MPH_TO_MS, 10, 45, 15, SL.school_zone_max_mph, SL.school_street_min_mph, 25, 55)
 KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thresholds do not apply to a km/h display
 
 
@@ -130,7 +131,7 @@ class SpeedLimitVote:
     self.dt = dt
     self.school_rule = SchoolRule.from_profile(cfg)
     self.mph = dataclasses.replace(MPH, school_max=cfg.school_zone_max_mph, school_base_min=cfg.school_street_min_mph,
-                                   school_min=min(MPH.school_min, cfg.school_zone_max_mph), freeway=cfg.freeway_min_mph)
+                                   school_min=min(MPH.school_min, cfg.school_zone_max_mph))
     self.applied: int | None = None
     self.applied_from_map = False
     self.applied_school = False
