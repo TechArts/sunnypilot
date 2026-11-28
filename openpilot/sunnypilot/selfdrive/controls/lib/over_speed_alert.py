@@ -70,6 +70,7 @@ class OverSpeedAlert:
 
 
 FREEWAY_LIMIT_KPH = 90  # km/h display: the freeway class, as in speed_limit_follow.FREEWAY_LIMIT
+FOLLOW_CHIME_GAP = 5  # display units: while speed-limit follow drives, the chime sits at least this far over its offset
 
 
 class OverSpeedAlertHelper:
@@ -88,13 +89,20 @@ class OverSpeedAlertHelper:
     self.margin = int(self._params.get("SpeedLimitOverSpeedAlert", return_default=True))
     self.is_metric = self._params.get_bool("IsMetric")
 
-  def margin_for(self, speed_limit: float) -> int:
-    """The param's margin, or the profile's freeway margin over a freeway limit. The param at 0 keeps the chime off everywhere."""
-    if self.margin <= 0 or self.freeway_margin <= 0:
+  def margin_for(self, speed_limit: float, follow_offset: int | None = None) -> int:
+    """The param's margin, or the profile's freeway margin over a freeway limit. The param at 0 keeps the chime off everywhere.
+    follow_offset: speed-limit follow's offset in force (display units), None when not following. The chime then sits at least
+    FOLLOW_CHIME_GAP over the set speed the follow chose: never at openpilot's own speed."""
+    if self.margin <= 0:
       return self.margin
-    limit_u = round(speed_limit * (CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH))
-    freeway = limit_u >= (FREEWAY_LIMIT_KPH if self.is_metric else self.freeway_min_mph)
-    return self.freeway_margin if freeway else self.margin
+    margin = self.margin
+    if self.freeway_margin > 0:
+      limit_u = round(speed_limit * (CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH))
+      if limit_u >= (FREEWAY_LIMIT_KPH if self.is_metric else self.freeway_min_mph):
+        margin = self.freeway_margin
+    if follow_offset is not None:
+      margin = max(margin, follow_offset + FOLLOW_CHIME_GAP)
+    return margin
 
   def update(self, sm: messaging.SubMaster, speed_limit: float, events_sp: EventsSP) -> None:
     """speed_limit: the limit in force now (SpeedLimitResolver.speed_limit_in_force, not a lower one ahead it is already slowing for)."""
@@ -102,6 +110,8 @@ class OverSpeedAlertHelper:
       self._read_params()
     self.frame += 1
 
-    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit), self.is_metric)
+    cs_sp = sm['carStateSP']
+    follow_offset = round(cs_sp.speedLimitFollowOffset) if cs_sp.speedLimitFollow else None
+    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric)
     if self.over_speed_alert:
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)
