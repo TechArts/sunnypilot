@@ -384,12 +384,15 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
         # this message is 50Hz but the ECU frequently stops transmitting for ~0.5s
         ("CRUISE_BUTTONS", 1)
       ]
-    # the head unit's navigation speed limit and the steering-wheel remote (SWRC_01, the programmable wheel button) are optional (not on every car,
-    # not always sent): NaN = no alive or frequency check, never in canValid
+    # the head unit's navigation speed limit and the steering-wheel remote (SWRC_01, the programmable wheel button) are optional (not on every
+    # car, not always sent): NaN = no alive or frequency check, so a missing or stale frame never makes canValid false (freshness: carstate_ext)
     msgs += [("HU_Navi_ISLW_PE", math.nan), ("SWRC_01_200ms", math.nan)]
+    if self.CP_SP.flags & HyundaiFlagsSP.CCNC and not CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG:
+      # the engine's speed-limiter state (EMS_01_10ms, ICE), read only by these cars (carstate_ext update_speed_limiter); same NaN rule
+      msgs.append(("EMS_01_10ms", math.nan))
     return {
       Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CanBus(CP).ECAN),
-      # the camera's lane positions only feed the dash's lane-change picture: optional, never in canValid
+      # the camera's lane positions only feed the dash's lane-change picture: optional, NaN as above (never makes canValid false)
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [("FR_CMR_03_50ms", math.nan)], CanBus(CP).CAM),
     }
 

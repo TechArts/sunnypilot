@@ -6,8 +6,10 @@ See the LICENSE.md file in the root directory for more details.
 
 Speed-limit follow (Genesis GV70, main-button engage): a long MAIN from cruise off engages openpilot cruise as a short MAIN does, then sets the
 speed to the speed limit + the driver's offset and keeps following every accepted limit change. The car decides what a long MAIN is: it sends
-NORMAL_CRUISE_MAIN_BTN (carStateSP.mainCruiseLong) for it instead of the short ADAPTIVE_CRUISE_MAIN_BTN pulse, and the car controller passes it
-on to the camera as a short MAIN (opendbc ccnc.py create_ccnc_buttons_genuine), so the camera does not enter its own limiter mode.
+NORMAL_CRUISE_MAIN_BTN (carStateSP.mainCruiseLong) for it instead of the short ADAPTIVE_CRUISE_MAIN_BTN pulse. The engine ECU also gets it and
+starts its speed limiter (Manual Speed Limit Assist), which turns the camera's cruise main off; the car controller shows the car cruise main on
+until the engine has turned the limiter off, then passes the press on to the camera as a short MAIN (opendbc ccnc.py LongMain), so the camera's
+main rises and stays on as for a short press (~0.1-0.15 s into the press, inside the 0.5 s main-press engage window).
 - RES+/SET- while following change the offset by the step they make on the set speed, kept per class (street / freeway) in params. Only a
   set-speed change in the button's own direction while it is held (or on its release) counts, and none while the gas is pressed.
 - A school-zone limit (resolver policy vote, weekday school hours) below the set speed waits for a SET- tap; the limit itself, no offset.

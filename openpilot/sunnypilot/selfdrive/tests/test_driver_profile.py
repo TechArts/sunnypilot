@@ -58,7 +58,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
     assert dataclasses.astuple(p.cues) == (True, True)
     assert dataclasses.astuple(p.alerts) == (True, True)
-    assert dataclasses.astuple(p.speed_limit) == ("America/Los_Angeles", (0, 1, 2, 3, 4), ("07:00", "17:00"), 25, 35, 55, 0.5)
+    assert dataclasses.astuple(p.speed_limit) == ("America/Los_Angeles", (0, 1, 2, 3, 4), ("07:00", "17:00"), (), 25, 35, 55, 0.5)
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
@@ -149,6 +149,15 @@ class TestParse(OpenpilotTestCase):
     assert dp.parse({"speed_limit": {"time_zone": ""}}) == (profile_with(speed_limit={"time_zone": ""}), [])
     assert dp.parse({"speed_limit": {"time_zone": "Europe/Berlin"}})[1] == []
 
+  def test_non_school_dates_are_days_or_ranges(self):
+    ok = ["2026-11-11", "2026-11-26/2026-11-27", "2026-12-21/2027-01-08", "2026-11-26/2026-11-26"]
+    assert dp.parse({"speed_limit": {"non_school_dates": ok}}) == (profile_with(speed_limit={"non_school_dates": tuple(ok)}), [])
+    for bad in (["2026-11-27/2026-11-26"], ["2026-11-31"], ["20261127"], ["2026-W48-5"], ["2026-11-26/"], ["2026-11-26/2026-11-27/2026-11-28"],
+                ["\uff12026-11-26"], [" 2026-11-26"], [20261126], "2026-11-26", ["2026-01-01"] * (dp.NON_SCHOOL_DATES_MAX + 1)):
+      p, problems = dp.parse({"speed_limit": {"non_school_dates": bad}})
+      assert p.speed_limit.non_school_dates == () and len(problems) == 1 and len(problems[0]) < 300, bad
+    assert dp.non_school_date_ranges(["2026-11-23/2026-11-27"]) == ((datetime.date(2026, 11, 23), datetime.date(2026, 11, 27)),)
+
   def test_school_hours_accept_only_ascii_hh_mm(self):
     for bad in (" 7:00", "+7:00", "07: 0", "-0:00", "\uff10\uff17:\uff10\uff10", "7:00", "07:0", "07-00", "24:00", "07:60", "07:00 ", 700, None):
       assert dp.parse_hhmm(bad) is None, bad
@@ -173,6 +182,7 @@ ADVERSARIAL = [None, True, False, 0, 1, -1, 7, 2 ** 63, 10 ** 400, -10 ** 400, 1
                "", " 7:00", "+7:00", "07: 0", "-0:00", "\uff10\uff17:\uff10\uff10", "07:00", "17:00", "23:59", "24:00", "UTC",
                "America/Los_Angeles", "Mars/Olympus", "../etc/passwd", "UTC\x00", "genesis_mode", "none", "plain", "speed_limit_follow",
                [], [0], [6, 0], [0, 7], [0, 0], [True], ["07:00", "17:00"], ["17:00", "07:00"], ["07:00", " 8:00"], ["00:00", "23:59"], {},
+               "2026-11-26", ["2026-11-26"], ["2026-11-26/2026-11-27"], ["2026-11-27/2026-11-26"], ["2026-02-30"], ["0001-01-01/9999-12-31"],
                {"a": 1}, "x" * 10000]
 
 
@@ -232,7 +242,8 @@ NON_DEFAULT = profile_with(
   red_light={"min_speed_mph": 20.0, "hold_s": 0.5}, stop_cue={"enabled": False, "brake_now_accel_mps2": -3.0},
   green_light={"go_wait_s": 2.0, "brake_release_lookback_s": 0.5}, cues={"bookmark": False, "in_dashcam_mode": False},
   alerts={"quiet_silent_steer_fault": False, "quiet_brake_disengage": False},
-  speed_limit={"time_zone": "Europe/Berlin", "school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60},
+  speed_limit={"time_zone": "Europe/Berlin", "school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
+               "non_school_dates": ("2026-11-26/2026-11-27",)},
   over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
   soft_stop={"low_speed_decel_gain": 1.25, "low_speed_decel_speed_mps": 6.0})
 
@@ -250,6 +261,8 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
     assert lp.resolver._vote.school_rule.tz is not None and lp.resolver._vote.school_rule.tz.key == "Europe/Berlin"
     assert (lp.resolver._vote.mph.school_max, lp.resolver._vote.mph.school_base_min) == (20, 40)
+    assert (lp.resolver._vote.mph.school_min, lp.resolver._vote.mph.freeway) == (20, 55)
+    assert lp.resolver._vote.school_rule.off == ((datetime.date(2026, 11, 26), datetime.date(2026, 11, 27)),)
     assert lp.gas_resume.cfg is p.gas_resume
     assert lp.soft_stop is p.soft_stop and lp._low_speed_decel_gain(3.0) == 1.25
 
@@ -365,6 +378,11 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"time_zone": ""}).speed_limit)
     assert not vote.in_school_hours(weekday_school, v.school_rule)
     assert vote.in_school_hours(weekday_school)
+
+  def test_freeway_min_mph_does_not_move_the_school_ramp_guard(self):
+    # the follow's freeway class at 40 must not end the school zones under OSM 40 (Lassen St, De Soto Ave, Pearblossom Hwy)
+    v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"freeway_min_mph": 40}).speed_limit)
+    assert v.mph.freeway == 55 and vote.vote(25, 25, 40, True, 30, v.mph) == (25, False, True)
 
   def test_wheel_button_none_never_switches(self):
     params = SimpleNamespace(store={}, remove=lambda k: None, get_bool=lambda k: True, put_bool=lambda k, v, block=False: None)

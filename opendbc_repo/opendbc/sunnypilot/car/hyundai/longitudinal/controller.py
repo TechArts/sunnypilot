@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from opendbc.car import structs, DT_CTRL
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.hyundai.values import CarControllerParams
+from opendbc.car.hyundai.values import CAR, CarControllerParams
 from opendbc.sunnypilot.car.hyundai.longitudinal.helpers import get_car_config, jerk_limited_integrator
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
 
@@ -52,6 +52,10 @@ class LongitudinalController:
     self.comfort_band_upper = 0.0
     self.comfort_band_lower = 0.0
     self.stopping = False
+    self.standstill = False
+    # GV70: openpilot enters stopping at up to 1 m/s there (planner early stop), so the 1 s stopping timer can run out while the car still
+    # rolls; keep the brake request until it stands still instead of letting aReq rise to 0
+    self.brake_until_standstill = CP.carFingerprint == CAR.GENESIS_GV70_2ND_GEN
 
   @property
   def enabled(self) -> bool:
@@ -192,8 +196,8 @@ class LongitudinalController:
       self.accel_last = 0.0
       return
 
-    # Force zero acceleration during stopping
-    if self.stopping:
+    # Force zero acceleration during stopping (the GV70 only once it stands still)
+    if self.stopping and (self.standstill or not self.brake_until_standstill):
       self.desired_accel = 0.0
     else:
       self.desired_accel = float(np.clip(self.accel_cmd, CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MAX))
@@ -254,6 +258,7 @@ class LongitudinalController:
     actuators = CC.actuators
     long_control_state = actuators.longControlState
     self.accel_cmd = CC.actuators.accel
+    self.standstill = CS.out.standstill
 
     self.get_stopping_state(actuators)
     self.calculate_jerk(CC, CS, long_control_state)

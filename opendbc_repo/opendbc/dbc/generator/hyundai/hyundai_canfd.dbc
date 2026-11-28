@@ -66,6 +66,12 @@ BO_ 160 WHEEL_SPEEDS: 24 XXX
  SG_ WHL_SpdRLVal : 96|14@1+ (0.03125,0) [0|0] "km^h" XXX
  SG_ WHL_SpdRRVal : 112|14@1+ (0.03125,0) [0|0] "km^h" XXX
 
+BO_ 181 EMS_01_10ms: 32 XXX
+ SG_ CHECKSUM : 0|16@1+ (1,0) [0|65535] "" XXX
+ SG_ COUNTER : 16|8@1+ (1,0) [0|255] "" XXX
+ SG_ ENG_SldFuncSta : 144|2@1+ (1,0) [0|3] "" XXX
+ SG_ ENG_SldSwSta : 235|2@1+ (1,0) [0|3] "" XXX
+
 BO_ 203 LFA_ALT: 24 CGW_CCU
  SG_ CHECKSUM : 0|16@1+ (1,0) [0|0] "0" FCU_C,GW_RGW,MDPS,SFA
  SG_ COUNTER : 16|8@1+ (1,0) [0|0] "0" FCU_C,GW_RGW,MDPS,SFA
@@ -775,6 +781,7 @@ CM_ SG_ 74 IMU_LatAccelVal "This signal indicates Information regarding lateral 
 
 CM_ SG_ 96 BRAKE_PRESSURE "User applied brake pedal pressure. Ramps from computer applied pressure on falling edge of cruise. Cruise cancels if !=0";
 CM_ SG_ 101 BRAKE_POSITION "User applied brake pedal position, max is ~700. Signed on some vehicles";
+CM_ BO_ 181 "Engine ECU. Sld = the speed limiter (Manual Speed Limit Assist). GV70 2.5T: a long MAIN sets ENG_SldSwSta 2 (30 ms after the press), then ENG_SldFuncSta 1 with ENG_SldSwSta 1 (50 ms); both 0 again once the car sees cruise main on.";
 CM_ BO_ 203 "Known in official DBC as ADAS_CMD_35_10ms";
 CM_ SG_ 203 ADAS_ActvACISta "ADAS Active AngleControlInterface State";
 CM_ SG_ 203 ADAS_ActvACILvl2Sta "ADAS Active AngleControlInterface Level 2 State";

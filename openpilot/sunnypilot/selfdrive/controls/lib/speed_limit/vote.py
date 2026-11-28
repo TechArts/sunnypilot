@@ -7,7 +7,9 @@ See the LICENSE.md file in the root directory for more details.
 Speed-limit policy "vote" (Hyundai CCNC, GV70): the car's dash value (the nav map limit, replaced by the camera when it reads a sign), the head
 unit's nav limit, and OSM vote, with guards against the wrong-low values seen on 28 routes (research/speed-limit-modes-2026-11-24.md in the
 driver's notes): a camera reading counts only when OSM confirms it (truck "55" and ramp advisories on freeways), the nav snapping to a ramp at
-speed loses to OSM, a big drop at speed must persist, and a school zone's conditional limit applies only in weekday school hours.
+speed loses to OSM, a big drop at speed must persist, and a school zone's conditional limit applies only in weekday school hours off the
+profile's non-school dates (research/speed-limit-drive-2026-11-28.md: on Fri 11-27, the LAUSD Thanksgiving holiday, the car's 25, OSM's 40
+and the School Crossing sign were all there as on a school day, so only the calendar tells them apart).
 
 Lower limit ahead (research/speed-limit-ahead-2026-11-27.md): when the car and OSM agree on the current limit and OSM has a lower one ahead, the
 vote takes the lower one so early that openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The
@@ -20,26 +22,28 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from openpilot.common.constants import CV
-from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit, load_zone, school_hours_times
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit, load_zone, non_school_date_ranges, school_hours_times
 
 
 @dataclass(frozen=True)
 class SchoolRule:
-  """When a school zone's conditional limit is in force: weekdays and local hours in the car's home time zone (tz None: never)."""
+  """When a school zone's conditional limit is in force: weekdays and local hours in the car's home time zone (tz None: never), except the
+  non-school days (first, last) both included."""
   tz: ZoneInfo | None
   days: frozenset[int]
   start: datetime.time
   end: datetime.time
+  off: tuple[tuple[datetime.date, datetime.date], ...] = ()
 
   @classmethod
   def from_profile(cls, cfg: SpeedLimit) -> "SchoolRule":
     """DriverProfile.speed_limit with the loader's own parsers: time_zone "" turns the rule off; hours or a zone they reject (a profile not
-    built by the loader) fall back to the defaults, so this never raises."""
+    built by the loader) fall back to the defaults and dates to none, so this never raises."""
     default = DEFAULT_PROFILE.speed_limit
     times = school_hours_times(cfg.school_hours) or school_hours_times(default.school_hours)
     assert times is not None
     tz = None if cfg.time_zone == "" else (load_zone(cfg.time_zone) or load_zone(default.time_zone))
-    return cls(tz, frozenset(cfg.school_days), times[0], times[1])
+    return cls(tz, frozenset(cfg.school_days), times[0], times[1], non_school_date_ranges(cfg.non_school_dates) or ())
 
 
 DEFAULT_SCHOOL_RULE = SchoolRule.from_profile(DEFAULT_PROFILE.speed_limit)
@@ -67,10 +71,14 @@ class Units:
   big_drop: int
   school_max: int  # a school-zone limit is at most this
   school_base_min: int  # OSM at least this means the street's own limit is higher than the school zone's
+  school_min: int  # and at least this: a lower car value (a freeway ramp's nav 20) is no school zone
+  freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65); a constant, not the follow's freeway_min_mph (40 there
+                # would end every school zone under OSM 40)
 
 
-MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph)
-KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50)  # the profile's _mph thresholds do not apply to a km/h display
+SL = DEFAULT_PROFILE.speed_limit
+MPH = Units(CV.MPH_TO_MS, 10, 45, 15, SL.school_zone_max_mph, SL.school_street_min_mph, 25, 55)
+KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thresholds do not apply to a km/h display
 
 
 @dataclass
@@ -90,7 +98,10 @@ def in_school_hours(now: datetime.datetime, rule: SchoolRule = DEFAULT_SCHOOL_RU
   if rule.tz is None:
     return False
   local = now.astimezone(rule.tz)
-  return local.weekday() in rule.days and rule.start <= local.time() < rule.end
+  if local.weekday() not in rule.days or not rule.start <= local.time() < rule.end:
+    return False
+  day = local.date()
+  return not any(first <= day <= last for first, last in rule.off)
 
 
 def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v_ego: int, u: Units) -> tuple[int | None, bool, bool]:
@@ -100,8 +111,9 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
   if car is None:
     return osm, osm is not None, False
   camera_confirmed = dash is not None and nav is not None and dash != nav and osm == dash
-  # school zone: the car <= 25 with a School Crossing sign, or below a much higher OSM at city speed (at freeway speed that is a ramp snap)
-  low = car <= u.school_max
+  # school zone: the car's school-zone limit with a School Crossing sign, or below a much higher OSM at city speed (at freeway speed that is a
+  # ramp snap); never under a freeway-class OSM or below school_min (route 91: a ramp's nav 20 under OSM 65 at 40 mph)
+  low = u.school_min <= car <= u.school_max and (osm is None or osm < u.freeway)
   if low and (school_sign or (not camera_confirmed and osm is not None and osm >= u.school_base_min and v_ego <= u.fast)):
     return car, False, True
   if camera_confirmed:
@@ -118,7 +130,8 @@ class SpeedLimitVote:
   def __init__(self, dt: float, cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
     self.dt = dt
     self.school_rule = SchoolRule.from_profile(cfg)
-    self.mph = dataclasses.replace(MPH, school_max=cfg.school_zone_max_mph, school_base_min=cfg.school_street_min_mph)
+    self.mph = dataclasses.replace(MPH, school_max=cfg.school_zone_max_mph, school_base_min=cfg.school_street_min_mph,
+                                   school_min=min(MPH.school_min, cfg.school_zone_max_mph))
     self.applied: int | None = None
     self.applied_from_map = False
     self.applied_school = False

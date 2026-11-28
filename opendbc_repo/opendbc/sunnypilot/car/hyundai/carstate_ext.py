@@ -39,6 +39,8 @@ class CarStateExt:
     self.lfa_alt = {}
     self.cam_lfa_icon = None  # the camera's own LFA_ICON (0x161) and LKA_SysIndReq (0x12A), None unless fresh (CAMERA_HANDBACK lane-keeping window)
     self.cam_lka_ind = None
+    self.speed_limiter_request = False  # the engine's speed limiter (EMS_01_10ms ENG_SldSwSta / ENG_SldFuncSta not 0), False while stale
+    self.speed_limiter_on = False
     self._camera_seen: dict[str, tuple[int, int]] = {}  # camera message -> (receive time, updates since it last changed)
 
   def _camera_fresh(self, name: str, ts_nanos: int, new_only: bool = False, stale_frames: int = CAMERA_STALE_FRAMES) -> bool:
@@ -65,6 +67,14 @@ class CarStateExt:
     if unit == NAV_SPEED_UNIT_MPH:
       return limit * CV.MPH_TO_MS
     return 0.0
+
+  def update_speed_limiter(self, cp) -> tuple[bool, bool]:
+    """The engine's speed limiter (Manual Speed Limit Assist), which a long MAIN starts on the car side (ccnc.py LongMain): (request, on) from
+    EMS_01_10ms ENG_SldSwSta / ENG_SldFuncSta not 0; both False while the message is stale or never received."""
+    ems = cp.vl["EMS_01_10ms"]  # registers the message in the parser
+    if not self._camera_fresh("EMS_01_10ms", cp.ts_nanos["EMS_01_10ms"]["COUNTER"]):
+      return False, False
+    return ems["ENG_SldSwSta"] != 0, ems["ENG_SldFuncSta"] != 0
 
   def update_custom_button(self, cp) -> bool:
     """The programmable steering-wheel button (SWRC_01 Audio_CustomSw3Sta) is held, while SWRC_01 keeps arriving (stale: released, so a lost
@@ -161,6 +171,7 @@ class CarStateExt:
         self.mdps = copy.copy(cp.vl["MDPS"])
       self.cruise_info = copy.copy(cp_cam.vl["SCC_CONTROL"])
       self.cruise_buttons_msg = copy.copy(cp.vl["CRUISE_BUTTONS"])
+      self.speed_limiter_request, self.speed_limiter_on = self.update_speed_limiter(cp)
       if self.CP_SP.flags & HyundaiFlagsSP.CANFD_LFA_ALT_STEER:
         self.lfa_alt = copy.copy(cp_cam.vl["LFA_ALT"])
         if self.CP_SP.safetyParam & HyundaiSafetyFlagsSP.CAMERA_HANDBACK:

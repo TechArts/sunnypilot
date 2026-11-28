@@ -398,8 +398,9 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
       elif not self.ccnc_lfa_steering:
         can_sends.extend(hyundaicanfd.create_fca_warning_light(self.packer, self.CAN, self.frame))
       if self.frame % 2 == 0:
+        # main_shown uses LongMain.show_main of the previous frame (CcncCarController.update runs after this): the car sees it 10 ms late
         can_sends.append(hyundaicanfd.create_acc_control(self.packer, self.CAN, CC.enabled, self.accel_last, accel, stopping, CC.cruiseControl.override,
-                                                         set_speed_in_units, hud_control, self.lead_data, CS.main_cruise_enabled, self.tuning))
+                                                         set_speed_in_units, hud_control, self.lead_data, self.main_shown(CS), self.tuning))
         self.accel_last = accel
     else:
       # button presses

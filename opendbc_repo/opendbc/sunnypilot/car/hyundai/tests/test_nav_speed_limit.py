@@ -68,7 +68,8 @@ class TestNavSpeedLimitCanValid(unittest.TestCase):
 
   def _parser(self):
     CP = CarInterface.get_params(CAR.GENESIS_GV70_2ND_GEN, gen_empty_fingerprint(), [], False, False, False)
-    return CarState.get_can_parsers_canfd(None, CP)[Bus.pt]
+    CP_SP = SimpleNamespace(flags=HyundaiFlagsSP.CCNC)
+    return CarState.get_can_parsers_canfd(SimpleNamespace(CP_SP=CP_SP), CP)[Bus.pt]
 
   def _frame(self, packer, limit):
     return packer.make_can_msg("HU_Navi_ISLW_PE", 0, {"Navi_ISLW_SpdUnit": 2, "Navi_ISLW_SpdLimit": limit})

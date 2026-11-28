@@ -18,6 +18,9 @@ cruise_buttons_checksum = mk_crc8_fun(CRC8J1850, init_crc=0x97, xor_out=0x97)  #
 
 CANCEL_BUTTON_DELAY_FRAMES = 10  # 100 ms
 MAIN_PRESS_FRAMES = 12  # 120 ms
+LONG_MAIN_LIMITER_WAIT_FRAMES = 15  # 150 ms: the engine's limiter shows 50 ms after a long MAIN (routes ab, af); none by then: no limiter comes
+LONG_MAIN_TIMEOUT_FRAMES = 35  # 350 ms: the camera's main must still rise inside the 0.5 s main-press engage window (carstate, panda)
+LONG_MAIN_SHOW_FRAMES = 20  # after the camera's short MAIN starts, the car is shown main on until the camera's own main rises, at most this long
 OVERRIDE_BLINK_FRAMES = 100
 OVERRIDE_BLINK_ON_FRAMES = 60
 STOP_DISTANCE_BP = [0.0, 5.0]  # m/s
@@ -226,14 +229,12 @@ def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn):
   return packer.make_can_msg("CRUISE_BUTTONS", CAN.CAM, values)
 
 
-def create_ccnc_buttons_genuine(packer, CAN, cruise_buttons_msg, long_main_frames=0):
+def create_ccnc_buttons_genuine(packer, CAN, cruise_buttons_msg, short_main=False):
   """The driver's own CRUISE_BUTTONS frame (the physical one is blocked by the panda), so the camera sees the real MAIN press and reacts to it.
-  long_main_frames: frames NORMAL_CRUISE_MAIN_BTN (the car's long MAIN) has been held. The camera never gets it, so it never enters its own
-  limiter (Manual Speed Limit Assist); for its first MAIN_PRESS_FRAMES it gets a short MAIN instead, which turns its cruise main on or off as a
-  short press does. openpilot reads the long MAIN itself (speed-limit follow)."""
+  The car's long MAIN (NORMAL_CRUISE_MAIN_BTN) never reaches the camera; short_main: a short MAIN in its place (see LongMain)."""
   values = dict(cruise_buttons_msg)
   values["NORMAL_CRUISE_MAIN_BTN"] = 0
-  if 0 < long_main_frames <= MAIN_PRESS_FRAMES:
+  if short_main:
     values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
   dat = packer.make_can_msg("CRUISE_BUTTONS", CAN.CAM, values)[1]
   values["_CHECKSUM"] = cruise_buttons_checksum(dat[1:])
@@ -252,6 +253,57 @@ def create_ccnc_alt_buttons(packer, CAN, cruise_buttons_msg, cnt, btn):
   return packer.make_can_msg("CRUISE_BUTTONS_ALT", CAN.ECAN, values)
 
 
+class LongMain:
+  """The car's long MAIN (NORMAL_CRUISE_MAIN_BTN), which openpilot reads itself (speed-limit follow) and the camera never gets. The engine ECU on
+  the car side gets it and starts its speed limiter (Manual Speed Limit Assist: EMS_01_10ms ENG_SldSwSta 2 at 30 ms, ENG_SldFuncSta 1 at 50 ms).
+  The camera turns its cruise main off while the limiter is on, and the engine turns the limiter off once the car sees cruise main on (route ab,
+  2026-11-27: the camera's main rose 40 ms into the press, the limiter came on 10 ms later, the camera's main fell 10-30 ms after that, and the
+  limiter went off 10-20 ms after openpilot's SCC_CONTROL showed main on; with main off on the car side it stays on, routes 98 / 99).
+  - From cruise main off: the camera gets nothing while the limiter comes. Once it is on, the car is shown cruise main on (show_main:
+    openpilot's SCC_CONTROL and dash) until the engine has turned it off; then the camera gets a short MAIN and its main rises as for a short
+    press. No limiter within LONG_MAIN_LIMITER_WAIT_FRAMES: the short MAIN goes out then. Still on at LONG_MAIN_TIMEOUT_FRAMES: the short MAIN
+    goes out anyway (the pre-fix behaviour), so the camera's main comes on and the engine is not left with its limiter on.
+  - From cruise main on: the camera gets the short MAIN at once and turns its main off, as for a short press."""
+
+  def __init__(self):
+    self.frames: int | None = None  # frames since the long MAIN started; None: none in progress
+    self.short_main_start: int | None = None  # value of frames when the camera's short MAIN started
+    self.from_off = False
+    self.limiter_seen = False  # the limiter's request or on state seen in this press
+    self.limiter_on_seen = False
+    self.long_main_prev = False
+    self.short_main = False  # the camera's CRUISE_BUTTONS copy carries a short MAIN this frame
+    self.show_main = False  # openpilot's SCC_CONTROL and dash show cruise main on this frame, also while the camera's main is off
+
+  def update(self, long_main: bool, camera_main: bool, limiter_request: bool, limiter_on: bool) -> None:
+    if long_main and not self.long_main_prev:
+      self.frames, self.from_off = 0, not camera_main
+      self.short_main_start = None if self.from_off else 0
+      self.limiter_seen = self.limiter_on_seen = False
+    elif self.frames is not None:
+      self.frames += 1
+    self.long_main_prev = long_main
+    self.short_main = self.show_main = False
+    if self.frames is None:
+      return
+
+    if self.short_main_start is None:
+      limiter = limiter_request or limiter_on
+      self.limiter_seen |= limiter
+      self.limiter_on_seen |= limiter_on
+      if (not limiter and (self.limiter_seen or self.frames >= LONG_MAIN_LIMITER_WAIT_FRAMES)) or self.frames >= LONG_MAIN_TIMEOUT_FRAMES:
+        self.short_main_start = self.frames
+      else:
+        self.show_main = self.limiter_on_seen
+        return
+
+    since_short_main = self.frames - self.short_main_start
+    self.short_main = since_short_main < MAIN_PRESS_FRAMES
+    self.show_main = self.from_off and not camera_main and since_short_main < LONG_MAIN_SHOW_FRAMES
+    if not (self.short_main or self.show_main):
+      self.frames = None
+
+
 class CcncCarController:
   def __init__(self, CP, CP_SP):
     self.handback = None  # CameraHandback on the GV70 (CAMERA_HANDBACK), set by the car controller
@@ -264,7 +316,7 @@ class CcncCarController:
     self.lead_distance_bars_last = None
     self.distance_bar_frame = 0
     self.main_button_engage = bool(CP_SP.safetyParam & HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE)
-    self.long_main_frames = 0
+    self.long_main = LongMain()
 
   def create_alt_button_msgs(self, CS, CC):
     can_sends = []
@@ -292,6 +344,10 @@ class CcncCarController:
     set_speed = round(v_cruise_cluster * unit_conv)
     return min_speed if set_speed > max_speed else set_speed
 
+  def main_shown(self, CS) -> bool:
+    """The cruise main state openpilot shows the car (SCC_CONTROL MainMode_ACC, dash): the camera's, or on during a long MAIN (LongMain)."""
+    return bool(CS.main_cruise_enabled or self.long_main.show_main)
+
   def update(self, CS, CC):
     can_sends = []
 
@@ -311,10 +367,11 @@ class CcncCarController:
       self.lead_distance_bars_last = CC.hudControl.leadDistanceBars
 
       if self.main_button_engage:
-        self.long_main_frames = self.long_main_frames + 1 if CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN") else 0
+        self.long_main.update(bool(CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN")), CS.main_cruise_enabled, CS.speed_limiter_request,
+                              CS.speed_limiter_on)
       if self.frame % 2 == 0 and self.CP.flags & HyundaiFlags.CANFD_CAMERA_SCC:
         if self.main_button_engage:
-          can_sends.append(create_ccnc_buttons_genuine(self.packer, self.CAN, CS.cruise_buttons_msg, self.long_main_frames))
+          can_sends.append(create_ccnc_buttons_genuine(self.packer, self.CAN, CS.cruise_buttons_msg, self.long_main.short_main))
         else:
           press_main = CS.cruise_info["MainMode_ACC"] and self.frame % (2 * MAIN_PRESS_FRAMES) < MAIN_PRESS_FRAMES
           can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, press_main))
@@ -334,12 +391,12 @@ class CcncCarController:
       camera_lfa_on = bool(self.handback and self.handback.lka_window.lfa_on)
 
       can_sends.append(create_ccnc_0x161(self.packer, self.CAN, self.frame, CS.msg_161, long_enabled_icons, lat_active, paused,
-                                         self.CP.openpilotLongitudinalControl, CS.main_cruise_enabled, CC.cruiseControl.override,
+                                         self.CP.openpilotLongitudinalControl, self.main_shown(CS), CC.cruiseControl.override,
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
                                          self.frame - self.distance_bar_frame < 400, self.cluster_alert, passthrough_lat, camera_lfa_on,
                                          CS.out, CS.msg_1b5))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
-                                         CS.main_cruise_enabled, CC.cruiseControl.override, self.lead_visible,
+                                         self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,
                                          self.lead_distance_filter.x, CS.msg_161, self.cluster_alert))
 
     return can_sends

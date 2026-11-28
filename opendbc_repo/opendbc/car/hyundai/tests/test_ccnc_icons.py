@@ -268,8 +268,10 @@ class TestHandbackDash(unittest.TestCase):
 
 class TestMainForward(unittest.TestCase):
   """The camera's CRUISE_BUTTONS copy (main-button engage): a short MAIN (ADAPTIVE_CRUISE_MAIN_BTN pulse) passes unchanged; the car's long MAIN
-  (NORMAL_CRUISE_MAIN_BTN, openpilot's speed-limit follow) never reaches the camera, which gets a short MAIN at its start instead, so it turns its
-  cruise main on as for a short press and never enters its own limiter (route 94: a 1.47 s long MAIN started Manual Speed Limit Assist)."""
+  (NORMAL_CRUISE_MAIN_BTN, openpilot's speed-limit follow) never reaches the camera, which gets a short MAIN in its place. With cruise main on it
+  goes out at once (main off, as for a short press). From cruise main off it waits for the engine's speed limiter, which the long MAIN starts on
+  the car side and which turns the camera's main off (route ab: main on 40 ms in, off again 30 ms later): the car is shown main on until the
+  limiter is off, then the camera gets its short MAIN (ccnc.py LongMain)."""
   setUp = TestHandbackDash.setUp
 
   def _camera_main(self, signal, held_frames, total_frames):
@@ -295,6 +297,67 @@ class TestMainForward(unittest.TestCase):
     short, long = self._camera_main("NORMAL_CRUISE_MAIN_BTN", 147, 200)
     self.assertEqual(long, [])
     self.assertEqual(short, [0, 2, 4, 6, 8, 10])
+
+  def _from_off(self, limiter, camera_rise_after=4, frames=60):
+    """A long MAIN held from frame 0 with the camera's main off. limiter(i, shown) -> (request, on): the engine's limiter at frame i, shown =
+    frames openpilot has shown the car main on so far. The camera's main rises camera_rise_after frames after its first short MAIN frame.
+    Returns per frame (short MAIN to the camera, main shown to the car, 0x161 SETSPEED or None)."""
+    self.cc.send_lat = True
+    self.cs.main_cruise_enabled = False
+    buttons = _defaults("CRUISE_BUTTONS")
+    out, shown, short_start = [], 0, None
+    for i in range(frames):
+      self.cc.frame = i
+      self.cs.speed_limiter_request, self.cs.speed_limiter_on = limiter(i, shown)
+      if short_start is not None and i - short_start >= camera_rise_after:
+        self.cs.main_cruise_enabled = True
+      self.cs.cruise_buttons_msg = dict(buttons, NORMAL_CRUISE_MAIN_BTN=1)
+      msgs = CcncCarController.update(self.cc, self.cs, structs.CarControl())
+      short = self.cc.long_main.short_main
+      if short and short_start is None:
+        short_start = i
+      main = self.cc.main_shown(self.cs)
+      shown += main
+      setspeed = None
+      for m in msgs:
+        if m[0] == 0x1CF and m[2] == self.cc.CAN.CAM:
+          parser = CANParser(DBC_NAME, [("CRUISE_BUTTONS", 0)], m[2])
+          parser.update([(0, [m])])
+          self.assertEqual(parser.vl["CRUISE_BUTTONS"]["ADAPTIVE_CRUISE_MAIN_BTN"], int(short))
+          self.assertEqual(parser.vl["CRUISE_BUTTONS"]["NORMAL_CRUISE_MAIN_BTN"], 0)
+        if m[0] == 0x161:
+          parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
+          parser.update([(0, [m])])
+          setspeed = parser.vl["CCNC_0x161"]["SETSPEED"]
+      out.append((short, main, setspeed))
+    return out
+
+  def test_long_main_from_off_clears_the_limiter_before_the_camera_gets_its_main(self):
+    # route ab: the limiter's request 3 frames in, on 5 frames in, off 2 frames after the car first saw main on
+    def limiter(i, shown):
+      if shown >= 2:
+        return False, False
+      return (i >= 3, i >= 5)
+    out = self._from_off(limiter)
+    short = [i for i, (s, _, _) in enumerate(out) if s]
+    main = [i for i, (_, m, _) in enumerate(out) if m]
+    self.assertEqual(short, list(range(7, 19)))  # after the limiter is off (frame 7), MAIN_PRESS_FRAMES long
+    self.assertEqual(main[0], 5)  # shown from the limiter on, and on through the camera's own main (frame 11)
+    self.assertEqual(main, list(range(5, 60)))
+    self.assertEqual(out[5][2], 1)  # the dash shows main on (grey standby) with it
+
+  def test_no_limiter_the_camera_gets_its_main_after_the_wait(self):
+    out = self._from_off(lambda i, shown: (False, False))
+    short = [i for i, (s, _, _) in enumerate(out) if s]
+    self.assertEqual(short, list(range(15, 27)))
+    self.assertFalse(any(m for _, m, _ in out[:15]))  # no limiter: nothing shown before the short MAIN
+
+  def test_a_limiter_that_stays_on_gets_the_short_main_at_the_timeout(self):
+    out = self._from_off(lambda i, shown: (i >= 3, i >= 5), frames=80)
+    short = [i for i, (s, _, _) in enumerate(out) if s]
+    self.assertEqual(short, list(range(35, 47)))  # the pre-fix short MAIN at 350 ms: the camera's main comes on, the limiter is not left on
+    main = [i for i, (_, m, _) in enumerate(out) if m]
+    self.assertEqual(main, list(range(5, 80)))  # shown while waiting, then through the camera's own main
 
 
 if __name__ == "__main__":
