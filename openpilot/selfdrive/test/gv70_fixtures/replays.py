@@ -143,13 +143,9 @@ class Planner:
     self.resolver = SimpleNamespace(speedLimitLast=0., speedLimitLastValid=False)
     self.in_force = 0.
 
-  def step(self, t, cs, cs_sp, map_msg, t_map):
-    from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE
-    osm = ahead = ahead_dist = 0.
-    if map_msg is not None and map_msg.speedLimitValid and t - t_map <= LIMIT_MAX_MAP_DATA_AGE:
-      osm = map_msg.speedLimit
-      if map_msg.speedLimitAheadValid and map_msg.speedLimitAheadDistance > 0.:
-        ahead, ahead_dist = map_msg.speedLimitAhead, max(0., map_msg.speedLimitAheadDistance - cs.vEgo * (t - t_map))
+  def step(self, t, cs, cs_sp, map_msg, t_map, t_gps):
+    from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import vote_inputs
+    osm, ahead, ahead_dist = vote_inputs(map_msg, max(t - t_map, t - t_gps), t - t_map, cs.vEgo)
     self.result = r = self.vote.update(cs_sp.speedLimit, cs_sp.navSpeedLimit, osm, cs_sp.speedLimitSchoolSign, cs.vEgo, False,
                                        ahead=ahead, ahead_dist=ahead_dist)
     self.in_force = r.in_force
@@ -278,10 +274,10 @@ def simulate(name: str, profile=None) -> Output:
           elif n == "speedLimitFollowActive":
             pending_alerts.append("follow")
 
-        gps = latest.get("gpsLocationExternal") or latest.get("gpsLocation")
-        if "liveMapDataSP" not in latest or gps is None:
+        gps_service = "gpsLocationExternal" if "gpsLocationExternal" in latest else "gpsLocation"
+        if "liveMapDataSP" not in latest or gps_service not in latest:
           continue
-        planner.step(t, cs, cs_sp, latest["liveMapDataSP"], t_of["liveMapDataSP"])
+        planner.step(t, cs, cs_sp, latest["liveMapDataSP"], t_of["liveMapDataSP"], t_of[gps_service])
         r = planner.result
         key = (_mph(r.limit), r.from_map, _mph(r.in_force))
         if key != vote_prev:
