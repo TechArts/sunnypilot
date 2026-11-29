@@ -124,13 +124,14 @@ class TestMainEngageLoop(unittest.TestCase):
     parser.update([(1, [(0x1CF, dat, 2)])])
     self.assertEqual(parser.vl["CRUISE_BUTTONS"]["CRUISE_BUTTONS"], 4)
 
-  def _long_main_from_off(self, limiter_start=(3, 5), sticky=False, frames=120):
+  def _long_main_from_off(self, limiter_start=(3, 5), sticky=False, frames=120, camera_drops=0, camera_delay=0):
     """A long MAIN held from cruise main off through the whole CarController.update, with a simulated engine limiter (EMS_01_10ms 0xB5): its
     request limiter_start[0] frames and its on state limiter_start[1] frames into the press, off two SCC_CONTROL frames after openpilot first
     sent MainMode_ACC=1 (route ab) or, sticky, only once the camera's main is on. Every SCC_CONTROL and CRUISE_BUTTONS copy must pass the panda.
+    The camera drops its first camera_drops short MAIN presses (b2 17:26.0, b3 3:22.5) and answers the others camera_delay frames late.
     Returns the controller frames of the camera's short MAIN."""
     self.cs.main_cruise_enabled = False
-    scc_main_frames, limiter_off, short_frames = 0, False, []
+    scc_main_frames, limiter_off, short_frames, toggle_at = 0, False, [], []
     CC = structs.CarControl().as_reader()
     for i in range(frames):
       driver_main = i < 100
@@ -157,13 +158,29 @@ class TestMainEngageLoop(unittest.TestCase):
           main_btn = bool(parser.vl["CRUISE_BUTTONS"]["ADAPTIVE_CRUISE_MAIN_BTN"])
           short_frames += [i] if main_btn else []
           if main_btn and not self.cam_seen_main_btn:
-            self.cam_main = not self.cam_main
-            self._camera_sends_main()
+            if camera_drops:
+              camera_drops -= 1
+            else:
+              toggle_at.append(i + camera_delay)
           self.cam_seen_main_btn = main_btn
+      if i in toggle_at:
+        self.cam_main = not self.cam_main  # the camera toggles its main state on a press
+        self._camera_sends_main()
       self.cs.main_cruise_enabled = self.cam_main
       if i % 2 == 1:
         self.engage_requests += self.cs.update_camera_main(self.cam_main, driver_main)
     return short_frames
+
+  @staticmethod
+  def _runs(frames):
+    """(first, last) controller frame of each short MAIN (one CRUISE_BUTTONS copy every second frame)."""
+    runs = []
+    for f in frames:
+      if runs and f - runs[-1][1] <= 2:
+        runs[-1][1] = f
+      else:
+        runs.append([f, f])
+    return [tuple(r) for r in runs]
 
   def _assert_engaged(self):
     self.assertTrue(self.cam_main)
@@ -173,8 +190,9 @@ class TestMainEngageLoop(unittest.TestCase):
 
   def test_long_main_from_off_clears_the_limiter_then_engages(self):
     short = self._long_main_from_off()
-    # limiter on at 5, SCC_CONTROL MainMode_ACC=1 at frames 6 and 8 (show_main one frame late), limiter off at 9: the short MAIN at 10
-    self.assertEqual(short[0], 10)
+    # limiter on at 5, SCC_CONTROL MainMode_ACC=1 at frames 6 and 8 (show_main one frame late), limiter off at 9, still off at 11: the short
+    # MAIN at 12 (b2 / b3: the camera drops a short MAIN 6 ms after the limiter's off frame)
+    self.assertEqual(self._runs(short), [(12, 22)])
     self._assert_engaged()
 
   def test_limiter_already_on_at_the_press(self):
@@ -187,6 +205,44 @@ class TestMainEngageLoop(unittest.TestCase):
     self.assertEqual(short[0], 36)  # LONG_MAIN_TIMEOUT_FRAMES (frame 35), on the next CRUISE_BUTTONS copy (even frames)
     self._assert_engaged()
     self.assertFalse(self.cs.speed_limiter_on)  # the camera's main is on, so the engine's limiter is off
+
+  def test_dropped_short_main_gets_one_retry_inside_the_engage_window(self):
+    short = self._long_main_from_off(camera_drops=1)
+    self.assertEqual(self._runs(short), [(12, 22), (30, 40)])  # retry LONG_MAIN_RETRY_FRAMES after the first started (frame 11)
+    self._assert_engaged()  # 0.3 s after the press: carstate and panda still pair it with the driver's long MAIN
+
+  def test_never_more_than_one_retry(self):
+    short = self._long_main_from_off(camera_drops=2)
+    self.assertEqual(len(self._runs(short)), 2)
+    self.assertFalse(self.cam_main)
+    self.assertEqual(self.engage_requests, 0)
+
+  def test_late_camera_answer_before_the_retry_is_due_gets_no_retry(self):
+    # first short MAIN 12-22 (start 11), retry due at 29: an answer 160 ms late is seen at 29, so no retry starts
+    short = self._long_main_from_off(camera_delay=16)
+    self.assertEqual(self._runs(short), [(12, 22)])
+    self._assert_engaged()
+
+  def test_late_camera_answer_after_the_retry_started_stops_it_before_it_goes_out(self):
+    # 170 ms late: the retry has started (frame 29) when the answer is seen (frame 30), but its first frame (30, even) is not sent yet
+    short = self._long_main_from_off(camera_delay=17)
+    self.assertEqual(self._runs(short), [(12, 22)])
+    self._assert_engaged()
+
+  def test_late_camera_answer_after_the_retry_went_out_turns_the_main_off(self):
+    # 180 ms late (the camera answered in 14-43 ms on 35 presses): the retry's first frame (30) reached the camera before its main was seen,
+    # and a main seen later can be the retry's own answer, so the retry is held; the camera toggles the main off again. Pinned so a
+    # LONG_MAIN_RETRY_FRAMES change cannot move this edge unnoticed
+    short = self._long_main_from_off(camera_delay=18)
+    self.assertEqual(self._runs(short), [(12, 22), (30, 40)])
+    self.assertFalse(self.cam_main)
+
+  def test_no_retry_after_the_timeout(self):
+    # the timeout's short MAIN (frame 35) is too late for a retry the camera could still answer inside the 0.5 s engage window
+    short = self._long_main_from_off(sticky=True, camera_drops=1)
+    self.assertEqual(self._runs(short), [(36, 46)])
+    self.assertFalse(self.cam_main)
+    self.assertEqual(self.engage_requests, 0)
 
 
 if __name__ == "__main__":

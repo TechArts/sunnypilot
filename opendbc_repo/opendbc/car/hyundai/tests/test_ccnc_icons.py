@@ -413,10 +413,18 @@ class TestMainForward(unittest.TestCase):
     out = self._from_off(limiter)
     short = [i for i, (s, _, _) in enumerate(out) if s]
     main = [i for i, (_, m, _) in enumerate(out) if m]
-    self.assertEqual(short, list(range(7, 19)))  # after the limiter is off (frame 7), MAIN_PRESS_FRAMES long
-    self.assertEqual(main[0], 5)  # shown from the limiter on, and on through the camera's own main (frame 11)
+    self.assertEqual(short, list(range(9, 21)))  # 2 frames after the limiter's off frame (frame 7), MAIN_PRESS_FRAMES long
+    self.assertEqual(main[0], 5)  # shown from the limiter on, and on through the camera's own main (frame 13)
     self.assertEqual(main, list(range(5, 60)))
     self.assertEqual(out[5][2], 1)  # the dash shows main on (grey standby) with it
+
+  def test_a_limiter_back_on_restarts_the_off_wait(self):
+    def limiter(i, shown):
+      if shown >= 2 and i != 8:
+        return False, False
+      return (i >= 3, i >= 5)
+    short = [i for i, (s, _, _) in enumerate(self._from_off(limiter)) if s]
+    self.assertEqual(short[0], 11)  # off at 7, on again at 8, off from 9: 2 frames after 9
 
   def test_no_limiter_the_camera_gets_its_main_after_the_wait(self):
     out = self._from_off(lambda i, shown: (False, False))
