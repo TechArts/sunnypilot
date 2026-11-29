@@ -261,9 +261,9 @@ def simulate(name: str, profile=None) -> Output:
         stop.update(sm, ev)
         over.update(sm, planner.in_force, ev, planner.speed_limit_last)
         if follow_events is None:
-          follow_prev = card.out.speedLimitFollow and sm["carControl"].enabled
-          follow_events = SimpleNamespace(events_sp=ev, _follow_prev=follow_prev, _follow_offset_prev=round(card.out.speedLimitFollowOffset),
-                                          _follow_class_prev=card.out.speedLimitFollowClass if follow_prev else "none",
+          is_follow_active = card.out.speedLimitFollow and sm["carControl"].enabled
+          follow_events = SimpleNamespace(events_sp=ev, _follow_prev=is_follow_active, _follow_offset_prev=round(card.out.speedLimitFollowOffset),
+                                          _follow_class_prev=card.out.speedLimitFollowClass if is_follow_active else "none",
                                           _follow_feedback_prev=card.out.speedLimitFollowFeedback)
         follow_events.events_sp = ev
         LongitudinalPlannerSP.update_speed_limit_follow_events(follow_events, sm)

@@ -330,7 +330,9 @@
    "19:14.70 follow +5 set 35 limit 30",
    "19:32.14 follow off"
   ],
-  "follow_alert": [],
+  "follow_alert": [
+   "19:14.77 Following the speed limit +5 mph"
+  ],
   "over_speed": [
    "19:16.68 over-speed chime 48 mph in 30 follow +5"
   ],
