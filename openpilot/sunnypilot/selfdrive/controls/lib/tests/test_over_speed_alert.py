@@ -26,9 +26,10 @@ def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False):
   return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric) for _ in range(frames)]
 
 
-def sm_of(mph, follow=False, offset=0):
+def sm_of(mph, follow=False, offset=0, school_pending=False):
   return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS),
-                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
+                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset),
+                                                                  speedLimitSchoolPending=school_pending)})
 
 
 class TestOverSpeedAlert(unittest.TestCase):
@@ -199,16 +200,19 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertEqual(h.margin_for(lim25, 11), 0)  # the param at 0 keeps it off while following
     h.margin = 10
 
-    def chimes(mph, follow):
+    def chimes(mph, follow, offset=11, school_pending=False):
       events = mock.Mock()
       h.alert.reset()
       for _ in range(HOLD):
-        h.update(sm_of(mph, follow, 11), lim25, events)
+        h.update(sm_of(mph, follow, offset, school_pending), lim25, events)
       return events.add.called
     self.assertFalse(chimes(36, True))  # openpilot's own 25 + 11
     self.assertFalse(chimes(41, True))
     self.assertTrue(chimes(42, True))
     self.assertTrue(chimes(36, False))
+    # a school 25 waiting for SET-: the set speed stays at 41, the published offset is that held gap (16), not a follow offset: the param's 10
+    self.assertTrue(chimes(40, True, offset=16, school_pending=True))
+    self.assertFalse(chimes(40, True, offset=16))
 
 
 if __name__ == "__main__":

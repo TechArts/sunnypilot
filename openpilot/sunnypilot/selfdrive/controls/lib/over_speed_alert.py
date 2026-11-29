@@ -111,7 +111,9 @@ class OverSpeedAlertHelper:
     self.frame += 1
 
     cs_sp = sm['carStateSP']
-    follow_offset = round(cs_sp.speedLimitFollowOffset) if cs_sp.speedLimitFollow else None
+    # a school-zone limit waiting for the driver's SET-: the offset is the held gap to the old set speed, not the follow's offset
+    following = cs_sp.speedLimitFollow and not cs_sp.speedLimitSchoolPending
+    follow_offset = round(cs_sp.speedLimitFollowOffset) if following else None
     self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric)
     if self.over_speed_alert:
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)
