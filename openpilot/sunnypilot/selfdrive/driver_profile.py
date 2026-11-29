@@ -112,7 +112,8 @@ class SpeedLimit:
   school_zone_max_mph: int = _num(25, 15, 30)  # the vote's school zones are the car's limits from min(25, this) to this
   school_street_min_mph: int = _num(35, 25, 45)
   freeway_min_mph: int = _num(55, 40, 75)
-  # follow: a limit at or below low_limit_max_mph uses at most low_limit_offset_cap_mph over it (0 = none); the saved offset stays (km/h: 50, +8)
+  # follow: on a limit at or below low_limit_max_mph the offset is at most low_limit_offset_cap_mph and RES+/SET- there last only to the next
+  # higher limit; the saved offset stays. 0 = the limit itself; 25 = no cap; km/h fixed 50/+8
   low_limit_max_mph: int = _num(30, 15, 45)
   low_limit_offset_cap_mph: int = _num(5, 0, 25)
   # the vote takes OSM's lower limit ahead so early that this decel gets there; 0 = off (0.2 m/s^2 at least: 0.05 would start ~12 km out at 79 mph)

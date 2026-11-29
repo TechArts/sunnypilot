@@ -42,6 +42,7 @@ class LongitudinalPlannerSP:
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     self._follow_prev = False
     self._follow_offset_prev = 0
+    self._follow_low_cap_prev = False
 
     self.output_v_target = 0.
     self.output_a_target = 0.
@@ -84,20 +85,22 @@ class LongitudinalPlannerSP:
     self.e2e_alerts_helper.update(sm, self.events_sp)
     self.red_light_alert_helper.update(sm, self.events_sp)
     self.stop_cue_helper.update(sm, self.events_sp)
-    self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp)
+    self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     self.update_speed_limit_follow_events(sm)
 
   def update_speed_limit_follow_events(self, sm: messaging.SubMaster) -> None:
-    """Speed-limit follow (card, speed_limit_follow.py): an alert when it starts or its offset changes, and while a school-zone limit waits for
-    the driver's SET- tap."""
+    """Speed-limit follow (card, speed_limit_follow.py): an alert when it starts or the driver changes its offset, and while a school-zone limit
+    waits for the driver's SET- tap. No alert when the offset changes only because the limit crossed into or out of the low limits (the
+    low-limit cap: +11 on a 40, +5 on the 25 after it), as for every residential street."""
     cs_sp = sm['carStateSP']
     follow = cs_sp.speedLimitFollow and sm['carControl'].enabled
     offset = round(cs_sp.speedLimitFollowOffset)
-    if follow and (not self._follow_prev or offset != self._follow_offset_prev):
+    low_cap = cs_sp.speedLimitFollowLowCap
+    if follow and (not self._follow_prev or (offset != self._follow_offset_prev and low_cap == self._follow_low_cap_prev)):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
     if follow and cs_sp.speedLimitSchoolPending:
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitSchoolZone)
-    self._follow_prev, self._follow_offset_prev = follow, offset
+    self._follow_prev, self._follow_offset_prev, self._follow_low_cap_prev = follow, offset, low_cap
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
