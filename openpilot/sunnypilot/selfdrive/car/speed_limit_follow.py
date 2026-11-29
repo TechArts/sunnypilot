@@ -24,12 +24,11 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import IMPERIAL_INCREMENT, V_CRUISE_MAX
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import main_button_engage
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode, freeway_min
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
 ButtonType = car.CarState.ButtonEvent.Type
 
-FREEWAY_LIMIT = {False: DEFAULT_PROFILE.speed_limit.freeway_min_mph, True: 90}  # mph / km/h: a limit at or above it uses the freeway offset
 LOW_LIMIT_KPH = (50, 8)  # km/h display: a limit at or below 50 uses at most +8 (the profile's _mph keys apply with an imperial display)
 OFFSET_RANGE = (-10, 25)  # displayed units
 OFFSET_PARAMS = {False: "SpeedLimitFollowOffsetStreet", True: "SpeedLimitFollowOffsetFreeway"}
@@ -43,8 +42,7 @@ class SpeedLimitFollow:
     self.params = params or Params()
     self.available = (profile.main_button.long_press == "speed_limit_follow" and main_button_engage(CP, CP_SP) and not CP.pcmCruise and
                       self.params.get("SpeedLimitMode", return_default=True) != Mode.assist)
-    # DriverProfile.speed_limit.freeway_min_mph: the freeway class with an imperial display; km/h keeps 90
-    self.freeway_limit = {False: profile.speed_limit.freeway_min_mph, True: FREEWAY_LIMIT[True]}
+    self.speed_limit_cfg = profile.speed_limit
     self.low_limit = {False: (profile.speed_limit.low_limit_max_mph, profile.speed_limit.low_limit_offset_cap_mph), True: LOW_LIMIT_KPH}
     self.offsets = {fw: int(self.params.get(OFFSET_PARAMS[fw], return_default=True)) for fw in (False, True)}
     self.follow = False  # following now (cruise engaged in this mode)
@@ -143,7 +141,7 @@ class SpeedLimitFollow:
       self.applied_kph = v_cruise_helper.v_cruise_kph  # no limit known: the set speed stays (the driver's buttons work as usual)
       self.applied_class = None
       return
-    freeway = limit_u >= self.freeway_limit[is_metric]
+    freeway = limit_u >= freeway_min(self.speed_limit_cfg, is_metric)
     on_low = limit_u <= low_max
     if not on_low:
       self.low_offset = None

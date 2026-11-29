@@ -108,12 +108,13 @@ class Card:
     self.out = SimpleNamespace(speedLimitFollow=False, speedLimitFollowOffset=0., speedLimitFollowClass="none", speedLimitFollowFeedback=0)
 
   def _adopt(self, cs, cs_sp, resolver):
+    from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import freeway_min
     f = self.follow
     f.follow = f.resume_follow = f.main_long_used = True
     f.enabled_prev = True
     f.applied_kph = cs.vCruise if self.cs_prev is None else None
     limit_u = round(resolver.speedLimitLast * MPH)
-    f.offsets[limit_u >= f.freeway_limit[False]] = round(cs_sp.speedLimitFollowOffset)
+    f.offsets[limit_u >= freeway_min(f.speed_limit_cfg, False)] = round(cs_sp.speedLimitFollowOffset)
 
   def step(self, cs, cs_sp, enabled, resolver):
     from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import ButtonType
