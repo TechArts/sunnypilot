@@ -10,6 +10,9 @@ One pass per fixture (simulate) drives, like the device does:
   their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
   limit ahead at mapd's distance less the travel since it was published.
 - early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
+- launch hold, per longitudinalPlan: launch_hold() wherever the recorded plan leaves a stop (its shouldStop, or the replay's own hold, on
+  the previous plan) under openpilot longitudinal; the release says why. Open loop: the recorded car still drove off, so a hold the model
+  never confirms ends with "car moving" at the logged speed.
 Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
 driver's saved profile), so a default change shows in the pins."""
 import contextlib
@@ -169,10 +172,11 @@ class Output:
   follow: list = dataclasses.field(default_factory=list)
   follow_alert: list = dataclasses.field(default_factory=list)
   early_stop: list = dataclasses.field(default_factory=list)
+  launch_hold: list = dataclasses.field(default_factory=list)
 
 
 def simulate(name: str, profile=None) -> Output:
-  from openpilot.selfdrive.controls.lib.longitudinal_planner import early_stop
+  from openpilot.selfdrive.controls.lib.longitudinal_planner import LAUNCH_SPEED, early_stop, launch_hold, model_agrees_to_go
   from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
   from openpilot.cereal import custom
   from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
@@ -197,6 +201,7 @@ def simulate(name: str, profile=None) -> Output:
     t_of: dict = {}
     vote_prev = follow_prev = None
     latched = False
+    holding = stopped_prev = False
     # alert texts are rendered as selfdrived does: with the carState of its first step after the plan carrying the event was published
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
     pending_alerts: list[str] = []
@@ -236,6 +241,19 @@ def simulate(name: str, profile=None) -> Output:
             out.early_stop.append(f"{fmt(t)} fires v {cs.vEgo:.2f}")
           else:
             out.early_stop.append(f"{fmt(t)} {'releases' if cc.longActive else 'long off'} v {cs.vEgo:.2f}")
+        pred = model.meta.disengagePredictions
+        probs = (f"gas {pred.gasPressProbs[0]:.2f} brake {pred.brakePressProbs[0]:.2f}" if len(pred.gasPressProbs) and len(pred.brakePressProbs)
+                 else "no prediction")
+        was = holding
+        holding = bool(cc.longActive and not msg.shouldStop and stopped_prev and launch_hold(cs.vEgo, model, radar.leadOne))
+        stopped_prev = cc.longActive and (msg.shouldStop or holding)
+        if holding != was:
+          if holding:
+            out.launch_hold.append(f"{fmt(t)} holds v {cs.vEgo:.2f} {probs}")
+          else:
+            why = ("long off" if not cc.longActive else "plan stops again" if msg.shouldStop else "car moving" if cs.vEgo >= LAUNCH_SPEED else
+                   "model agrees" if model_agrees_to_go(model) else "lead pulling away")
+            out.launch_hold.append(f"{fmt(t)} releases: {why} v {cs.vEgo:.2f} {probs}")
 
       elif w == "modelV2":
         need = ("carState", "carControl", "radarState", "carStateSP")
@@ -315,6 +333,7 @@ REPLAYS = {
   "follow": _channel("follow"),
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
+  "launch_hold": _channel("launch_hold"),
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -334,7 +353,7 @@ def applicable(name: str) -> list[str]:
   if name.startswith(E2E):
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):
-    out.append("early_stop")
+    out += ["early_stop", "launch_hold"]
   if name.startswith(CUES) or name in ("stop", "red"):
     out += ["red_cue", "stop_cue"]
   return out
