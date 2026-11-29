@@ -5,12 +5,11 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from types import SimpleNamespace
-from unittest import mock
 
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import stop_cue
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (
   OneShotCue, StopCueHelper, stop_sign_not_slowing, brake_now_needed, STOP_SIGN_MIN_SPEED, STOP_SIGN_HOLD_TIME,
   STOP_SIGN_REARM_CLEAR_TIME, BRAKE_NOW_MIN_SPEED, BRAKE_NOW_ACCEL, BRAKE_NOW_HOLD_TIME, BRAKE_NOW_REARM_CLEAR_TIME,
@@ -20,14 +19,10 @@ V = 12.0
 IDX_N = 33
 
 
-class FakeParams(OpenpilotTestCase):
-  def get_bool(self, key):
-    return True
-
-
 def make_helper():
-  with mock.patch.object(stop_cue, "Params", FakeParams):
-    return StopCueHelper(True)
+  """On the test's own Params (OpenpilotTestCase isolates them), with the cue's param on."""
+  Params().put_bool("RedLightAlert", True, block=True)
+  return StopCueHelper(True)
 
 
 def frames(t):

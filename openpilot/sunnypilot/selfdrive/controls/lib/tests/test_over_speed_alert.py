@@ -10,9 +10,10 @@ from typing import cast
 from unittest import mock
 
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
+from openpilot.common.test import OpenpilotTestCase
 from openpilot.cereal import messaging
-from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import (
   OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms, OVER_SPEED_HOLD_TIME, OVER_SPEED_REARM_CLEAR_TIME)
 from openpilot.sunnypilot.selfdrive.driver_profile import OverSpeed
@@ -31,7 +32,15 @@ def sm_of(mph, follow=False, offset=0):
                                     'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
 
 
-class TestOverSpeedAlert(unittest.TestCase):
+def helper_with(margin: int, cfg: OverSpeed | None = None, metric: bool = False) -> OverSpeedAlertHelper:
+  """The helper on this test's own Params (OpenpilotTestCase isolates them): SpeedLimitOverSpeedAlert margin, IsMetric."""
+  params = Params()
+  params.put("SpeedLimitOverSpeedAlert", margin, block=True)
+  params.put_bool("IsMetric", metric, block=True)
+  return OverSpeedAlertHelper(cfg or OverSpeed())
+
+
+class TestOverSpeedAlert(OpenpilotTestCase):
   def test_margin_units(self):
     self.assertAlmostEqual(over_speed_margin_ms(10, False), 10 * CV.MPH_TO_MS)
     self.assertAlmostEqual(over_speed_margin_ms(10, True), 10 * CV.KPH_TO_MS)
@@ -125,15 +134,7 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertTrue(out[HOLD - 1])
 
   def test_helper_uses_the_limit_in_force_while_a_lower_one_is_ahead(self):
-    class FakeParams:
-      def get(self, key, return_default=False):
-        return 10 if key == "SpeedLimitOverSpeedAlert" else 0
-
-      def get_bool(self, key):
-        return False
-
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      helper = OverSpeedAlertHelper()
+    helper = helper_with(10)
     lim40, lim25 = 40 * CV.MPH_TO_MS, 25 * CV.MPH_TO_MS
     def sm_at(mph):  # the helper reads carState.vEgo and carStateSP's speed-limit follow
       return sm_of(mph)
@@ -147,30 +148,17 @@ class TestOverSpeedAlert(unittest.TestCase):
       helper.update(at40, lim25, events)
     events.add.assert_called_once()
     # speeding over the 40 during the approach still chimes
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      helper = OverSpeedAlertHelper()
+    helper = helper_with(10)
     events = mock.Mock()
     for _ in range(HOLD):
       helper.update(at52, lim40, events)
     events.add.assert_called_once()
 
   def test_freeway_margin(self):
-    def helper_with(param_margin, freeway_margin, metric=False):
-      class FakeParams:
-        def get(self, key, return_default=False):
-          return param_margin if key == "SpeedLimitOverSpeedAlert" else 0
-
-        def get_bool(self, key):
-          return metric
-      with mock.patch.object(over_speed_alert, "Params", FakeParams):
-        return OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=freeway_margin))
     lim65, lim54, lim40 = 65 * CV.MPH_TO_MS, 54 * CV.MPH_TO_MS, 40 * CV.MPH_TO_MS
-    h = helper_with(10, 20)
+    h = helper_with(10, OverSpeed(freeway_margin_mph=20))
     # a 65 freeway: 20 over; 55 is the class boundary (freeway_min_mph), 54 stays on the street margin; town keeps 10
     self.assertEqual((h.margin_for(lim65), h.margin_for(55 * CV.MPH_TO_MS), h.margin_for(lim54), h.margin_for(lim40)), (20, 20, 10, 10))
-    self.assertEqual(helper_with(10, 0).margin_for(lim65), 10)  # 0 = the param's margin
-    self.assertEqual(helper_with(0, 20).margin_for(lim65), 0)  # the param at 0 keeps the chime off
-    self.assertEqual(helper_with(10, 20, metric=True).margin_for(90 * CV.KPH_TO_MS), 20)  # km/h display: 90 is the class
     # follow at 80 in a 65 (freeway offset +15): silent; 84 too; 86 chimes
     def chimes(mph):
       events = mock.Mock()
@@ -180,16 +168,13 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertFalse(chimes(80))
     self.assertFalse(chimes(84))
     self.assertTrue(chimes(86))
+    self.assertEqual(helper_with(10, OverSpeed(freeway_margin_mph=0)).margin_for(lim65), 10)  # 0 = the param's margin
+    self.assertEqual(helper_with(0, OverSpeed(freeway_margin_mph=20)).margin_for(lim65), 0)  # the param at 0 keeps the chime off
+    km_h = helper_with(10, OverSpeed(freeway_margin_mph=20), metric=True)
+    self.assertEqual(km_h.margin_for(90 * CV.KPH_TO_MS), 20)  # km/h display: 90 is the class
 
   def test_follow_offset_floor(self):
-    class FakeParams:
-      def get(self, key, return_default=False):
-        return 10 if key == "SpeedLimitOverSpeedAlert" else 0
-
-      def get_bool(self, key):
-        return False
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      h = OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=20))
+    h = helper_with(10, OverSpeed(freeway_margin_mph=20))
     lim65, lim25 = 65 * CV.MPH_TO_MS, 25 * CV.MPH_TO_MS
     # offset +16 on a freeway (b2): margin max(20, 21) = 21; +13: the freeway 20 stays; street +11 in a 25 (b2 46:23): 16, not 10
     self.assertEqual((h.margin_for(lim65, 16), h.margin_for(lim65, 13), h.margin_for(lim25, 11), h.margin_for(lim25, 0)), (21, 20, 16, 10))

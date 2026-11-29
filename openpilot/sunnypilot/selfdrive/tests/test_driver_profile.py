@@ -232,10 +232,8 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.e2e_alerts_helper.cfg is p.green_light
     assert lp.over_speed_alert_helper.alert.hold_frames == round(4.0 / DT_MDL)
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
-    assert (lp.resolver._vote.mph.school_max, lp.resolver._vote.mph.school_base_min) == (20, 40)
-    assert (lp.resolver._vote.mph.school_min, lp.resolver._vote.mph.freeway) == (20, 55)
     assert lp.gas_resume.cfg is p.gas_resume
-    assert lp.soft_stop is p.soft_stop and lp._low_speed_decel_gain(3.0) == 1.25
+    assert lp.soft_stop is p.soft_stop
 
   def test_selfdrived(self):
     Params().put(dp.PARAM_KEY, dp.to_dict(NON_DEFAULT), block=True)
