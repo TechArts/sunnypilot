@@ -136,9 +136,7 @@ class TestOverSpeedAlert(OpenpilotTestCase):
   def test_helper_uses_the_limit_in_force_while_a_lower_one_is_ahead(self):
     helper = helper_with(10)
     lim40, lim25 = 40 * CV.MPH_TO_MS, 25 * CV.MPH_TO_MS
-    def sm_at(mph):  # the helper reads carState.vEgo and carStateSP's speed-limit follow
-      return sm_of(mph)
-    at40, at52 = sm_at(40), sm_at(52)
+    at40, at52 = sm_of(40), sm_of(52)
     # a 25 ahead the vote already slows for: the 40 is in force until its start; 40 mph is fine there
     events = mock.Mock()
     for _ in range(3 * HOLD):

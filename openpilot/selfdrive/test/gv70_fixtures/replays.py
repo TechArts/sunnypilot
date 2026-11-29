@@ -17,12 +17,12 @@ import dataclasses
 from types import SimpleNamespace
 from unittest import mock
 
+from openpilot.common.constants import CV
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
 from openpilot.selfdrive.test.gv70_fixtures.fixtures import fmt
 
 PARAMS = {"GreenLightAlert": True, "LeadDepartAlert": True, "RedLightAlert": True, "SpeedLimitOverSpeedAlert": 10, "IsMetric": False,
           "SpeedLimitFollowOffsetStreet": 5, "SpeedLimitFollowOffsetFreeway": 15, "SpeedLimitMode": 2, "CustomAccIncrementsEnabled": False}
-MPH = 2.2369362920544  # m/s -> mph
 
 
 class FakeParams:
@@ -113,7 +113,7 @@ class Card:
     f.follow = f.resume_follow = f.main_long_used = True
     f.enabled_prev = True
     f.applied_kph = cs.vCruise if self.cs_prev is None else None
-    limit_u = round(resolver.speedLimitLast * MPH)
+    limit_u = round(resolver.speedLimitLast * CV.MS_TO_MPH)
     f.offsets[limit_u >= freeway_min(f.speed_limit_cfg, False)] = round(cs_sp.speedLimitFollowOffset)
 
   def step(self, cs, cs_sp, enabled, resolver):
@@ -156,7 +156,7 @@ class Planner:
 
 
 def _mph(v: float) -> int:
-  return round(v * MPH)
+  return round(v * CV.MS_TO_MPH)
 
 
 @dataclasses.dataclass
@@ -212,7 +212,7 @@ def simulate(name: str, profile=None) -> Output:
           if resolver is not None:
             card.step(msg, latest["carStateSP"], latest["carControl"].enabled, resolver)
             f = card.follow
-            state = (f.follow, f.offset_in_use if f.follow else 0, round(card.vch.v_cruise_kph / 1.609344) if f.follow else 0,
+            state = (f.follow, f.offset_in_use if f.follow else 0, round(card.vch.v_cruise_kph / CV.MPH_TO_KPH) if f.follow else 0,
                      _mph(resolver.speedLimitLast) if f.follow else 0)
             if state != follow_prev and (follow_prev is not None or f.follow):
               out.follow.append(f"{fmt(t)} follow off" if not f.follow else f"{fmt(t)} follow {state[1]:+d} set {state[2]} limit {state[3]}")
