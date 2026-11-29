@@ -156,8 +156,8 @@ class SelfdriveD:
     )
     # LongitudinalPersonality has one writer, params_thread: the distance button only changes self.personality and marks it dirty; the
     # thread persists it with a blocking put and adopts a stored value only when no button change is pending. Writing from the 100 Hz
-    # loop with the asynchronous put while the thread assigned every read let a stale read put the old value back (GV70 route 6b:
-    # 1 -> 0 -> 1 -> 0 within 0.1-0.3 s on 3 of 4 presses). UI changes still apply.
+    # loop with the asynchronous put while the thread assigned every read let a stale read put the old value back (the personality
+    # flipped back within 0.1-0.3 s on most presses). UI changes still apply.
     self.personality_lock = threading.Lock()
     self.personality_dirty = False
     self.recalibrating_seen = False

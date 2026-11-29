@@ -28,10 +28,10 @@ BIG_DROP_HOLD = 10.  # s a big decrease at speed must persist unless both maps a
 BIG_DROP_CAR_HOLD = 3.  # s ... or when the dash and the nav agree on it and the car has already slowed to big_drop under the old limit
 
 LIMIT_AHEAD_LAG = 2.  # s at speed before openpilot slows: the vote's DROP_HOLD and the cruise easing into its decel
-LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph, route 91) is not one
-LIMIT_AHEAD_NEAR = 25.  # m: the start OSM reported is reached; before it the distance may grow back this much (more: a cross street, route 92)
+LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph) is not one
+LIMIT_AHEAD_NEAR = 25.  # m: the start OSM reported is reached; before it the distance may grow back this much (more: a cross street)
 LIMIT_AHEAD_OSM_LATE = 150.  # m past the reported start OSM's own limit may still be the old one (it switched 15-73 m past it on the port routes)
-LIMIT_AHEAD_CONFIRM = 400.  # m past the start the car's own limit may still be the old one (route 84: OSM 73 m late, the nav 228 m later); counted
+LIMIT_AHEAD_CONFIRM = 400.  # m past the start the car's own limit may still be the old one (the nav changes a few hundred m after OSM); counted
                             # from the car's own travel since the limit was taken, so a frozen GPS position (mapd repeating its distance) ends it too
 
 
@@ -74,7 +74,7 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
     return osm, osm is not None, False
   camera_confirmed = dash is not None and nav is not None and dash != nav and osm == dash
   # school zone: the car's school-zone limit with a School Crossing sign, or below a much higher OSM at city speed (at freeway speed that is a
-  # ramp snap); never under a freeway-class OSM or below school_min (route 91: a ramp's nav 20 under OSM 65 at 40 mph)
+  # ramp snap); never under a freeway-class OSM or below school_min (a ramp's nav 20 under OSM 65 is a ramp)
   low = u.school_min <= car <= u.school_max and (osm is None or osm < u.freeway)
   if low and (school_sign or (not camera_confirmed and osm is not None and osm >= u.school_base_min and v_ego <= u.fast)):
     return car, False, True
