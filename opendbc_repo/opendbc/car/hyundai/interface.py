@@ -223,6 +223,9 @@ class CarInterface(CarInterfaceBase):
       if 0x53E in fingerprint[2]:
         ret.flags |= HyundaiFlagsSP.HAS_LKAS12.value
 
+    if candidate == CAR.GENESIS_GV70_2ND_GEN:
+      ret.flags |= HyundaiFlagsSP.SOFT_STOP.value
+
     if ret.flags & HyundaiFlagsSP.CCNC and not lka_steering:
       ret.safetyParam |= HyundaiSafetyFlagsSP.CCNC
 

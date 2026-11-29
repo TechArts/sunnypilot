@@ -1,11 +1,11 @@
 """GV70 CCNC LFA_ALT steer feel: how much steering force (ADAS_ACIAnglTqRedcGainVal in 0xCB) the car allows while the driver pushes.
 
-The stock camera's own gain vs driver torque, bin medians (placed at bin midpoints) from route 00000002 above 5 m/s. The generic curve
+The stock camera's own gain vs driver torque, bin medians (placed at bin midpoints) from a stock drive above 5 m/s. The generic curve
 held 3-6x more gain against the driver. Experimental, chosen per drive with the HyundaiSteerFeel param (0 generic, 1 halfway, 2 stock
 above 6 m/s, 3 stock at every speed). Below 4 m/s there is no stock data (the stock LFA is barely active there), so 1 and 2 keep the
 generic curve at low speed; 3 uses the stock curve there too.
 
-HyundaiCurveHold (research/curve-hold.md Q3): in a curve the gain never falls below a share of the model's lateral demand
+HyundaiCurveHold: in a curve the gain never falls below a share of the model's lateral demand
 a = v^2 * |desired| * k.
 """
 import numpy as np

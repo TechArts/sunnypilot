@@ -9,7 +9,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC, Buttons, CarControllerParams
 from opendbc.car.interfaces import CarStateBase
 
-from opendbc.sunnypilot.car.hyundai.carstate_ext import CarStateExt
+from opendbc.sunnypilot.car.hyundai.carstate_ext import CarStateExt, ccnc_lfa_steering
 from opendbc.sunnypilot.car.hyundai.escc import EsccCarStateBase
 from opendbc.sunnypilot.car.hyundai.mads import MadsCarState
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP
@@ -387,7 +387,7 @@ class CarState(CarStateBase, EsccCarStateBase, MadsCarState, CarStateExt):
     # the head unit's navigation speed limit and the steering-wheel remote (SWRC_01, the programmable wheel button) are optional (not on every
     # car, not always sent): NaN = no alive or frequency check, so a missing or stale frame never makes canValid false (freshness: carstate_ext)
     msgs += [("HU_Navi_ISLW_PE", math.nan), ("SWRC_01_200ms", math.nan)]
-    if self.CP_SP.flags & HyundaiFlagsSP.CCNC and not CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG:
+    if ccnc_lfa_steering(CP, self.CP_SP):
       # the engine's speed-limiter state (EMS_01_10ms, ICE), read only by these cars (carstate_ext update_speed_limiter); same NaN rule
       msgs.append(("EMS_01_10ms", math.nan))
     return {

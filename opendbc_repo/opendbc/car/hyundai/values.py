@@ -647,7 +647,7 @@ class CAR(Platforms):
       HyundaiCarDocs("Genesis GV70 (2.5T Trim, without HDA II) 2026", "Lane Follow Assist 2", car_parts=CarParts.common([CarHarness.hyundai_a])),
     ],
     # 2.5T AWD: wheelbase 113.2 in (Car and Driver); variable-ratio steering, so steerRatio is the value learned on the car
-    # (liveParameters 15.17, 2026-11-07). Angle steering (LFA_ALT), CCNC and camera SCC are detected from the fingerprint
+    # (liveParameters 15.17). Angle steering (LFA_ALT), CCNC and camera SCC are detected from the fingerprint
     CarSpecs(wheelbase=2.875, steerRatio=15.2),
     dbc_dict={Bus.pt: "hyundai_canfd_generated", Bus.radar: "hyundai_radar_3a5_3c4_generated"},
     flags=HyundaiFlags.CANFD_MRR35_RADAR,

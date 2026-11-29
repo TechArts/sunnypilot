@@ -5,31 +5,24 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from types import SimpleNamespace
-from unittest import mock
 
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import stop_cue
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (
   OneShotCue, StopCueHelper, stop_sign_not_slowing, brake_now_needed, STOP_SIGN_MIN_SPEED, STOP_SIGN_HOLD_TIME,
   STOP_SIGN_REARM_CLEAR_TIME, BRAKE_NOW_MIN_SPEED, BRAKE_NOW_ACCEL, BRAKE_NOW_HOLD_TIME, BRAKE_NOW_REARM_CLEAR_TIME,
 )
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import near, needs_fixtures
 
 V = 12.0
 IDX_N = 33
 
 
-class FakeParams(OpenpilotTestCase):
-  def get_bool(self, key):
-    return True
-
-
 def make_helper():
-  with mock.patch.object(stop_cue, "Params", FakeParams):
-    return StopCueHelper(True)
+  """On the test's own Params (OpenpilotTestCase isolates them), with the cue's param on."""
+  Params().put_bool("RedLightAlert", True, block=True)
+  return StopCueHelper(True)
 
 
 def frames(t):
@@ -177,25 +170,3 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     for _ in range(frames(2.0)):
       helper.update(sm, ev)
     self.assertEqual(ev.names, [])
-
-
-@needs_fixtures
-class TestStopCueRecorded:
-  """StopCueHelper per modelV2 on the recorded drives (research/test-fixtures-and-tests-2026-11-28.md test 10)."""
-
-  def test_stop_sign_cue_fires_on_the_logged_sign(self):
-    # 8d 10:16.2: the only stopSignAlert logged on the port
-    lines = replays.REPLAYS["stop_cue"]("stopsign_8d_1016")
-    assert len(lines) == 1 and near(lines, "10:16.2", "stop sign cue")
-
-  def test_stop_sign_flag_with_openpilot_cruise_off_is_silent(self):
-    assert replays.REPLAYS["stop_cue"]("stopsign_ab_0017") == []
-
-  def test_brake_now_on_the_late_stop_before_the_crawl(self):
-    # ae 4:27.9: BRAKE! for the stop the car then crawled past (crawl_ae_0425)
-    lines = replays.REPLAYS["stop_cue"]("crawl_ae_0425")
-    assert len(lines) == 1 and near(lines, "4:27.9", "BRAKE! cue")
-
-  def test_silent_hard_stops(self):
-    for name in ("curvymiss_ae_0318", "nocue_ad_0142", "nocue_b3_2632", "nocue_b5_0810"):
-      assert replays.REPLAYS["stop_cue"](name) == [], name

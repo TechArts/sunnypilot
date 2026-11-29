@@ -312,7 +312,6 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     resolver.update(v_ego_mph * CV.MPH_TO_MS, sm_mock)
     assert round(resolver.speed_limit * CV.MS_TO_MPH) == expected_mph
     assert resolver.source == expected_source
-    assert not resolver.school_zone
 
   def test_vote_ignores_car_when_car_state_sp_not_alive(self, resolver_class, mocker):
     resolver = resolver_class()

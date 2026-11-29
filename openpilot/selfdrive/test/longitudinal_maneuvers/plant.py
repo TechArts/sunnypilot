@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import collections
 import time
 import numpy as np
 
@@ -12,16 +13,20 @@ from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, Drive
 from openpilot.selfdrive.controls.radard import _LEAD_ACCEL_TAU
 
 
-class _PlantSM(dict):
-  """The planner's inputs as a dict, plus SubMaster's `alive` (every simulated service counts as alive) and `recv_time` (0: the speed-limit
-  resolver takes the simulated map data as stale)."""
-  @property
-  def alive(self):
-    return dict.fromkeys(self, True)
+class FakeSubMaster(dict):
+  """The planner's inputs as a dict plus the SubMaster fields it reads: every service alive, updated and valid; recv_time 0 (the speed-limit
+  resolver takes the map data as stale); logMonoTime per service (default 0)."""
+  def __init__(self, msgs, log_mono_time=None):
+    super().__init__(msgs)
+    self.logMonoTime = log_mono_time if log_mono_time is not None else collections.defaultdict(int)
+    self.recv_time = collections.defaultdict(float)
+    self.updated = collections.defaultdict(lambda: True)
+    self.valid = collections.defaultdict(lambda: True)
+    self.alive = collections.defaultdict(lambda: True)
+    self.frame = 0
 
-  @property
-  def recv_time(self):
-    return dict.fromkeys(self, 0.)
+  def all_checks(self, *a, **k):
+    return True
 
 
 class Plant:
@@ -164,7 +169,7 @@ class Plant:
     car_state.carState.vCruise = float(v_cruise * 3.6)
 
     # ******** get controlsState messages for plotting ***
-    sm = _PlantSM({'radarState': radar.radarState,
+    sm = FakeSubMaster({'radarState': radar.radarState,
                    'carState': car_state.carState,
                    'carControl': car_control.carControl,
                    'controlsState': control.controlsState,

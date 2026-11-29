@@ -11,14 +11,17 @@ the same car and camera behaviour.
 
 Each replay returns compact lines "m:ss.ss event detail", only edges and changes. recorded_expected.json pins them (test_recorded_can.py).
 """
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
 
+from opendbc.car.hyundai.tests import gv70
+from opendbc.car.hyundai.tests.gv70 import DBC_NAME
+
+ENV = "GV70_FIXTURES"
 EXPECTED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorded_expected.json")
-DBC_NAME = "hyundai_canfd_generated"
 SCC_CONTROL = 0x1A0  # the camera's cruise state (MainMode_ACC: its cruise main)
-FINGERPRINT_SECONDS = 10.0
 RUN_GAP = 0.045  # s: our short MAIN goes out on even frames only (and old builds' carControl jitters); frames this close are one run
 PRESS_RUN_WINDOW = 1.0  # s after a long MAIN's release: a short MAIN run later than this is not this press's
 NAV_MATCH = 1e-3  # m/s
@@ -31,17 +34,33 @@ _MESSAGES: dict[str, list] = {}
 _TRACES: dict[tuple, "Trace"] = {}
 
 
-def fixtures_root() -> str | None:
-  root = os.environ.get("GV70_FIXTURES")
-  return os.path.expanduser(root) if root else None
+def root() -> str | None:
+  path = os.environ.get(ENV)
+  return os.path.expanduser(path) if path else None
 
 
 def index() -> dict:
-  root = fixtures_root()
-  if root is None:
+  r = root()
+  if r is None:
     return {}
-  with open(os.path.join(root, "index.json")) as f:
+  with open(os.path.join(r, "index.json")) as f:
     return json.load(f)
+
+
+def fixture_dir(name: str) -> str:
+  r = root()
+  if r is None:
+    raise ValueError(f"{ENV} not set")
+  return os.path.join(r, name)
+
+
+def check_sha256(name: str, entry: dict) -> None:
+  """The index's sha256 of each segment file (make_fixtures.py), so a changed fixture cannot silently move the pinned outputs."""
+  for rel, want in entry.get("sha256", {}).items():
+    with open(os.path.join(fixture_dir(name), rel), "rb") as f:
+      got = hashlib.sha256(f.read()).hexdigest()
+    if got != want:
+      raise ValueError(f"fixture {name}: {rel} sha256 {got[:12]} != index {want[:12]}")
 
 
 def messages(name):
@@ -49,9 +68,10 @@ def messages(name):
   if name not in _MESSAGES:
     from openpilot.tools.lib.logreader import LogReader
     entry = index()[name]
+    check_sha256(name, entry)
     out = []
     for seg in sorted(entry["segs"]):
-      path = os.path.join(fixtures_root(), name, f"{entry['route']}--{seg}", "rlog.zst")
+      path = os.path.join(fixture_dir(name), f"{entry['route']}--{seg}", "rlog.zst")
       out.extend(LogReader(path))
     _MESSAGES[name] = out
   return _MESSAGES[name]
@@ -65,7 +85,8 @@ def t0(name) -> int:
   return next(m.logMonoTime for m in messages(name) if m.which() == "carState")
 
 
-def fmt(t) -> str:
+def fmt(t: float) -> str:
+  """Route time as m:ss.ss (rounded first, so 59.996 s is 1:00.00)."""
   m, s = divmod(t, 60.0)
   if round(s, 2) >= 60.0:
     m, s = m + 1, 0.0
@@ -74,7 +95,7 @@ def fmt(t) -> str:
 
 def skip_reason() -> str | None:
   """Why the recorded tests cannot run here (None: they can)."""
-  if fixtures_root() is None:
+  if root() is None:
     return "GV70_FIXTURES not set"
   try:
     import openpilot.tools.lib.logreader  # noqa: F401
@@ -154,32 +175,8 @@ class Trace:
   nav_pairs: list = field(default_factory=list)  # [(t, parsed, logged)] at every logged carStateSP
 
 
-def _fingerprint(msgs):
-  from opendbc.car import gen_empty_fingerprint
-  fp, first = gen_empty_fingerprint(), None
-  for m in msgs:
-    if m.which() != "can":
-      continue
-    first = m.logMonoTime if first is None else first
-    if m.logMonoTime - first > FINGERPRINT_SECONDS * 1e9:
-      break
-    for f in m.can:
-      if f.src <= 2:
-        fp[f.src][f.address] = len(f.dat)
-  return fp
-
-
-class _CI:
-  @staticmethod
-  def get_longitudinal_tuning_sp(CP, CP_SP):
-    return CP_SP
-
-
 def make_interface(name):
   """(CP, CP_SP, CarInterface) of the current code for the fixture's recorded fingerprint and params."""
-  from opendbc.car.hyundai.interface import CarInterface
-  from opendbc.car.hyundai.tests.gv70 import car_params
-  from opendbc.sunnypilot.car.interfaces import _initialize_custom_longitudinal_tuning
   msgs = messages(name)
   params = {}
   rec_long = True
@@ -190,28 +187,8 @@ def make_interface(name):
     elif w == "carParams":
       rec_long = bool(m.carParams.openpilotLongitudinalControl)
       break
-  cp, cp_sp = car_params(alpha_long=rec_long, fingerprint=_fingerprint(msgs))
-  _initialize_custom_longitudinal_tuning(_CI, cp, cp_sp, params)
-  return cp, cp_sp, CarInterface(cp, cp_sp)
-
-
-def _carcontrol(c):
-  from opendbc.car import structs
-  CC = structs.CarControl()
-  CC.enabled, CC.latActive, CC.longActive = c.enabled, c.latActive, c.longActive
-  a, k, h = c.actuators, c.cruiseControl, c.hudControl
-  CC.actuators.steeringAngleDeg, CC.actuators.accel, CC.actuators.torque, CC.actuators.curvature = a.steeringAngleDeg, a.accel, a.torque, a.curvature
-  CC.cruiseControl.cancel, CC.cruiseControl.resume, CC.cruiseControl.override = k.cancel, k.resume, k.override
-  CC.hudControl.setSpeed, CC.hudControl.speedVisible, CC.hudControl.leadDistanceBars = h.setSpeed, h.speedVisible, h.leadDistanceBars
-  return CC
-
-
-def _carcontrol_sp(c):
-  from opendbc.car import structs
-  CC_SP = structs.CarControlSP()
-  if c is not None:
-    CC_SP.mads.available, CC_SP.mads.enabled, CC_SP.mads.active = c.mads.available, c.mads.enabled, c.mads.active
-  return CC_SP
+  can_events = ((m.logMonoTime, [(f.address, f.src, f.dat) for f in m.can]) for m in msgs if m.which() == "can")
+  return gv70.make_interface(params, gv70.fingerprint(can_events), rec_long)
 
 
 def _camera_main_on(frame):
@@ -255,8 +232,8 @@ def trace(name, camera_main_from: float | None = None) -> Trace:
     elif w == "carControlSP":
       cc_sp = m.carControlSP
     elif w == "carControl" and tr.can:
-      cc = _carcontrol(m.carControl)
-      _, sends = CI.apply(cc.as_reader(), _carcontrol_sp(cc_sp), m.logMonoTime)
+      cc = gv70.fill_carcontrol(m.carControl)
+      _, sends = CI.apply(cc.as_reader(), gv70.fill_carcontrol_sp(cc_sp), m.logMonoTime)
       short_main = popup = None
       for addr, dat, bus in sends:
         if addr == 0x1CF and bus == CC.CAN.CAM:

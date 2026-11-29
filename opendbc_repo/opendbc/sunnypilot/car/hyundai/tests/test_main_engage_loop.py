@@ -6,34 +6,18 @@ the controller (the panda blocks the physical 0x1CF), the camera answers with it
 import unittest
 
 from opendbc.can import CANPacker, CANParser
-from opendbc.car import gen_empty_fingerprint, structs
-from opendbc.car.hyundai.carcontroller import CarController
-from opendbc.car.hyundai.carstate import CarState
-from opendbc.car.hyundai.hyundaicanfd import CanBus
-from opendbc.car.hyundai.interface import CarInterface
-from opendbc.car.hyundai.values import CAR, DBC
+from opendbc.car import structs
+from opendbc.car.hyundai.tests.gv70 import DBC_NAME, dbc_defaults as _defaults, gv70_controller
 from opendbc.safety.tests.common import CANPackerSafety
 from opendbc.safety.tests.libsafety import libsafety_py
 from opendbc.sunnypilot.car.hyundai.ccnc import CcncCarController
 
-DBC_NAME = "hyundai_canfd_generated"
 MAIN_STEP = 20_000  # us per controller frame pair
-
-
-def _defaults(msg):
-  return dict(CANParser(DBC_NAME, [(msg, 0)], 0).vl[msg])
 
 
 class TestMainEngageLoop(unittest.TestCase):
   def setUp(self):
-    fingerprint = gen_empty_fingerprint()
-    can = CanBus(None, fingerprint)
-    fingerprint[can.ECAN] = {0x1CF: 8}
-    fingerprint[can.CAM] = {0xCB: 24, 0x161: 32, 0x162: 32}
-    self.cp = CarInterface.get_params(CAR.GENESIS_GV70_2ND_GEN, fingerprint, [], True, False, False)
-    self.cp_sp = CarInterface.get_params_sp(self.cp, CAR.GENESIS_GV70_2ND_GEN, fingerprint, [], True, False, False)
-    self.cc = CarController(DBC[self.cp.carFingerprint], self.cp, self.cp_sp)
-    self.cs = CarState(self.cp, self.cp_sp)
+    self.cp, self.cp_sp, self.cc, self.cs = gv70_controller()
     self.cs.out = structs.CarState(vEgo=20.0, vCruiseCluster=100.0)
     self.cs.mdps = {"MDPS_ADASAciActvSta_Lv2": 1}
     self.cs.lfa_alt = {"COUNTER": 100, "ADAS_ActvACILvl2Sta": 2}
@@ -243,90 +227,6 @@ class TestMainEngageLoop(unittest.TestCase):
     self.assertEqual(self._runs(short), [(36, 46)])
     self.assertFalse(self.cam_main)
     self.assertEqual(self.engage_requests, 0)
-
-
-# the fixed timing, local so the tests also run on the commits before the fix (ccnc.py LONG_MAIN_*)
-LIMITER_OFF_S = 0.02  # LONG_MAIN_LIMITER_OFF_FRAMES: the short MAIN waits 20 ms after the limiter's first off frame
-RETRY_S = 0.18  # LONG_MAIN_RETRY_FRAMES
-RETRY_LAST_S = 0.40  # LONG_MAIN_RETRY_LAST_FRAME
-LATE_ANSWER_S = 0.01  # a camera main seen in the retry's first 10 ms is the first short MAIN's late answer
-TOL = 0.006  # s: CarState runs at the recorded can events, the controller at the recorded carControl a few ms later
-MAIN_FIXTURES = ("mainlong_b2_1726", "mainlong_b3_0322", "mainlong_b5_0256")
-
-
-class TestMainEngageRecorded(unittest.TestCase):
-  """Long MAIN on recorded CAN, open loop: the recorded 0xB5 (limiter), 0x1CF (the car's long MAIN) and the camera's SCC_CONTROL go through
-  the current CarState and CarController. Routes b2 17:26.0 and b3 3:22.5: the short MAIN went out 6 ms after the limiter's off frame and the
-  camera dropped it (6cd9e33b9); the synthetic loop tests had a camera that always answered."""
-
-  @classmethod
-  def setUpClass(cls):
-    from opendbc.sunnypilot.car.hyundai.tests import recorded
-    reason = recorded.skip_reason()
-    if reason:
-      raise unittest.SkipTest(reason)
-    cls.r = recorded
-    cls.names = [n for n in sorted(recorded.index()) if n in MAIN_FIXTURES or n.startswith("mainlong_ab_")]
-
-  def _presses(self, name, **kw):
-    """[(t_down, t_up, runs)] of the long MAIN presses that started a short MAIN."""
-    return [(press[0], press[1], runs) for press, runs in self.r.press_runs(self.r.trace(name, **kw)) if press is not None and runs]
-
-  def _camera_main_at(self, tr, t):
-    return next((s.camera_main for s in reversed(tr.can) if s.t <= t), False)
-
-  def test_short_main_waits_after_limiter_off(self):
-    """Bug: the short MAIN went out 6 ms after the limiter's first off frame (b2 17:26.0, b3 3:22.5) and the camera dropped it."""
-    checked = []
-    for name in self.names:
-      tr = self.r.trace(name)
-      for a, _, runs in self._presses(name):
-        off = self.r.limiter_first_off(tr, a, runs[0][0])
-        if off is None:
-          continue
-        gap = runs[0][0] - off
-        checked.append(f"{name} {self.r.fmt(a)}")
-        self.assertGreaterEqual(gap, LIMITER_OFF_S - TOL, f"{name} {self.r.fmt(a)}: short MAIN {gap * 1000:.0f} ms after the limiter's off frame")
-    self.assertIn("mainlong_b2_1726 17:26.00", checked)
-    self.assertIn("mainlong_b3_0322 3:22.48", checked)
-
-  def test_one_retry_only_while_camera_main_stays_off(self):
-    """Bug: no retry when the camera dropped the short MAIN (b2 17:26.0, b3 3:22.5 stayed off); a retry after the camera's main rose would
-    turn it off again."""
-    retried = []
-    for name in self.names:
-      tr = self.r.trace(name)
-      for a, _, runs in self._presses(name):
-        if self._camera_main_at(tr, a):
-          continue  # from cruise main on: the short MAIN turns it off, no retry
-        first = runs[0][0]
-        answered = any(s.camera_main for s in tr.can if first <= s.t < first + RETRY_S)
-        label = f"{name} {self.r.fmt(a)}"
-        if answered or first + RETRY_S - a > RETRY_LAST_S + TOL:
-          self.assertEqual(len(runs), 1, f"{label}: retry although the camera's main rose (or too late in the press)")
-        else:
-          self.assertEqual(len(runs), 2, f"{label}: {len(runs) - 1} retries, the camera's main stayed off")
-          self.assertAlmostEqual(runs[1][0] - first, RETRY_S, delta=0.02 + TOL, msg=label)
-          self.assertLessEqual(runs[1][0] - a, RETRY_LAST_S + 0.02 + TOL, label)
-          retried.append(label)
-    self.assertIn("mainlong_b2_1726 17:26.00", retried)
-    self.assertIn("mainlong_b3_0322 3:22.48", retried)
-    self.assertNotIn("mainlong_b5_0256 2:56.80", retried)
-
-  def test_no_retry_after_late_camera_answer(self):
-    """Bug (6cd9e33b9): the camera's main rising in the retry's first 10 ms (the first short MAIN's late answer) still let the whole retry
-    out, a second press that turns the camera's main off again. The recorded camera never answered these presses: its main is forced on
-    from the retry's start."""
-    for name, down in (("mainlong_b2_1726", "17:26.00"), ("mainlong_b3_0322", "3:22.48")):
-      a, _, runs = next(p for p in self._presses(name) if self.r.fmt(p[0]) == down)
-      self.assertEqual(len(runs), 2, f"{name} {down}: no retry to answer late")
-      retry = runs[1][0]
-      tr = self.r.trace(name, camera_main_from=retry)
-      rise = self.r.camera_main_rise(tr, a, retry + 0.1)
-      self.assertIsNotNone(rise)
-      self.assertLessEqual(rise - retry, LATE_ANSWER_S, f"{name}: the forced answer is not late (in the retry's first 10 ms)")
-      sent_after = [s.t for s in tr.apply if s.short_main and rise < s.t < a + 1.0]
-      self.assertEqual(sent_after, [], f"{name} {down}: {len(sent_after)} short MAIN frames after the camera's main rose at {self.r.fmt(rise)}")
 
 
 if __name__ == "__main__":

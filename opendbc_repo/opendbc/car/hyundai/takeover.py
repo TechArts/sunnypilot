@@ -19,7 +19,7 @@ ENTER_FRAMES = 3  # |torque| above the enter threshold for this many frames star
 RESUME_FRAMES = int(1.0 / DT_CTRL)  # angle step limit after a pause
 FAULT_FRAMES = int(1.0 / DT_CTRL)  # stay paused this long after steerFaultTemporary clears
 CONVERGE_DEG = 5.0  # request stays this close to the measured angle while resuming inside the low-speed guard region (step_capped)
-# Outside the guard region the resume window is wider: routes 60-63 (hand off, 0-10 m/s, model asks 15 deg or more): while resuming the wheel trailed the
+# Outside the guard region the resume window is wider: measured hands off at 0-10 m/s with the model asking 15 deg or more, while resuming the wheel trailed the
 # model by 24 deg below 5 m/s and 9 deg at 5-10 m/s (2.5 and -3 deg when not resuming), the request held 5 deg ahead of the wheel and the EPS turned the
 # wheel at 39 deg/s at most with an error of 3-6 deg (69-84 deg/s at 6-12 deg, gain 0.5 or more), less than the model's 50-100 deg/s turn-in.
 CONVERGE_FREE_DEG = 12.0
@@ -43,16 +43,16 @@ STEP_CAP_DEG = 1.0  # deg per frame, the most any ACTIVE request moves in the lo
 STEP_CAP_SPEED = 6.0  # m/s
 STEP_CAP_ANGLE = 140.0  # deg
 
-# route 42 13:12.5-13:13.6 (3.2 m/s, hand off): the model's turn tightened faster than the EPS turned the wheel (about 1 deg per frame), the request
+# At 3.2 m/s hands off the model's turn once tightened faster than the EPS turned the wheel (about 1 deg per frame), the request
 # ran 11-47 deg ahead (wheel 68 -> 144 deg) and the EPS faulted (AciFltSig_Lv2 = 2, then the camera's FAULT_*) as the wheel passed 140, before the
 # guard's band (> GUARD_ANGLE) applied. Below LEAD_SPEED, once the wheel or the request is past LEAD_ANGLE, the request is moved toward the wheel +-
 # LEAD_MAX_ERROR within what may be sent each frame (lead_band), from either side: while the wheel moves no faster than that allowance, a lead cannot
-# build up and one that exists shrinks. Hands-off turns on routes 40-42 led by at most 7 deg, so the band binds only when request - wheel exceeds it.
+# build up and one that exists shrinks. Measured hands-off turns led by at most 7 deg, so the band binds only when request - wheel exceeds it.
 LEAD_SPEED = STEP_CAP_SPEED  # m/s
 LEAD_ANGLE = 90.0  # deg, |wheel| or |request|
 LEAD_MAX_ERROR = GUARD_MAX_ERROR  # deg, |request - measured|
 
-# curve-aware mode (HyundaiCurveHold, research/curve-hold.md Q2/Q5): in a curve only a pull against the turn, or a push deeper than the model
+# curve-aware mode (HyundaiCurveHold): in a curve only a pull against the turn, or a push deeper than the model
 # asks, is a grab. A hand that holds the wheel along the turn (129 + 103 * a_lat torque once paused) is not.
 CURVE_A_MIN = 0.3  # m/s^2, lateral load from which the wheel counts as in a curve
 CURVE_DES_MIN = 2.0  # deg, and the model asks for at least this much angle
@@ -126,7 +126,7 @@ class TakeoverFilter:
 
     self.angle_hist.append(angle)
     wheel_rate = abs(angle - self.angle_hist[0]) / max(1, len(self.angle_hist) - 1)  # deg per frame
-    # a wheel that still moves faster than the resume rate (route 34 3:25.3: the driver unwinding a turn at 1.5-2.3 deg per frame as the blinker pause
+    # a wheel that still moves faster than the resume rate (e.g. the driver unwinding a turn at 1.5-2.3 deg per frame as the blinker pause
     # ended) cannot be blended with: a request limited to the rate falls behind it and fights, one that follows it exceeds the rate
     fast = self.resume_rate > 0 and wheel_rate > self.resume_rate
 
@@ -181,7 +181,7 @@ class TakeoverFilter:
     along = torque * turn  # > 0: along the requested turn (assisting), < 0: opposing
     self.opposing = turn != 0 and along <= -OPPOSE_RELEASE
     if self.strict or self.step_capped(angle, v_ego):
-      turn = 0  # route 3a: a hand on the wheel in the guard region is never "holding the curve"
+      turn = 0  # a hand on the wheel in the guard region is never "holding the curve"
 
     if turn == 0:
       grab = abs(torque) >= self.enter_torque
@@ -205,8 +205,8 @@ class TakeoverFilter:
         calm = along > -self.release_torque and not beyond  # however hard the hand holds along the turn (data: 270-490 at 0.5-2 m/s^2)
       calm = calm and not fast
       self.release_frames = self.release_frames + 1 if calm else 0
-      # route 45 7:46.7 (0.94 m/s, wheel -341 deg, light hand): a release inside the guard region gave 14 ACTIVE frames at gain 0.03, request 3 deg from
-      # the wheel, and the EPS faulted (as on route 3a). No ACTIVE re-entry inside the region: a pause holds until the wheel is back under
+      # at 0.94 m/s, wheel -341 deg, light hand: a release inside the guard region gave 14 ACTIVE frames at gain 0.03, request 3 deg from
+      # the wheel, and the EPS faulted. No ACTIVE re-entry inside the region: a pause holds until the wheel is back under
       # STEP_CAP_ANGLE or the speed is STEP_CAP_SPEED or more (steering that is already ACTIVE when the wheel enters the region continues)
       if self.release_frames >= self.hold_frames and self.fault_frames == 0 and not binds and not in_region:
         self.paused = False
@@ -220,7 +220,7 @@ class TakeoverFilter:
     return self.paused
 
   def guard_max_angle(self, angle: float) -> float:
-    """|request| cap of the guard. Never below the wheel itself: a wheel already past GUARD_MAX_ANGLE (a tight turn, route 39 29:19.6, -216 deg)
+    """|request| cap of the guard. Never below the wheel itself: a wheel already past GUARD_MAX_ANGLE (a tight turn, e.g. -216 deg)
     must not be pulled to the cap, that is a step of tens of degrees the panda rejects frame after frame. The request still never goes outward.
     Never above max_angle either: the EPS faults on a request beyond it (upstream LFA_ALT, 175 deg), so a wheel past max_angle + GUARD_MAX_ERROR
     leaves no request inside the guard band: inactive."""

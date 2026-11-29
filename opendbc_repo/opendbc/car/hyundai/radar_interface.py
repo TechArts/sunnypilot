@@ -104,7 +104,7 @@ class RadarInterface(RadarInterfaceBase, RadarInterfaceExt):
           self.track_id += 1
 
         self.pts[addr].dRel = msg['LONG_DIST']
-        self.pts[addr].yRel = msg['LAT_DIST']  # left positive, like yRel: 90 % sign agreement with the model lead (5934 pairs, routes 10/60/63)
+        self.pts[addr].yRel = msg['LAT_DIST']  # left positive, like yRel: 90 % sign agreement with the model lead on recorded drives
         self.pts[addr].vRel = msg['REL_SPEED']
       else:
         self.pts.pop(addr, None)

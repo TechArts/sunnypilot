@@ -23,7 +23,7 @@ SPEED_LIMIT_POLICY_DESCRIPTIONS = [
   tr("Car First: Use Speed Limit data from Car if available, else use from OpenStreetMaps"),
   tr("Map First: Use Speed Limit data from OpenStreetMaps if available, else use from Car"),
   tr("Combined: Use combined Speed Limit data from Car & OpenStreetMaps"),
-  tr("Vote: Car navigation, sign reading and OpenStreetMaps vote; school zones only on weekdays 7-17 (Genesis CCNC)"),
+  tr("Vote: Car navigation, sign reading and OpenStreetMaps vote; school zones keep the street's limit (Genesis CCNC)"),
 ]
 
 

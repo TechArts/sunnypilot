@@ -5,7 +5,6 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 import dataclasses
-import datetime
 import json
 import os
 import tempfile
@@ -36,8 +35,10 @@ from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 
 EventName = log.OnroadEvent.EventName
+SP_EventName = custom.OnroadEventSP.EventName
 SETTINGS_UI = os.path.join(os.path.dirname(__file__), "..", "..", "sunnylink", "settings_ui.json")
 
 
@@ -58,7 +59,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
     assert dataclasses.astuple(p.cues) == (True, True)
     assert dataclasses.astuple(p.alerts) == (True, True)
-    assert dataclasses.astuple(p.speed_limit) == ("America/Los_Angeles", (0, 1, 2, 3, 4), ("07:00", "17:00"), (), 25, 35, 55, 30, 5, 0.5)
+    assert dataclasses.astuple(p.speed_limit) == (25, 35, 55, 30, 5, 0.5)
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
@@ -73,7 +74,6 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert (over_speed_alert.OVER_SPEED_HOLD_TIME, over_speed_alert.OVER_SPEED_REARM_CLEAR_TIME) == (2.0, 5.0)
     assert (gas_resume.GAS_RESUME_HOLD, gas_resume.GAS_RESUME_DECEL_TIME, gas_resume.GAS_RESUME_MAX_DECEL) == (0.5, 2.0, -0.5)
     assert (gas_resume.LEAD_EASE_TIME, gas_resume.LEAD_EASE_MAX_DECEL) == (2.5, -0.8)
-    assert vote.LOCAL_TZ.key == "America/Los_Angeles"
     assert (vote.MPH.school_max, vote.MPH.school_base_min) == (25, 35)
 
   def test_every_default_is_inside_its_range(self):
@@ -86,7 +86,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
           assert f.default in f.metadata["choices"], f"{name}.{f.name}"
 
   def test_numeric_keys_carry_a_unit_suffix(self):
-    unitless = {"low_speed_decel_gain", "school_days", "school_hours"}
+    unitless = {"low_speed_decel_gain"}
     for cls in dp.SECTIONS.values():
       for f in dataclasses.fields(cls):
         if "range" in f.metadata and f.name not in unitless:
@@ -137,34 +137,11 @@ class TestParse(OpenpilotTestCase):
   def test_not_an_object(self):
     assert dp.parse([1, 2])[0] == dp.DEFAULT_PROFILE and dp.parse("x")[1]
 
-  def test_school_rule_group_fallbacks(self):
-    p, problems = dp.parse({"speed_limit": {"school_hours": ["17:00", "07:00"], "school_days": [0, 7], "time_zone": "Mars/Olympus"}})
-    assert p.speed_limit.school_hours == ("07:00", "17:00") and p.speed_limit.school_days == (0, 1, 2, 3, 4)
-    assert p.speed_limit.time_zone == "America/Los_Angeles" and len(problems) == 3  # a bad zone keeps the default zone
-
-  def test_bad_time_zones_keep_the_default_and_empty_opts_out(self):
-    for tz in (None, 5, ["UTC"], "Mars/Olympus", "america/los angeles", "../etc/passwd", "UTC\x00", "x" * 300):
-      p, problems = dp.parse({"speed_limit": {"time_zone": tz}})
-      assert p.speed_limit.time_zone == "America/Los_Angeles" and len(problems) == 1, tz
-    assert dp.parse({"speed_limit": {"time_zone": ""}}) == (profile_with(speed_limit={"time_zone": ""}), [])
-    assert dp.parse({"speed_limit": {"time_zone": "Europe/Berlin"}})[1] == []
-
-  def test_non_school_dates_are_days_or_ranges(self):
-    ok = ["2026-11-11", "2026-11-26/2026-11-27", "2026-12-21/2027-01-08", "2026-11-26/2026-11-26"]
-    assert dp.parse({"speed_limit": {"non_school_dates": ok}}) == (profile_with(speed_limit={"non_school_dates": tuple(ok)}), [])
-    for bad in (["2026-11-27/2026-11-26"], ["2026-11-31"], ["20261127"], ["2026-W48-5"], ["2026-11-26/"], ["2026-11-26/2026-11-27/2026-11-28"],
-                ["\uff12026-11-26"], [" 2026-11-26"], [20261126], "2026-11-26", ["2026-01-01"] * (dp.NON_SCHOOL_DATES_MAX + 1)):
-      p, problems = dp.parse({"speed_limit": {"non_school_dates": bad}})
-      assert p.speed_limit.non_school_dates == () and len(problems) == 1 and len(problems[0]) < 300, bad
-    assert dp.non_school_date_ranges(["2026-11-23/2026-11-27"]) == ((datetime.date(2026, 11, 23), datetime.date(2026, 11, 27)),)
-
-  def test_school_hours_accept_only_ascii_hh_mm(self):
-    for bad in (" 7:00", "+7:00", "07: 0", "-0:00", "\uff10\uff17:\uff10\uff10", "7:00", "07:0", "07-00", "24:00", "07:60", "07:00 ", 700, None):
-      assert dp.parse_hhmm(bad) is None, bad
-      p, problems = dp.parse({"speed_limit": {"school_hours": [bad, "17:00"]}})
-      assert p.speed_limit.school_hours == ("07:00", "17:00") and len(problems) == 1, bad
-    assert dp.parse_hhmm("00:00") == datetime.time(0, 0) and dp.parse_hhmm("23:59") == datetime.time(23, 59)
-    assert dp.parse({"speed_limit": {"school_hours": ["06:45", "15:30"]}})[0].speed_limit.school_hours == ("06:45", "15:30")
+  def test_removed_school_rule_keys_are_ignored_silently(self):
+    raw = {"speed_limit": {"time_zone": "Mars/Olympus", "school_days": [], "school_hours": ["17:00", "07:00"], "non_school_dates": 5,
+                           "freeway_min_mph": 60}}
+    for strict in (False, True):
+      assert dp.parse(raw, strict=strict) == (profile_with(speed_limit={"freeway_min_mph": 60}), [])
 
   def test_nan_is_a_wrong_type(self):
     p, problems = dp.parse({"gas_resume": {"max_decel_mps2": float("nan")}})
@@ -188,10 +165,8 @@ ADVERSARIAL = [None, True, False, 0, 1, -1, 7, 2 ** 63, 10 ** 400, -10 ** 400, 1
 
 def build_consumers(p: dp.DriverProfile) -> None:
   """Everything that takes a profile section (planner helpers, vote, card and selfdrived parts), one step each where cheap."""
-  now = datetime.datetime(2026, 11, 24, 16, 30, tzinfo=datetime.UTC)
   v = vote.SpeedLimitVote(0.05, p.speed_limit)
-  v.update(11.0, 11.0, 15.6, True, 10.0, False, now)
-  vote.in_school_hours(now, v.school_rule)
+  v.update(11.0, 11.0, 15.6, True, 10.0, False)
   red_light_alert.RedLightAlertHelper(True, p.red_light)
   red_ahead_not_slowing(15.0, 0.1, False, 40.0, 2.0, 3.0, False, p.red_light)
   stop_cue.StopCueHelper(True, p)
@@ -242,8 +217,8 @@ NON_DEFAULT = profile_with(
   red_light={"min_speed_mph": 20.0, "hold_s": 0.5}, stop_cue={"enabled": False, "brake_now_accel_mps2": -3.0},
   green_light={"go_wait_s": 2.0, "brake_release_lookback_s": 0.5}, cues={"bookmark": False, "in_dashcam_mode": False},
   alerts={"quiet_silent_steer_fault": False, "quiet_brake_disengage": False},
-  speed_limit={"time_zone": "Europe/Berlin", "school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
-               "low_limit_max_mph": 35, "low_limit_offset_cap_mph": 0, "non_school_dates": ("2026-11-26/2026-11-27",)},
+  speed_limit={"school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
+               "low_limit_max_mph": 35, "low_limit_offset_cap_mph": 0},
   over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
   soft_stop={"low_speed_decel_gain": 1.25, "low_speed_decel_speed_mps": 6.0})
 
@@ -259,12 +234,23 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.e2e_alerts_helper.cfg is p.green_light
     assert lp.over_speed_alert_helper.alert.hold_frames == round(4.0 / DT_MDL)
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
-    assert lp.resolver._vote.school_rule.tz is not None and lp.resolver._vote.school_rule.tz.key == "Europe/Berlin"
-    assert (lp.resolver._vote.mph.school_max, lp.resolver._vote.mph.school_base_min) == (20, 40)
-    assert (lp.resolver._vote.mph.school_min, lp.resolver._vote.mph.freeway) == (20, 55)
-    assert lp.resolver._vote.school_rule.off == ((datetime.date(2026, 11, 26), datetime.date(2026, 11, 27)),)
     assert lp.gas_resume.cfg is p.gas_resume
-    assert lp.soft_stop is p.soft_stop and lp._low_speed_decel_gain(3.0) == 1.25
+    assert lp.soft_stop is p.soft_stop
+    # the speed_limit section reaches the vote: its school-zone detection is the only school behaviour left
+    mph = lp.resolver._vote.mph
+    assert (mph.school_max, mph.school_base_min, mph.school_min) == (20, 40, 20)
+
+  def test_planner_raises_the_follow_alert(self):
+    """The planner hooks SpeedLimitFollowAlert to carStateSP and carControl and adds speedLimitFollowActive."""
+    lp = gv70_planner(dp.DEFAULT_PROFILE)
+    for helper in (lp.e2e_alerts_helper, lp.red_light_alert_helper, lp.stop_cue_helper, lp.over_speed_alert_helper):
+      helper.update = lambda *args, **kwargs: None
+    cs_sp = custom.CarStateSP.new_message(speedLimitFollow=True, speedLimitFollowOffset=5.0)
+    sm = cast(dict, {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=True)})
+    LongitudinalPlannerSP.update(lp, sm)
+    assert SP_EventName.speedLimitFollowActive in lp.events_sp.names
+    LongitudinalPlannerSP.update(lp, sm)
+    assert SP_EventName.speedLimitFollowActive not in lp.events_sp.names  # once per change, not every frame
 
   def test_selfdrived(self):
     Params().put(dp.PARAM_KEY, dp.to_dict(NON_DEFAULT), block=True)
@@ -372,12 +358,6 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     cfg = profile_with(red_light={"min_speed_mph": 30.0}).red_light
     assert red_ahead_not_slowing(20 * CV.MPH_TO_MS, 0.0, False, 40.0)
     assert not red_ahead_not_slowing(20 * CV.MPH_TO_MS, 0.0, False, 40.0, cfg=cfg)
-
-  def test_empty_time_zone_turns_the_school_rule_off(self):
-    weekday_school = datetime.datetime(2026, 11, 24, 8, 30, tzinfo=vote.LOCAL_TZ)
-    v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"time_zone": ""}).speed_limit)
-    assert not vote.in_school_hours(weekday_school, v.school_rule)
-    assert vote.in_school_hours(weekday_school)
 
   def test_freeway_min_mph_does_not_move_the_school_ramp_guard(self):
     # the follow's freeway class at 40 must not end the school zones under OSM 40 (Lassen St, De Soto Ave, Pearblossom Hwy)

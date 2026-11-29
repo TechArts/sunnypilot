@@ -231,7 +231,7 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
                                                    self.steer_feel_blend, self.steer_feel_all_speeds, self.takeover.hold_state)
       apply_steer_req = lat_active and apply_torque != 0 and apply_angle is not None
       # After a cycle without our 0xCB the panda steps from the last frame we sent, not from apply_angle_last: an ACTIVE frame now is replaced by
-      # one inactive frame at the measured angle, which puts both on the wheel (route 55 3:18.15, T24: 0.21 s unsent, then 87 ACTIVE frames rejected,
+      # one inactive frame at the measured angle, which puts both on the wheel (a 0.21 s gap once got 87 ACTIVE frames rejected,
       # 0.54 s without 0xCB). The hand-back counts it as a steering request, so it is sent: the panda's angle check runs on it even while the
       # camera still owns the slot.
       self.lat_resync = bool(apply_steer_req) and not self.lat_sent
@@ -240,7 +240,7 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
 
       # Failsafe if we detected we'd violate safety. The measured angle is clipped to +-STEER_ANGLE_MAX on purpose: the panda (lateral.h
       # steer_angle_cmd_checks_vm, max_angle of the LFA_ALT limits) clamps the allowed INACTIVE band to [clamp(measured) -+ 1], so an INACTIVE request at a
-      # wheel beyond the EPS limit (175 deg on LFA_ALT; route 3a 1:28.3-1:29.7 was 362-409 deg on the old 360 deg limit) is only accepted at the limit.
+      # wheel beyond the EPS limit (175 deg on LFA_ALT; the wheel can reach 400 deg) is only accepted at the limit.
       # Pinned by test_inactive_beyond_the_eps_limit_is_clipped_because_the_panda_demands_it.
       if apply_angle is None:
         apply_torque = 0

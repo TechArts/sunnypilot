@@ -17,7 +17,7 @@ from opendbc.car import DT_CTRL, structs
 LKA_ICON_SETTLE_FRAMES = int(1.7 / DT_CTRL)  # panda 1.5 s (LFA's on/off blink lasts <= 1.3 s)
 LKA_HOLD_FRAMES = int(0.3 / DT_CTRL)         # panda 0.5 s (longest LKA_SysIndReq gap inside a nudge: 0.33 s, seen once)
 LKA_ICON_LFA = (1, 2)                        # camera LFA_ICON: grey (on, not steering) / green (on, steering)
-LFA_PRESS_BLINK_FRAMES = int(1.5 / DT_CTRL)  # an LFA button press makes the camera's icon blink within 0.3 s (route 34: 0.25 s); no blink in this time: ignored
+LFA_PRESS_BLINK_FRAMES = int(1.5 / DT_CTRL)  # an LFA button press makes the camera's icon blink within 0.3 s (measured 0.25 s); no blink in this time: ignored
 LAT_IDLE_FRAMES = int(0.3 / DT_CTRL)         # panda 0.2 s (HYUNDAI_CANFD_HB_OP_IDLE_US) without an accepted ACTIVE frame = openpilot not steering
 
 

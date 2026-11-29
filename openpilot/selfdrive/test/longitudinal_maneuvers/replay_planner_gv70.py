@@ -10,8 +10,8 @@ have commanded. Differences after the point where the plans diverge are therefor
 that state", not a closed-loop outcome.
 
 Run:  python replay_planner_gv70.py [window ...]    (windows: stop, red, launch1, launch2; default all)
-Old logs are read with xseg from RedLightAlert/tools/analysis (installed-build schema); run with an interpreter that
-has capnp + zstandard.
+Old logs are read with xseg.py from $GV70_ANALYSIS_TOOLS (the notes' tools/analysis: the installed-build schema); run with an interpreter
+that has capnp + zstandard.
 """
 import os
 import sys
@@ -19,14 +19,16 @@ import collections
 
 import numpy as np
 
-XSEG_DIR = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/Personal/Notes/Personal/RedLightAlert/tools/analysis")
+ANALYSIS_ENV = "GV70_ANALYSIS_TOOLS"
 ROUTES = os.path.expanduser("~/workspace/comma/routes")
 # The installed-build schema and the port schema cannot be loaded into one process (duplicate capnp ids), so logs are
 # extracted to plain dicts by a subprocess run with the old-schema interpreter and cached as pickles.
 OLD_PY = os.path.expanduser("~/workspace/comma/opendbc/.venv/bin/python")
 CACHE = "/tmp/replay_planner_gv70"
 if "--extract" in sys.argv:
-  sys.path.insert(0, XSEG_DIR)
+  if ANALYSIS_ENV not in os.environ:
+    raise SystemExit(f"--extract needs ${ANALYSIS_ENV}: the directory with xseg.py and its cereal/ schema")
+  sys.path.insert(0, os.path.expanduser(os.environ[ANALYSIS_ENV]))
   import xseg  # noqa: E402
 else:
   import pickle
@@ -35,6 +37,7 @@ else:
   from opendbc.car.hyundai.values import CAR  # noqa: E402
   from opendbc.car.hyundai.interface import CarInterface  # noqa: E402
   from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner  # noqa: E402
+  from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
 
 MPH = 2.23694
 SEG_LEN = 60.0
@@ -134,24 +137,6 @@ def extract_window(route, t_start, t_end):
   return out
 
 
-class FakeSM:
-  """Just enough of SubMaster for the planner: item access, updated/valid/alive/logMonoTime, all_checks."""
-  def __init__(self, msgs, mono):
-    self.msgs = msgs
-    self.logMonoTime = mono
-    self.recv_time = collections.defaultdict(float)  # 0: the speed-limit resolver takes the (empty) map data as stale
-    self.updated = collections.defaultdict(lambda: True)
-    self.valid = collections.defaultdict(lambda: True)
-    self.alive = collections.defaultdict(lambda: True)
-    self.frame = 0
-
-  def __getitem__(self, k):
-    return self.msgs[k]
-
-  def all_checks(self, *a, **k):
-    return True
-
-
 def fill_lead(dst, d):
   for k, v in d.items():
     if k == "status":
@@ -235,7 +220,7 @@ def replay(name):
     msgs = build_msgs(st)
     if planner is None:
       planner, _ = make_planner(st["carState"]["vEgo"], st["carState"]["aEgo"])
-    sm = FakeSM(msgs, collections.defaultdict(lambda: mono))
+    sm = FakeSubMaster(msgs, collections.defaultdict(lambda: mono))
     planner.update(sm)
     lg = st["longitudinalPlan"]
     lead = st["radarState"]["leadOne"]

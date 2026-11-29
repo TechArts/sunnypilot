@@ -12,8 +12,6 @@ from opendbc.car import structs
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, BRAKE_GO_LOOKBACK, GO_WAIT, GREEN_LIGHT_X_THRESHOLD
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import near, needs_fixtures
 
 GEAR_DRIVE = structs.CarState.GearShifter.drive
 GO_WAIT_FRAMES = round(GO_WAIT / DT_MDL)
@@ -252,20 +250,3 @@ class TestLeadDepartNeedsAMovingLead:
     assert helper.pending_frame is None
     run(helper, events, frames(0.4), lead_d=5.5, lead_v=1.0)
     assert helper.pending_frame is not None
-
-
-@needs_fixtures
-class TestLeadDepartRecorded:
-  """Lead-depart on the recorded stops (research/test-fixtures-and-tests-2026-11-28.md test 3): E2EAlertsHelper per modelV2 on the drive."""
-
-  @pytest.mark.parametrize("name", ["leaddep_false_b4_0304", "leaddep_false_b4_1428", "leaddep_drop_83_0625"])
-  def test_no_chime_for_a_stopped_lead_whose_radar_distance_jumps(self, name):
-    # b4 3:04.6 / 14:28.9: dRel 1.5 <-> 2.7 m and 5.6 <-> 6.6 m with the lead stopped; 83 6:25.3 dropped by the vLead gate (8be885de0)
-    assert replays.REPLAYS["e2e"](name) == []
-
-  @pytest.mark.parametrize("name,mmss,v_lead", [("leaddep_true_92_0847", "8:47.1", 1.02), ("leaddep_true_84_7849", "78:49.5", 1.39)])
-  def test_chime_when_the_lead_drives_off(self, name, mmss, v_lead):
-    # 92 8:47.1 at vLead 1.02 is the closest true chime to LEAD_DEPART_MIN_SPEED: the gate must not creep up past it
-    lines = replays.REPLAYS["e2e"](name)
-    assert len(lines) == 1 and near(lines, mmss, "lead_depart chime") and f"vLead {v_lead:.2f}" in lines[0]
-    assert e2e_alerts_helper.LEAD_DEPART_MIN_SPEED < v_lead

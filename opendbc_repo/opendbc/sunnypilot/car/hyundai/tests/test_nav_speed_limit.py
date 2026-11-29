@@ -95,31 +95,5 @@ class TestNavSpeedLimitCanValid(unittest.TestCase):
       self.assertTrue(cp.can_valid)
 
 
-class TestNavSpeedLimitRecorded(unittest.TestCase):
-  """Bug (430854b5d): tests built CarState with CP_SP=None and crashed at carstate.py:390. Here the real CarInterface builds
-  CarState(CP, CP_SP) with the CP_SP of the fixture's fingerprint, and update_canfd_ext's navSpeedLimit from the recorded 0x4A3 must equal the
-  logged carStateSP.navSpeedLimit frame by frame (routes 93 Winnetka, 84 CA-138)."""
-
-  @classmethod
-  def setUpClass(cls):
-    from opendbc.sunnypilot.car.hyundai.tests import recorded
-    reason = recorded.skip_reason()
-    if reason:
-      raise unittest.SkipTest(reason)
-    cls.r = recorded
-
-  def test_recorded_nav_limit_matches_logged(self):
-    from opendbc.car import structs
-    for name in ("sl_93_winnetka", "sl_84_ca138"):
-      tr = self.r.trace(name)
-      self.assertIsInstance(tr.cp_sp, structs.CarParamsSP)
-      self.assertTrue(tr.cp_sp.flags & HyundaiFlagsSP.CCNC)
-      pairs = self.r.nav_compared(tr)
-      self.assertGreater(len(pairs), 1000)
-      self.assertTrue(any(p for _, p, _ in pairs), f"{name}: no nav speed limit parsed")
-      bad = [(self.r.fmt(t), round(p * CV.MS_TO_MPH), round(lg * CV.MS_TO_MPH)) for t, p, lg in pairs if abs(p - lg) > self.r.NAV_MATCH]
-      self.assertEqual(bad, [], f"{name}: (t, parsed mph, logged mph) differ on {len(bad)} frames")
-
-
 if __name__ == "__main__":
   unittest.main()

@@ -9,17 +9,14 @@ from types import SimpleNamespace
 from typing import cast
 from unittest import mock
 
-import pytest
-
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
+from openpilot.common.test import OpenpilotTestCase
 from openpilot.cereal import messaging
-from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import (
   OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms, OVER_SPEED_HOLD_TIME, OVER_SPEED_REARM_CLEAR_TIME)
 from openpilot.sunnypilot.selfdrive.driver_profile import OverSpeed
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import near, needs_fixtures
 
 LIMIT = 35 * CV.MPH_TO_MS
 HOLD = round(OVER_SPEED_HOLD_TIME / DT_MDL)
@@ -30,13 +27,20 @@ def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False):
   return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric) for _ in range(frames)]
 
 
-def sm_of(mph, follow=False, offset=0, school_pending=False):
+def sm_of(mph, follow=False, offset=0):
   return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS),
-                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset),
-                                                                  speedLimitSchoolPending=school_pending)})
+                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
 
 
-class TestOverSpeedAlert(unittest.TestCase):
+def helper_with(margin: int, cfg: OverSpeed | None = None, metric: bool = False) -> OverSpeedAlertHelper:
+  """The helper on this test's own Params (OpenpilotTestCase isolates them): SpeedLimitOverSpeedAlert margin, IsMetric."""
+  params = Params()
+  params.put("SpeedLimitOverSpeedAlert", margin, block=True)
+  params.put_bool("IsMetric", metric, block=True)
+  return OverSpeedAlertHelper(cfg or OverSpeed())
+
+
+class TestOverSpeedAlert(OpenpilotTestCase):
   def test_margin_units(self):
     self.assertAlmostEqual(over_speed_margin_ms(10, False), 10 * CV.MPH_TO_MS)
     self.assertAlmostEqual(over_speed_margin_ms(10, True), 10 * CV.KPH_TO_MS)
@@ -130,19 +134,9 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertTrue(out[HOLD - 1])
 
   def test_helper_uses_the_limit_in_force_while_a_lower_one_is_ahead(self):
-    class FakeParams:
-      def get(self, key, return_default=False):
-        return 10 if key == "SpeedLimitOverSpeedAlert" else 0
-
-      def get_bool(self, key):
-        return False
-
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      helper = OverSpeedAlertHelper()
+    helper = helper_with(10)
     lim40, lim25 = 40 * CV.MPH_TO_MS, 25 * CV.MPH_TO_MS
-    def sm_at(mph):  # the helper reads carState.vEgo and carStateSP's speed-limit follow
-      return sm_of(mph)
-    at40, at52 = sm_at(40), sm_at(52)
+    at40, at52 = sm_of(40), sm_of(52)
     # a 25 ahead the vote already slows for: the 40 is in force until its start; 40 mph is fine there
     events = mock.Mock()
     for _ in range(3 * HOLD):
@@ -152,30 +146,17 @@ class TestOverSpeedAlert(unittest.TestCase):
       helper.update(at40, lim25, events)
     events.add.assert_called_once()
     # speeding over the 40 during the approach still chimes
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      helper = OverSpeedAlertHelper()
+    helper = helper_with(10)
     events = mock.Mock()
     for _ in range(HOLD):
       helper.update(at52, lim40, events)
     events.add.assert_called_once()
 
   def test_freeway_margin(self):
-    def helper_with(param_margin, freeway_margin, metric=False):
-      class FakeParams:
-        def get(self, key, return_default=False):
-          return param_margin if key == "SpeedLimitOverSpeedAlert" else 0
-
-        def get_bool(self, key):
-          return metric
-      with mock.patch.object(over_speed_alert, "Params", FakeParams):
-        return OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=freeway_margin))
     lim65, lim54, lim40 = 65 * CV.MPH_TO_MS, 54 * CV.MPH_TO_MS, 40 * CV.MPH_TO_MS
-    h = helper_with(10, 20)
+    h = helper_with(10, OverSpeed(freeway_margin_mph=20))
     # a 65 freeway: 20 over; 55 is the class boundary (freeway_min_mph), 54 stays on the street margin; town keeps 10
     self.assertEqual((h.margin_for(lim65), h.margin_for(55 * CV.MPH_TO_MS), h.margin_for(lim54), h.margin_for(lim40)), (20, 20, 10, 10))
-    self.assertEqual(helper_with(10, 0).margin_for(lim65), 10)  # 0 = the param's margin
-    self.assertEqual(helper_with(0, 20).margin_for(lim65), 0)  # the param at 0 keeps the chime off
-    self.assertEqual(helper_with(10, 20, metric=True).margin_for(90 * CV.KPH_TO_MS), 20)  # km/h display: 90 is the class
     # follow at 80 in a 65 (freeway offset +15): silent; 84 too; 86 chimes
     def chimes(mph):
       events = mock.Mock()
@@ -185,16 +166,13 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertFalse(chimes(80))
     self.assertFalse(chimes(84))
     self.assertTrue(chimes(86))
+    self.assertEqual(helper_with(10, OverSpeed(freeway_margin_mph=0)).margin_for(lim65), 10)  # 0 = the param's margin
+    self.assertEqual(helper_with(0, OverSpeed(freeway_margin_mph=20)).margin_for(lim65), 0)  # the param at 0 keeps the chime off
+    km_h = helper_with(10, OverSpeed(freeway_margin_mph=20), metric=True)
+    self.assertEqual(km_h.margin_for(90 * CV.KPH_TO_MS), 20)  # km/h display: 90 is the class
 
   def test_follow_offset_floor(self):
-    class FakeParams:
-      def get(self, key, return_default=False):
-        return 10 if key == "SpeedLimitOverSpeedAlert" else 0
-
-      def get_bool(self, key):
-        return False
-    with mock.patch.object(over_speed_alert, "Params", FakeParams):
-      h = OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=20))
+    h = helper_with(10, OverSpeed(freeway_margin_mph=20))
     lim65, lim25 = 65 * CV.MPH_TO_MS, 25 * CV.MPH_TO_MS
     # offset +16 on a freeway (b2): margin max(20, 21) = 21; +13: the freeway 20 stays; street +11 in a 25 (b2 46:23): 16, not 10
     self.assertEqual((h.margin_for(lim65, 16), h.margin_for(lim65, 13), h.margin_for(lim25, 11), h.margin_for(lim25, 0)), (21, 20, 16, 10))
@@ -204,44 +182,16 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertEqual(h.margin_for(lim25, 11), 0)  # the param at 0 keeps it off while following
     h.margin = 10
 
-    def chimes(mph, follow, offset=11, school_pending=False):
+    def chimes(mph, follow, offset=11):
       events = mock.Mock()
       h.alert.reset()
       for _ in range(HOLD):
-        h.update(sm_of(mph, follow, offset, school_pending), lim25, events)
+        h.update(sm_of(mph, follow, offset), lim25, events)
       return events.add.called
     self.assertFalse(chimes(36, True))  # openpilot's own 25 + 11
     self.assertFalse(chimes(41, True))
     self.assertTrue(chimes(42, True))
     self.assertTrue(chimes(36, False))
-    # a school 25 waiting for SET-: the set speed stays at 41, the published offset is that held gap (16), not a follow offset: the param's 10
-    self.assertTrue(chimes(40, True, offset=16, school_pending=True))
-    self.assertFalse(chimes(40, True, offset=16))
-
-
-@needs_fixtures
-class TestOverSpeedRecorded:
-  """OverSpeedAlertHelper on the recorded drives (research/test-fixtures-and-tests-2026-11-28.md test 5): margin 10, the profile's freeway
-  margin (0), the limit in force from the replayed vote and the follow's offset from the replayed speed-limit follow."""
-
-  def test_no_chime_at_the_follow_speed(self):
-    # b2 28:46.9: follow +13 on a freeway 65, the car at openpilot's own set speed (13 such chimes were logged before 1458ee98f)
-    assert replays.REPLAYS["over_speed"]("overspeed_b2_2846") == []
-
-  @pytest.mark.parametrize("name,mmss", [("overspeed_b3_1001", "10:01.5"), ("school_ab_0121", "1:24.9"), ("sl_b3_0940", "10:01.5")])
-  def test_true_chime_kept(self, name, mmss):
-    lines = replays.REPLAYS["over_speed"](name)
-    assert len(lines) == 1 and near(lines, mmss, "over-speed chime")
-
-  def test_big_drop_chimes_after_the_vote_applies(self):
-    # ac 17:07.7 the vote applies 30 at 48 mph (the logged build 17:11.1, its chime 17:13.1): the chime comes with the hold after it
-    assert near(replays.REPLAYS["over_speed"]("bigdrop_ac_1707"), "17:09.7", "in 30")
-
-  def test_36_in_a_25_chimes_again_with_the_low_limit_cap(self):
-    # b2 46:23.4, the driver braked hard: 36 in a 25 while following at the street offset +11. 1458ee98f put the chime at 11 + 5 = 16 over,
-    # so it went silent; the low-limit cap (a34156e85: at most +5 on limits <= 30) makes the follow's offset +5 and the chime 10 over again
-    lines = replays.REPLAYS["over_speed"]("overspeed_b2_4623")
-    assert len(lines) == 1 and near(lines, "46:23.4", "36 mph in 25")
 
 
 if __name__ == "__main__":

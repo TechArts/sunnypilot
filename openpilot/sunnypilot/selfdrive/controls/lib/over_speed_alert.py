@@ -9,6 +9,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import freeway_min
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed, SpeedLimit
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -69,7 +70,6 @@ class OverSpeedAlert:
     return False
 
 
-FREEWAY_LIMIT_KPH = 90  # km/h display: the freeway class, as in speed_limit_follow.FREEWAY_LIMIT
 FOLLOW_CHIME_GAP = 5  # display units: while speed-limit follow drives, the chime sits at least this far over its offset
 
 
@@ -79,7 +79,7 @@ class OverSpeedAlertHelper:
     self.frame = -1
     self.alert = OverSpeedAlert(cfg.hold_s, cfg.rearm_clear_s)
     self.freeway_margin = cfg.freeway_margin_mph
-    self.freeway_min_mph = speed_limit_cfg.freeway_min_mph
+    self.speed_limit_cfg = speed_limit_cfg
     self.margin = 0
     self.is_metric = False
     self.over_speed_alert = False
@@ -99,7 +99,7 @@ class OverSpeedAlertHelper:
     margin = self.margin
     if self.freeway_margin > 0:
       limit_u = round(speed_limit * (CV.MS_TO_KPH if self.is_metric else CV.MS_TO_MPH))
-      if limit_u >= (FREEWAY_LIMIT_KPH if self.is_metric else self.freeway_min_mph):
+      if limit_u >= freeway_min(self.speed_limit_cfg, self.is_metric):
         margin = self.freeway_margin
     if follow_offset is not None:
       margin = max(margin, follow_offset + FOLLOW_CHIME_GAP)
@@ -113,9 +113,7 @@ class OverSpeedAlertHelper:
     self.frame += 1
 
     cs_sp = sm['carStateSP']
-    # a school-zone limit waiting for the driver's SET-: the offset is the held gap to the old set speed, not the follow's offset
-    following = cs_sp.speedLimitFollow and not cs_sp.speedLimitSchoolPending
-    follow_offset = round(cs_sp.speedLimitFollowOffset) if following else None
+    follow_offset = round(cs_sp.speedLimitFollowOffset) if cs_sp.speedLimitFollow else None
     # a lower limit ahead the vote took early: the follow's offset is the one for it (a low limit's cap: +5 instead of +11), not the one over
     # the limit in force the car is still slowing from. Keep the offset from while both limits were the same.
     if follow_offset is None:

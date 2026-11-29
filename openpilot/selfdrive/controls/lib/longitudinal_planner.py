@@ -3,7 +3,6 @@ import numpy as np
 
 import openpilot.cereal.messaging as messaging
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
-from opendbc.car.hyundai.values import CAR as HYUNDAI_CAR
 from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
@@ -93,8 +92,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
   def _soft_stop_fix(self) -> bool:
-    # calibrated on the GV70 (decel delivery 0.88-0.98, lag 0.15-0.6 s from its logs); other cars keep upstream behaviour
-    return self.CP.openpilotLongitudinalControl and self.CP.carFingerprint == HYUNDAI_CAR.GENESIS_GV70_2ND_GEN
+    return self.soft_stop_car
 
   def _bound_v_desired(self, v_ego):
     if self._soft_stop_fix() and v_ego < V_DESIRED_BOUND_SPEED:

@@ -87,3 +87,5 @@ class HyundaiFlagsSP(IntFlag):
   STEER_FEEL_STOCK = 2 ** 16  # GV70 LFA_ALT: steering gain follows the stock camera's curve
   STEER_FEEL_ALL_SPEEDS = 2 ** 17  # GV70 LFA_ALT: apply the steer feel curve at every speed, not only above 6 m/s
   CURVE_HOLD = 2 ** 18  # GV70 LFA_ALT: curve-aware takeover (along-turn torque is not a grab) and a gain floor in curves
+  # GV70 with openpilot long: the planner may enter stopping while still rolling, so the controller keeps braking until standstill
+  SOFT_STOP = 2 ** 19

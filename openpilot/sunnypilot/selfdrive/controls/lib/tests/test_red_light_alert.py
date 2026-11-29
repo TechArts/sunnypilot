@@ -15,8 +15,6 @@ from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import (
   RedLightAlertHelper, RedLightStates, model_plans_stop, red_ahead_not_slowing, HOLD_TIME, REARM_CLEAR_TIME, MIN_SPEED, BRAKE_RECENT_TIME,
   GAS_LIFT_TIME,
 )
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import near, needs_fixtures
 
 IDX_N = 33
 V_CRUISING = 20.0
@@ -230,24 +228,3 @@ class TestUpdateReadsRealRadarSchema:
     monkeypatch.setattr(red_light_alert, "Params", FakeParams)
     stock = RedLightAlertHelper(openpilot_longitudinal=False)
     assert stock.read_condition(self.sm(SimpleNamespace(present=False, dRel=0.0), long_active=True))
-
-
-@needs_fixtures
-class TestRedCueRecorded:
-  """RedLightAlertHelper per modelV2 on the recorded approaches (research/test-fixtures-and-tests-2026-11-28.md test 10): a gate change
-  (bdd7f4cf8, c45b44bed, cf405f97f) that silences a real cue fails here; until now cue_gates.py checked it by hand."""
-
-  @pytest.mark.parametrize("name,mmss", [("cue_ac_0754", "7:54.0"), ("cue_ad_0045", "0:45.2"), ("cue_b3_2340", "23:40.9")])
-  def test_real_red_cue_fires(self, name, mmss):
-    lines = replays.REPLAYS["red_cue"](name)
-    assert len(lines) == 1 and near(lines, mmss, "red cue")
-
-  @pytest.mark.parametrize("name", ["curvymiss_ae_0318", "nocue_ad_0142", "nocue_b3_2632", "nocue_b5_0810", "stopsign_ab_0017", "crawl_ae_0425"])
-  def test_silent_where_no_cue_is_due(self, name):
-    # a curvy approach with no stop plan until after the brake, silent hard stops (slow plan only, openpilot already slowing, cruise off)
-    assert replays.REPLAYS["red_cue"](name) == []
-
-  @pytest.mark.parametrize("name", ["cue_a3_0933", "cue_a4_0519", "cue_a6_0227", "cue_93_1032"])
-  def test_easing_in_cues_stay_silenced(self, name):
-    # the 2026-11-25 gates: brake recent (a3 9:32.8), gas lift (a4 5:19.4), openpilot slowing; these logged cues are silenced on purpose
-    assert replays.REPLAYS["red_cue"](name) == []

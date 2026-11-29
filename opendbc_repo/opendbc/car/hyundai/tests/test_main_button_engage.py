@@ -1,10 +1,10 @@
 import unittest
 
 from opendbc.can import CANPacker
-from opendbc.car import Bus, gen_empty_fingerprint, structs
+from opendbc.car import Bus, structs
 from opendbc.car.hyundai.carstate import CarState, MAIN_PRESS_FRAMES
 from opendbc.car.hyundai.hyundaicanfd import CanBus
-from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.tests.gv70 import car_params
 from opendbc.car.hyundai.values import CAR, DBC
 from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
 
@@ -13,16 +13,7 @@ FLAG = HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE
 
 
 def _cp(candidate, alpha_long, lfa_alt=True, ccnc=True):
-  fingerprint = gen_empty_fingerprint()
-  can = CanBus(None, fingerprint)
-  fingerprint[can.ECAN] = {0x1CF: 8}
-  fingerprint[can.CAM] = {}
-  if lfa_alt:
-    fingerprint[can.CAM][0xCB] = 24
-  if ccnc:
-    fingerprint[can.CAM].update({0x161: 32, 0x162: 32})
-  cp = CarInterface.get_params(candidate, fingerprint, [], alpha_long, False, False)
-  return cp, CarInterface.get_params_sp(cp, candidate, fingerprint, [], alpha_long, False, False)
+  return car_params(candidate, alpha_long, lfa_alt, ccnc=ccnc)
 
 
 def _flag(cp_sp):
@@ -220,58 +211,6 @@ class TestCameraMain(unittest.TestCase):
     self.assertFalse(self.cs.update_button_enable(set_release))
     self.cs.main_button_enable = True  # an engage request still goes through
     self.assertTrue(self.cs.update_button_enable([]))
-
-
-FRAME_S = 0.011  # one 100 Hz frame, plus timestamp jitter
-LONG_MAIN_MIN_S = 0.5  # a car's long MAIN is held at least this long (the car sets NORMAL_CRUISE_MAIN_BTN); a short MAIN pulse is ~0.12 s
-
-
-class TestButtonHoldRecorded(unittest.TestCase):
-  """Button holds decoded from the recorded 0x1CF by the current CarState equal the logged carState.buttonEvents (within one frame), and a
-  MAIN press is classified long (NORMAL_CRUISE_MAIN_BTN) or short right near the 0.5-0.6 s edge (b2 17:26.0 held 0.62 s)."""
-
-  @classmethod
-  def setUpClass(cls):
-    from opendbc.sunnypilot.car.hyundai.tests import recorded
-    reason = recorded.skip_reason()
-    if reason:
-      raise unittest.SkipTest(reason)
-    cls.r = recorded
-    cls.names = [n for n in sorted(recorded.index()) if "buttons" in recorded.applicable(n)]
-
-  def test_hold_matches_logged(self):
-    holds = {}
-    for name in self.names:
-      tr = self.r.trace(name)
-      logs_long_main = any(v for _, v in tr.logged_long_main)  # older builds logged neither mainCruiseLong nor a long MAIN's mainCruise
-      for typ, (a, b), match in self.r.button_pairs(tr):
-        at = f"{name} {self.r.fmt(a)} {typ}"
-        if match is None and typ in ("mainCruise", "mainLong") and not logs_long_main:
-          continue
-        self.assertIsNotNone(match, f"{at}: no logged press")
-        self.assertAlmostEqual(a, match[1], delta=FRAME_S, msg=at)
-        if b is None or match[2] is None:
-          self.assertEqual(b, match[2], at)
-          continue
-        self.assertAlmostEqual(b - a, match[2] - match[1], delta=FRAME_S, msg=at)
-        holds[(name, self.r.fmt(a), typ)] = round(b - a, 2)
-    for key, hold in {("mainlong_b2_1726", "17:26.00", "mainLong"): 0.62, ("mainlong_b2_1726", "17:31.36", "mainLong"): 1.08,
-                      ("mainlong_b3_0322", "3:22.48", "mainLong"): 2.12, ("mainlong_b3_0322", "3:31.70", "mainLong"): 1.04,
-                      ("mainlong_b5_0256", "2:56.80", "mainLong"): 1.04, ("lanesafety_99_0042", "0:42.66", "lkas"): 2.40,
-                      ("lanesafety_b2_1631", "16:37.00", "lkas"): 2.74}.items():
-      if key[0] in self.names:
-        self.assertAlmostEqual(holds.get(key, -1), hold, delta=FRAME_S, msg=str(key))
-
-  def test_main_long_short_classification(self):
-    for name in self.names:
-      pairs = self.r.button_pairs(self.r.trace(name))
-      longs = [p[1] for p in pairs if p[0] == "mainLong"]
-      for typ, (a, b), _ in pairs:
-        if typ != "mainCruise" or b is None:
-          continue
-        is_long = any(la <= a + FRAME_S and (lb is None or lb >= a) for la, lb in longs)
-        kind = "long" if is_long else "short"
-        self.assertEqual(is_long, b - a >= LONG_MAIN_MIN_S, f"{name} {self.r.fmt(a)}: MAIN held {b - a:.2f} s classified {kind}")
 
 
 if __name__ == "__main__":

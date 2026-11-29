@@ -8,33 +8,25 @@ The speed-limit vote on the cases seen on the GV70's routes 74-8d (research/spee
 lower limit ahead on routes 83-a8 (research/speed-limit-ahead-2026-11-27.md).
 """
 import dataclasses
-import datetime
 
 import pytest
 
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, in_school_hours, LOCAL_TZ, BIG_DROP_HOLD,
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_HOLD,
                                                                          BIG_DROP_CAR_HOLD, DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.guards import GUARDS, run_guard
-from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
-
-WEEKDAY_SCHOOL = datetime.datetime(2026, 11, 24, 8, 30, tzinfo=LOCAL_TZ)  # Tuesday 08:30
-SUNDAY = datetime.datetime(2026, 11, 22, 8, 40, tzinfo=LOCAL_TZ)
-EVENING = datetime.datetime(2026, 11, 24, 19, 40, tzinfo=LOCAL_TZ)
 
 
 def ms(mph):
   return mph * CV.MPH_TO_MS if mph else 0.
 
 
-def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, now=WEEKDAY_SCHOOL):
+def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False):
   r = None
   for _ in range(max(1, round(seconds / DT_MDL))):
-    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, now)
-  return round(r.limit * CV.MS_TO_MPH), r.school
+    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False)
+  return round(r.limit * CV.MS_TO_MPH), r.from_map
 
 
 class TestVoteFrame:
@@ -72,28 +64,6 @@ class TestVoteFrame:
     assert vote(25, 25, 55, True, 50, MPH) == (55, True, False)
     assert not vote(20, 20, 40, True, 30, MPH)[2]  # below 25: not a school zone (an out-of-hours fallback to OSM's 40 would raise it)
     assert vote(25, 25, 50, False, 40, MPH)[2]
-
-
-class TestSchoolHours:
-  def test_hours(self):
-    assert in_school_hours(WEEKDAY_SCHOOL)
-    assert not in_school_hours(SUNDAY)
-    assert not in_school_hours(EVENING)
-    assert not in_school_hours(datetime.datetime(2026, 11, 24, 6, 59, tzinfo=LOCAL_TZ))
-    assert in_school_hours(datetime.datetime(2026, 11, 24, 15, 0, tzinfo=datetime.UTC))  # 07:00 in Los Angeles
-
-  def test_non_school_dates(self):
-    cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=("2026-11-11", "2026-11-23/2026-11-27"))
-    rule = SpeedLimitVote(DT_MDL, cfg).school_rule
-    at = lambda d, h=16: datetime.datetime(2026, 11, d, h, 9, tzinfo=LOCAL_TZ)  # noqa: E731
-    assert [in_school_hours(at(d), rule) for d in (10, 11, 12, 20, 23, 25, 27, 30)] == [True, False, True, True, False, False, False, True]
-    assert in_school_hours(at(27))  # the default profile lists no dates
-    assert not in_school_hours(datetime.datetime(2026, 11, 28, 0, 9, tzinfo=datetime.UTC), rule)  # Fri 11-27 16:09 (Sat in UTC)
-
-  def test_dates_not_from_the_loader_are_ignored(self):
-    for bad in (("2026-11-27/2026-11-23",), ("Nov 27",), (5,)):
-      cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=bad)  # type: ignore[arg-type]
-      assert SpeedLimitVote(DT_MDL, cfg).school_rule.off == ()
 
 
 class TestVotePersistence:
@@ -135,68 +105,50 @@ class TestVotePersistence:
     run(v, 1, 65, 65, 65, 62)
     assert run(v, 1.1, 40, 40, 40, 55)[0] == 40  # leaving the freeway: the maps agree
 
-  def test_school_zone_in_school_hours(self):
+  def test_school_zone_keeps_the_street_limit(self):
     v = SpeedLimitVote(DT_MDL)
     run(v, 1, 40, 40, 40, 40)
-    assert run(v, 1.1, 25, 25, 40, 38, now=WEEKDAY_SCHOOL) == (25, True)
+    assert run(v, 5, 25, 25, 40, 38) == (40, False)
+    assert run(v, 3, 25, 25, 40, 30, sign=True) == (40, False)  # with the School Crossing sign too
 
-  def test_school_zone_out_of_school_hours_keeps_the_street_limit(self):
+  def test_school_sign_without_osm_keeps_the_previous_limit(self):
+    # Sheep Creek Rd: the dash 20, nav 25, School Crossing, no OSM, car at 52
     v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 40, 40, 40, 45, now=SUNDAY)
-    assert run(v, 5, 25, 25, 40, 45, now=SUNDAY) == (40, False)
-
-  def test_school_sign_without_osm_on_sunday_keeps_the_previous_limit(self):
-    # route 8b 10.65 min, Sheep Creek Rd, Sunday 19:40: the dash 20, nav 25, School Crossing, no OSM, car at 52
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 40, 40, None, 46, now=EVENING)
-    assert run(v, 3, 20, 25, None, 52, sign=True, now=EVENING) == (40, False)
+    run(v, 1, 40, 40, None, 46)
+    assert run(v, 3, 20, 25, None, 52, sign=True) == (40, False)
 
   def test_metric_thresholds(self):
     # a ramp snap in km/h: nav 60 at 100 km/h under OSM 100 -> OSM; the same at 50 km/h (city) keeps the car
     v = SpeedLimitVote(DT_MDL)
-    r = v.update(60 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 100 * CV.KPH_TO_MS, False, 100 * CV.KPH_TO_MS, True, WEEKDAY_SCHOOL)
+    r = v.update(60 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 100 * CV.KPH_TO_MS, False, 100 * CV.KPH_TO_MS, True)
     assert round(r.limit * CV.MS_TO_KPH) == 100 and r.from_map
     v = SpeedLimitVote(DT_MDL)
-    r = v.update(60 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 100 * CV.KPH_TO_MS, False, 50 * CV.KPH_TO_MS, True, WEEKDAY_SCHOOL)
+    r = v.update(60 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 100 * CV.KPH_TO_MS, False, 50 * CV.KPH_TO_MS, True)
     assert round(r.limit * CV.MS_TO_KPH) == 60
 
-  def test_school_first_out_of_hours_without_osm_does_not_crash(self):
-    # review: the first candidate of a drive a school one, out of hours, no OSM yet: there is no street limit to fall back to
+  def test_school_zone_first_without_osm_has_no_limit(self):
+    # the first candidate of a drive a school one, no OSM yet: there is no street limit to fall back to
     v = SpeedLimitVote(DT_MDL)
-    assert run(v, 1, 20, 25, None, 30, sign=True, now=EVENING) == (0, False)
-
-  def test_school_hours_ending_inside_the_zone_clears_it(self):
-    v = SpeedLimitVote(DT_MDL)
-    assert run(v, 1, 20, 25, None, 20, sign=True, now=WEEKDAY_SCHOOL) == (25, True)
-    assert run(v, 1, 20, 25, None, 20, sign=True, now=EVENING) == (0, False)
+    assert run(v, 1, 20, 25, None, 30, sign=True) == (0, False)
 
   def test_low_nav_at_freeway_speed_is_a_ramp_not_a_school(self):
     # review: nav snapped to a <= 25 ramp at 62 mph under OSM 65 must not become a school zone
     assert vote(25, 25, 65, False, 62, MPH) == (65, True, False)
 
-  def test_school_zone_on_a_non_school_day_keeps_the_street_limit(self):
-    # route ab 1:22-2:27, Fri 11-27 16:09 (LAUSD Thanksgiving holiday): Lassen St, the dash and nav 25 with the School Crossing sign, OSM 40
-    holiday = datetime.datetime(2026, 11, 27, 16, 9, tzinfo=LOCAL_TZ)
-    cfg = dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=("2026-11-26/2026-11-27",))
-    for profile_cfg, expected in ((cfg, (40, False)), (DEFAULT_PROFILE.speed_limit, (25, True))):
-      v = SpeedLimitVote(DT_MDL, profile_cfg)
-      run(v, 1, 40, 40, 40, 38, now=holiday)
-      assert run(v, 3, 25, 25, 40, 30, sign=True, now=holiday) == expected
-
   def test_freeway_exit_nav_20_is_a_plain_limit(self):
-    # route 91 94:16: the freeway's 65, then the nav 20 on the exit at 40 mph under OSM's 65: the nav's 20, not a school zone out of hours
-    # (where the school branch fell back to OSM's 65)
+    # route 91 94:16: the freeway's 65, then the nav 20 on the exit at 40 mph under OSM's 65: the nav's 20, not a school zone
+    # (where the school branch would fall back to OSM's 65)
     v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, 65, 45, now=EVENING)
-    assert run(v, 1.1, 20, 20, 65, 40, now=EVENING) == (20, False)
+    run(v, 1, 65, 65, 65, 45)
+    assert run(v, 1.1, 20, 20, 65, 40) == (20, False)
 
 
-def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., now=WEEKDAY_SCHOOL, closing=True):
+def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., closing=True):
   """Frames at a constant speed (mph): the distance to OSM's limit ahead shrinks with the travel (grows: closing=False), as the resolver passes
   it (never below 0). Returns the frames' (limit mph, result distance m, distance to the start m) and the distance left."""
   out = []
   for _ in range(round(seconds / DT_MDL)):
-    r = v.update(ms(car), ms(car), ms(osm), False, ms(speed), False, now, ms(ahead), max(0., dist))
+    r = v.update(ms(car), ms(car), ms(osm), False, ms(speed), False, ahead=ms(ahead), ahead_dist=max(0., dist))
     out.append((round(r.limit * CV.MS_TO_MPH), r.distance, dist))
     dist += ms(speed) * DT_MDL * (-1. if closing else 1.)
   return out, dist
@@ -264,17 +216,17 @@ class TestLimitAhead:
       frames, _ = self.approach(SpeedLimitVote(DT_MDL), car=car, osm=car, ahead=ahead, speed=car + 5, dist=600.)
       assert all(f[0] == car for f in frames), (car, ahead)
 
-  def test_school_rule_untouched(self):
+  def test_school_zone_untouched(self):
     v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 40, 40, 40, 40, now=SUNDAY)
-    drive(v, 2, 40, 40, 40, 35, 60., now=SUNDAY)
-    assert run(v, 5, 25, 25, 40, 38, now=SUNDAY) == (40, False)  # a school zone out of hours still keeps the street's 40
-    # in school hours, OSM's 25 ahead is not taken early; the car's 25 at the zone is the school-zone limit
+    run(v, 1, 40, 40, 40, 40)
+    drive(v, 2, 40, 40, 40, 35, 60.)
+    assert run(v, 5, 25, 25, 40, 38)[0] == 40  # a school zone keeps the street's 40
+    # OSM's 25 ahead is not taken early; the car's 25 at the zone is a school-zone limit: the street's 40 again
     v = SpeedLimitVote(DT_MDL)
     run(v, 1, 40, 40, 40, 40)
     frames, _ = drive(v, 3, 40, 40, 40, 25, 100.)
     assert all(f[:2] == (40, 0.) for f in frames) and v.ahead is None
-    assert run(v, 1.1, 25, 25, 40, 38) == (25, True)
+    assert run(v, 1.1, 25, 25, 40, 38) == (40, False)
 
   def test_cross_street_start_is_let_go(self):
     # route 92 De Soto Ave: OSM's 30 ahead, the distance growing again well before it is reached
@@ -323,7 +275,7 @@ class TestLimitAhead:
     # no fix: mapd repeats the distance from the last position, the car keeps going; let go after the start plus LIMIT_AHEAD_CONFIRM of travel
     v = SpeedLimitVote(DT_MDL)
     run(v, 1, 55, 55, 55, 79)
-    frames = [v.update(ms(55), ms(55), ms(55), False, ms(79), False, WEEKDAY_SCHOOL, ms(50), 300.) for _ in range(round(30. / DT_MDL))]
+    frames = [v.update(ms(55), ms(55), ms(55), False, ms(79), False, ahead=ms(50), ahead_dist=300.) for _ in range(round(30. / DT_MDL))]
     limits = [round(r.limit * CV.MS_TO_MPH) for r in frames]
     taken_for = sum(lim == 50 for lim in limits) * DT_MDL * ms(79)
     assert limits[-1] == 55 and v.ahead is None and 300. + LIMIT_AHEAD_CONFIRM - 50. < taken_for < 300. + LIMIT_AHEAD_CONFIRM + 50.
@@ -333,10 +285,10 @@ class TestLimitAhead:
     run(v, 1, 55, 55, 55, 79)
     r = None
     for _ in range(round(2. / DT_MDL)):
-      r = v.update(ms(55), ms(55), ms(55), False, ms(79), False, WEEKDAY_SCHOOL, ms(50), 600.)
+      r = v.update(ms(55), ms(55), ms(55), False, ms(79), False, ahead=ms(50), ahead_dist=600.)
     assert r is not None and round(r.limit * CV.MS_TO_MPH) == 50 and r.distance == 600.
     assert round(r.in_force * CV.MS_TO_MPH) == 55  # the over-speed alert's limit until the start
-    r = v.update(ms(55), ms(55), ms(50), False, ms(79), False, WEEKDAY_SCHOOL)
+    r = v.update(ms(55), ms(55), ms(50), False, ms(79), False)
     assert r.distance == 0. and round(r.in_force * CV.MS_TO_MPH) == 50
 
   def test_profile_zero_turns_it_off(self):
@@ -345,65 +297,25 @@ class TestLimitAhead:
     assert all(f[0] == 55 for f in frames)
 
 
+# one-source and big-drop guards: (name, the state held 1 s before (dash, nav, OSM mph), then (dash, nav, OSM) for hold_s at mph, the applied
+# limit mph expected at the end); None = no value from that source. A table, so a weakened case shows as a changed row.
+GUARDS = [
+  # one source (the dash shows the nav's own limit): a drop at freeway speed holds BIG_DROP_HOLD (10 s)
+  ("dash_and_nav_40_at_62_holds", (65, 65, None), 40, 40, None, 62, 3.1, 65),
+  ("nav_40_dash_65_at_62_holds", (65, 65, None), 65, 40, None, 62, 3.1, 65),
+  ("dash_alone_40_at_62_holds", (65, 65, None), 40, None, None, 62, 3.1, 65),
+  ("orange_fwy_40_at_55_holds", (65, 65, None), 40, 40, None, 55, 3.1, 65),  # route 84 51:25, OSM invalid
+  ("dash_and_nav_40_at_62_applies_after_big_drop_hold", (65, 65, None), 40, 40, None, 62, 10.1, 40),
+  # the car has already slowed under the old limit - big_drop: the short BIG_DROP_CAR_HOLD (3 s)
+  ("offramp_30_at_46_applies_after_short_hold", (65, 65, None), 30, 30, None, 46, 3.1, 30),  # b3 19:12
+  ("offramp_30_at_46_not_before_short_hold", (65, 65, None), 30, 30, None, 46, 2.9, 65),
+  # the maps agree
+  ("all_three_40_at_55_applies", (65, 65, 65), 40, 40, 40, 55, 1.1, 40),
+]
+
+
 @pytest.mark.parametrize("name,prior,dash,nav,osm,mph,hold_s,expected", GUARDS, ids=[g[0] for g in GUARDS])
 def test_one_source_and_big_drop_guards(name, prior, dash, nav, osm, mph, hold_s, expected):
-  """The guard table the fixture runner pins too (gv70_fixtures/guards.py): f712314ab weakened the 40/40 at 62 mph case in place."""
-  assert run_guard(prior, dash, nav, osm, mph, hold_s) == expected
-
-
-def applied(name: str, replay: str = "vote") -> list[tuple[float, int, str]]:
-  """(route s, applied limit mph, line) of every change of the vote replayed on the fixture's dash / nav / OSM."""
-  return [(t, int(rest.split()[1]), rest) for t, rest in events(replays.REPLAYS[replay](name))]
-
-
-@needs_fixtures
-class TestVoteRecorded:
-  """The vote on the recorded dash / nav / OSM of the drives (research/test-fixtures-and-tests-2026-11-28.md test 1)."""
-
-  def test_offramp_30_after_the_short_hold_not_10s(self):
-    # b3 19:12, dash and nav 30, no OSM, the car already at 46 mph: the logged build held 65 until 19:21.7 (f712314ab)
-    assert [x[1] for x in applied("offramp_b3_1912")] == [65, 30]
-    assert near(replays.REPLAYS["vote"]("offramp_b3_1912"), "19:14.7", "limit 30")
-
-  def test_nav_snap_holds_65_until_the_car_has_slowed(self):
-    # route 84 51:25, Orange Fwy: dash and nav 40, OSM invalid; the logged build applied 40 at 51:19.4 at freeway speed (2256404ef)
-    ch = applied("navsnap_84_5125")
-    assert [x[1] for x in ch] == [65, 40]
-    assert ch[1][0] >= 51 * 60 + 31.3 and "at 50 mph" in ch[1][2]
-
-  def test_nav_only_drop_never_applies(self):
-    # route 84 47:51: the nav's 40 for 1.1 s under the dash's 65
-    assert [x[1] for x in applied("navdrop_84_4751")] == [65]
-
-  def test_big_drops(self):
-    assert [x[1] for x in applied("bigdrop_91_9051")][:2] == [65, 45]
-    assert near(replays.REPLAYS["vote"]("bigdrop_91_9051"), "90:51.3", "limit 45")
-    assert [x[1] for x in applied("bigdrop_ac_1707")] == [65, 30]
-    assert near(replays.REPLAYS["vote"]("bigdrop_ac_1707"), "17:07.7", "limit 30")
-
-  def test_camera_45_under_osm_65(self):
-    assert [x[1] for x in applied("sl_b3_0940")] == [65, 45]
-    assert near(replays.REPLAYS["vote"]("sl_b3_0940"), "9:59.5", "limit 45")
-
-  def test_dash_nav_osm_disagreements(self):
-    # route 93 Winnetka (OSM 35) and route 84 CA-138 (the dash's 65): one limit for the whole window
-    assert [x[1] for x in applied("sl_93_winnetka")] == [35]
-    assert [x[1] for x in applied("sl_84_ca138")] == [65]
-
-
-@needs_fixtures
-class TestSchoolRecorded:
-  """School rules with the fixture's GPS time as now (test 9; 48cb00508 / 4bbd6aaa0)."""
-
-  def test_holiday_friday_is_a_non_school_date(self):
-    # ab, Fri 2026-11-27 (LAUSD Thanksgiving holiday), Lassen St: school sign, OSM 40
-    assert [(x[1], "school" in x[2]) for x in applied("school_ab_0121")] == [(40, False), (25, True)]
-    assert [x[1] for x in applied("school_ab_0121", "vote_holiday")] == [40]
-
-  def test_school_day_applies_25_and_school_zone(self):
-    # 92, Tue 2026-11-24: dash and nav 25, OSM 40
-    assert [(x[1], "school" in x[2]) for x in applied("school_92_0203")] == [(40, False), (25, True)]
-
-  def test_freeway_exit_is_plain_20_not_a_school_zone(self):
-    # 91 94:10: the ramp's nav 20 under OSM 65 at 40 mph in school hours
-    assert [(x[1], "school" in x[2]) for x in applied("schoolramp_91_9410")] == [(65, False), (20, False)]
+  v = SpeedLimitVote(DT_MDL)
+  run(v, 1., *prior, mph)
+  assert run(v, hold_s, dash, nav, osm, mph)[0] == expected

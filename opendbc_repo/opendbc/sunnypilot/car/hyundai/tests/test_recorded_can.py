@@ -1,7 +1,7 @@
 """Recorded GV70 CAN windows replayed through the current code, compared to the pinned lines in recorded_expected.json.
 
-Needs the fixtures (env GV70_FIXTURES) and openpilot's LogReader; skipped otherwise. A behaviour change shows as a diff of the pinned lines:
-regenerate them with `python -c "from opendbc.sunnypilot.car.hyundai.tests import recorded as r; r.write_expected(r.replay_all())"`.
+Needs the fixtures (env GV70_FIXTURES) and openpilot's LogReader; skipped otherwise. A behaviour change shows as a diff of the pinned lines,
+which only change through `python -m openpilot.selfdrive.test.gv70_fixtures.run --update`.
 """
 import difflib
 import json
@@ -20,7 +20,7 @@ def test_recorded_can(name, replay):
   reason = recorded.skip_reason()
   if reason:
     pytest.skip(reason)
-  if not os.path.isdir(os.path.join(recorded.fixtures_root(), name)):
+  if not os.path.isdir(recorded.fixture_dir(name)):
     pytest.skip(f"fixture {name} not in GV70_FIXTURES")
   expected = recorded.load_expected()[name][replay]
   got = recorded.REPLAYS[replay](name)

@@ -3,11 +3,10 @@ import unittest
 from types import SimpleNamespace
 
 from opendbc.can import CANParser
+from opendbc.car.hyundai.tests.gv70 import DBC_NAME
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.carstate_ext import CAMERA_STALE_FRAMES, CarStateExt
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
-
-DBC_NAME = "hyundai_canfd_generated"
 
 # EMS_01_10ms (0xB5) frames from route 000000ab--71233b2c2c, a long MAIN at 75.506 s (seconds since the first carState): limiter off,
 # requested (ENG_SldSwSta 2, 30 ms in), requested, on (ENG_SldFuncSta 1, ENG_SldSwSta 1, 50 ms in); consecutive counters 0x3E-0x41

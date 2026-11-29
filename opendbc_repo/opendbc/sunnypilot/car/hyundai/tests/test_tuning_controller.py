@@ -135,12 +135,13 @@ class TestLongitudinalTuningController(unittest.TestCase):
     self.controller.calculate_accel(self.CC)
     self.assertEqual(self.controller.desired_accel, 0.0)
 
-  def test_gv70_brakes_until_standstill(self):
-    # openpilot enters stopping at up to 1 m/s on the GV70 (planner early stop): when the 1 s stopping timer runs out (StopReq) while the
+  def test_soft_stop_brakes_until_standstill(self):
+    # with SOFT_STOP (GV70) the planner may enter stopping while still rolling: when the 1 s stopping timer runs out (StopReq) while the
     # car still rolls, the brake request must stay; it goes to 0 only at standstill. Other cars keep the forced 0.
-    for fingerprint, rolling_accel in (("GENESIS_GV70_2ND_GEN", -1.2), ("KIA_NIRO_EV", 0.0)):
-      with self.subTest(fingerprint=fingerprint):
-        controller = LongitudinalController(CP(carFingerprint=fingerprint), self.CP_SP)
+    for soft_stop, rolling_accel in ((True, -1.2), (False, 0.0)):
+      with self.subTest(soft_stop=soft_stop):
+        cp_sp = CP(flags=self.CP_SP.flags | (HyundaiFlagsSP.SOFT_STOP if soft_stop else 0))
+        controller = LongitudinalController(CP(), cp_sp)
         self.CC.actuators.accel = -1.2
         self.CC.actuators.longControlState = LongCtrlState.stopping
         self.CS.out.vEgo, self.CS.out.standstill = 0.5, False
@@ -155,6 +156,12 @@ class TestLongitudinalTuningController(unittest.TestCase):
         self.CS.out.vEgo, self.CS.out.standstill = 0.0, True
         controller.update(self.CC, self.CS)
         self.assertEqual(controller.desired_accel, 0.0)
+
+  def test_soft_stop_only_on_gv70(self):
+    from opendbc.car.hyundai.tests.gv70 import car_params
+    from opendbc.car.hyundai.values import CAR
+    for candidate, want in ((CAR.GENESIS_GV70_2ND_GEN, True), (CAR.KIA_EV6, False)):
+      self.assertEqual(bool(car_params(candidate)[1].flags & HyundaiFlagsSP.SOFT_STOP), want, candidate)
 
   def test_calc_comfort_band(self):
     stock_decels_list = [-3.5, -2.5, -1.5, -1.0, -0.5, -0.05]

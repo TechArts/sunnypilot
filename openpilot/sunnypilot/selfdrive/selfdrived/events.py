@@ -81,18 +81,11 @@ def _limit_and_unit(sm: messaging.SubMaster, metric: bool) -> tuple[int, str]:
 
 def speed_limit_follow_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   # the follow's own offset (carStateSP, displayed unit), not the set speed: the planner raises the event up to 50 ms late, when carState can
-  # already show cruise off (vCruiseCluster 255 km/h: "+118 mph" on route ab)
+  # already show cruise off (vCruiseCluster 255 km/h would read "+118 mph")
   limit, unit = _limit_and_unit(sm, metric)
   offset = round(sm['carStateSP'].speedLimitFollowOffset)
   text = f"Following the speed limit {offset:+d} {unit}" if limit > 0 else "Following the speed limit (none known yet)"
   return Alert(text, "", AlertStatus.normal, AlertSize.small, Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleHigh, 3.)
-
-
-def speed_limit_school_zone_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int,
-                                  personality) -> Alert:
-  limit, unit = _limit_and_unit(sm, metric)
-  return Alert(f"School zone {limit} {unit}", "Press SET- to slow down", AlertStatus.userPrompt, AlertSize.mid, Priority.LOW, VisualAlert.none,
-               AudibleAlert.prompt, .2)
 
 
 class EventsSP(EventsBase):
@@ -297,10 +290,6 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventNameSP.speedLimitFollowActive: {
     ET.WARNING: speed_limit_follow_alert,
-  },
-
-  EventNameSP.speedLimitSchoolZone: {
-    ET.WARNING: speed_limit_school_zone_alert,
   },
 
   EventNameSP.laneChangeRoadEdge: {

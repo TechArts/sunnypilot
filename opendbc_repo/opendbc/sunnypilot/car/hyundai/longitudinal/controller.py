@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from opendbc.car import structs, DT_CTRL
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.hyundai.values import CAR, CarControllerParams
+from opendbc.car.hyundai.values import CarControllerParams
 from opendbc.sunnypilot.car.hyundai.longitudinal.helpers import get_car_config, jerk_limited_integrator
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
 
@@ -53,9 +53,9 @@ class LongitudinalController:
     self.comfort_band_lower = 0.0
     self.stopping = False
     self.standstill = False
-    # GV70: openpilot enters stopping at up to 1 m/s there (planner early stop), so the 1 s stopping timer can run out while the car still
-    # rolls; keep the brake request until it stands still instead of letting aReq rise to 0
-    self.brake_until_standstill = CP.carFingerprint == CAR.GENESIS_GV70_2ND_GEN
+    # the planner may enter stopping while still rolling, so the 1 s stopping timer can run out before standstill;
+    # keep the brake request until it stands still instead of letting aReq rise to 0
+    self.brake_until_standstill = bool(CP_SP.flags & HyundaiFlagsSP.SOFT_STOP)
 
   @property
   def enabled(self) -> bool:

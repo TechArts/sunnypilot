@@ -3,17 +3,12 @@ An expected value only changes through `python -m openpilot.selfdrive.test.gv70_
 diff of expected.json in review."""
 import pytest
 
-from openpilot.selfdrive.test.gv70_fixtures import fixtures, guards, replays
-from openpilot.selfdrive.test.gv70_fixtures.run import SYNTHETIC, diff, load_expected
+from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
+from openpilot.selfdrive.test.gv70_fixtures.run import diff, load_expected
+from openpilot.selfdrive.test.gv70_fixtures.testing import needs_fixtures
 
 EXPECTED = load_expected()
-CASES = [(f, r) for f, by_replay in sorted(EXPECTED.items()) if f != SYNTHETIC for r in sorted(by_replay)]
-
-needs_fixtures = pytest.mark.skipif(fixtures.root() is None, reason=f"${fixtures.ENV} not set (the fixtures are not in the repo)")
-
-
-def test_vote_guards_pinned():
-  assert guards.guard_lines() == EXPECTED[SYNTHETIC]["vote_guards"]
+CASES = [(f, r) for f, by_replay in sorted(EXPECTED.items()) for r in sorted(by_replay)]
 
 
 @needs_fixtures
@@ -27,3 +22,15 @@ def test_replay(fixture, replay):
 def test_every_applicable_replay_is_pinned():
   missing = [(n, r) for n in fixtures.index() for r in replays.applicable(n) if r not in EXPECTED.get(n, {})]
   assert not missing, f"not pinned (run ... gv70_fixtures.run --update): {missing}"
+
+
+# fixtures kept for the notes' own studies (safety_replay, lane position, driver monitoring, lag scans): no replay pins them
+STUDY_ONLY = {"t24_84_6721", "t24_84_7232", "t24_55_seg2_3", "departure_91_1934", "curve_4d_seg15", "dm_48_3752", "lag_84_33"}
+
+
+@needs_fixtures
+def test_every_fixture_is_routed():
+  """A new fixture whose name prefix no applicable() knows would silently get no replay."""
+  from opendbc.sunnypilot.car.hyundai.tests import recorded
+  unrouted = {n for n in fixtures.index() if not replays.applicable(n) and not recorded.applicable(n)}
+  assert unrouted == STUDY_ONLY, f"route in replays.py / recorded.py, or add to STUDY_ONLY: {sorted(unrouted ^ STUDY_ONLY)}"

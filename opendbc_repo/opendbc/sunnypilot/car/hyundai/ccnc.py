@@ -11,6 +11,7 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.common.filter_simple import FirstOrderFilter
 from opendbc.car.crc import CRC8J1850, mk_crc8_fun
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons
+from opendbc.sunnypilot.car.hyundai.carstate_ext import ccnc_lfa_steering
 from opendbc.sunnypilot.car.hyundai.lfa_alt import mdps_aci_lv2_for_camera
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP
 
@@ -18,11 +19,11 @@ cruise_buttons_checksum = mk_crc8_fun(CRC8J1850, init_crc=0x97, xor_out=0x97)  #
 
 CANCEL_BUTTON_DELAY_FRAMES = 10  # 100 ms
 MAIN_PRESS_FRAMES = 12  # 120 ms
-LONG_MAIN_LIMITER_WAIT_FRAMES = 15  # 150 ms: the engine's limiter shows 50 ms after a long MAIN (routes ab, af); none by then: no limiter comes
+LONG_MAIN_LIMITER_WAIT_FRAMES = 15  # 150 ms: the engine's limiter shows 50 ms after a long MAIN; none by then: no limiter comes
 LONG_MAIN_TIMEOUT_FRAMES = 35  # 350 ms: the camera's main must still rise inside the 0.5 s main-press engage window (carstate, panda)
 LONG_MAIN_SHOW_FRAMES = 20  # after the camera's short MAIN starts, the car is shown main on until the camera's own main rises, at most this long
-LONG_MAIN_LIMITER_OFF_FRAMES = 2  # 20 ms: a short MAIN 6 ms after the limiter's first off frame was dropped (b2, b3), 10-19 ms after worked (b2, b3, b5)
-LONG_MAIN_RETRY_FRAMES = 18  # camera's main still off this long after the short MAIN (it answered in 14-43 ms, 35 presses, routes 91-b5): one more
+LONG_MAIN_LIMITER_OFF_FRAMES = 2  # 20 ms: a short MAIN 6 ms after the limiter's first off frame was dropped, 10-19 ms after worked
+LONG_MAIN_RETRY_FRAMES = 18  # camera's main still off this long after the short MAIN (it answered in 14-43 ms over 35 presses): one more
 LONG_MAIN_RETRY_LAST_FRAME = 40  # no retry starting later: the camera's main must still rise inside the 0.5 s main-press engage window
 OVERRIDE_BLINK_FRAMES = 100
 OVERRIDE_BLINK_ON_FRAMES = 60
@@ -36,7 +37,7 @@ LANE_CHANGE_SPEED_MIN = 8.9408  # m/s (20 mph): below it openpilot does not chan
 # CCNC_0x161 value tables (hyundai_canfd.dbc VAL_ 353)
 LANELINE_GRAY, LANELINE_HIDDEN, LANELINE_WHITE, LANELINE_ORANGE, LANELINE_GREEN = 0, 1, 2, 4, 6
 LCA_HIDDEN, LCA_GRAY, LCA_GREEN, LCA_WHITE = 0, 1, 2, 4
-LCA_ARROW_SHOWN = 2  # the value the pre-port build sent (route-verified lane-change arrow); the table lists 1 = VISIBLE
+LCA_ARROW_SHOWN = 2  # the value the pre-port build sent (verified lane-change arrow on the car); the table lists 1 = VISIBLE
 LANE_POSITION_CENTRE = 15  # LANELINE_*_POSITION: 0..30 across the lane picture, 15 + 15 = centred
 # steering angle / 4.5 (-15..15) -> LANELINE_CURVATURE (14..0 left, 31, 15..30 right; 15 straight)
 LANELINE_CURVATURE = {i: (31 if i == -1 else 13 - abs(i + 15)) if i < 0 else 15 + i for i in range(-15, 16)}
@@ -265,15 +266,15 @@ def create_ccnc_alt_buttons(packer, CAN, cruise_buttons_msg, cnt, btn):
 class LongMain:
   """The car's long MAIN (NORMAL_CRUISE_MAIN_BTN), which openpilot reads itself (speed-limit follow) and the camera never gets. The engine ECU on
   the car side gets it and starts its speed limiter (Manual Speed Limit Assist: EMS_01_10ms ENG_SldSwSta 2 at 30 ms, ENG_SldFuncSta 1 at 50 ms).
-  The camera turns its cruise main off while the limiter is on, and the engine turns the limiter off once the car sees cruise main on (route ab,
-  2026-11-27: the camera's main rose 40 ms into the press, the limiter came on 10 ms later, the camera's main fell 10-30 ms after that, and the
-  limiter went off 10-20 ms after openpilot's SCC_CONTROL showed main on; with main off on the car side it stays on, routes 98 / 99).
+  The camera turns its cruise main off while the limiter is on, and the engine turns the limiter off once the car sees cruise main on (the
+  camera's main rose 40 ms into the press, the limiter came on 10 ms later, the camera's main fell 10-30 ms after that, and the limiter went
+  off 10-20 ms after openpilot's SCC_CONTROL showed main on; with main off on the car side it stays on).
   - From cruise main off: the camera gets nothing while the limiter comes. Once it is on, the car is shown cruise main on (show_main:
     openpilot's SCC_CONTROL and dash) until the engine has turned it off; then the camera gets a short MAIN and its main rises as for a short
     press. No limiter within LONG_MAIN_LIMITER_WAIT_FRAMES: the short MAIN goes out then. Still on at LONG_MAIN_TIMEOUT_FRAMES: the short MAIN
     goes out anyway (the pre-fix behaviour), so the camera's main comes on and the engine is not left with its limiter on.
     The short MAIN waits LONG_MAIN_LIMITER_OFF_FRAMES after the limiter's first off frame: a press edge the camera gets while it still has the
-    limiter on is dropped, holding the button afterwards does not help (b2 17:26.0, b3 3:22.5, 6 ms after; route 94 seg 2 0-5 ms before).
+    limiter on is dropped, holding the button afterwards does not help (seen 6 ms after, and 0-5 ms before).
     Camera's main not on LONG_MAIN_RETRY_FRAMES after the short MAIN started (and never on since): one more short MAIN, at most one, none
     starting after LONG_MAIN_RETRY_LAST_FRAME. The camera's main seen on in the retry's first 10 ms (before the camera could answer the retry
     itself, >= 14 ms) is a late answer to the first short MAIN: the retry stops at once, its frame not yet out if that is an odd frame (CRUISE_BUTTONS
@@ -337,7 +338,7 @@ class CcncCarController:
   def __init__(self, CP, CP_SP):
     self.handback = None  # CameraHandback on the GV70 (CAMERA_HANDBACK), set by the car controller
     self.send_lat = True  # openpilot sends the lateral frames (0xCB, MDPS copy) this frame, False while the camera's nudge steers
-    self.ccnc_lfa_steering = bool(CP_SP.flags & HyundaiFlagsSP.CCNC and not (CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG))
+    self.ccnc_lfa_steering = ccnc_lfa_steering(CP, CP_SP)
     self.lfa_alt_steering = bool(CP_SP.flags & HyundaiFlagsSP.CANFD_LFA_ALT_STEER)
     self.ccnc_lka_alt_buttons = bool(CP_SP.flags & HyundaiFlagsSP.CCNC and CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG and
                                      CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS)
