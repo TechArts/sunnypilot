@@ -10,11 +10,16 @@ lower limit ahead on routes 83-a8 (research/speed-limit-ahead-2026-11-27.md).
 import dataclasses
 import datetime
 
+import pytest
+
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, in_school_hours, LOCAL_TZ, BIG_DROP_HOLD,
                                                                          BIG_DROP_CAR_HOLD, DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
+from openpilot.selfdrive.test.gv70_fixtures import replays
+from openpilot.selfdrive.test.gv70_fixtures.guards import GUARDS, run_guard
+from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
 
 WEEKDAY_SCHOOL = datetime.datetime(2026, 11, 24, 8, 30, tzinfo=LOCAL_TZ)  # Tuesday 08:30
 SUNDAY = datetime.datetime(2026, 11, 22, 8, 40, tzinfo=LOCAL_TZ)
@@ -338,3 +343,67 @@ class TestLimitAhead:
     p = dataclasses.replace(DEFAULT_PROFILE.speed_limit, limit_ahead_decel_mps2=0.)
     frames, _ = self.approach(SpeedLimitVote(DT_MDL, p))
     assert all(f[0] == 55 for f in frames)
+
+
+@pytest.mark.parametrize("name,prior,dash,nav,osm,mph,hold_s,expected", GUARDS, ids=[g[0] for g in GUARDS])
+def test_one_source_and_big_drop_guards(name, prior, dash, nav, osm, mph, hold_s, expected):
+  """The guard table the fixture runner pins too (gv70_fixtures/guards.py): f712314ab weakened the 40/40 at 62 mph case in place."""
+  assert run_guard(prior, dash, nav, osm, mph, hold_s) == expected
+
+
+def applied(name: str, replay: str = "vote") -> list[tuple[float, int, str]]:
+  """(route s, applied limit mph, line) of every change of the vote replayed on the fixture's dash / nav / OSM."""
+  return [(t, int(rest.split()[1]), rest) for t, rest in events(replays.REPLAYS[replay](name))]
+
+
+@needs_fixtures
+class TestVoteRecorded:
+  """The vote on the recorded dash / nav / OSM of the drives (research/test-fixtures-and-tests-2026-11-28.md test 1)."""
+
+  def test_offramp_30_after_the_short_hold_not_10s(self):
+    # b3 19:12, dash and nav 30, no OSM, the car already at 46 mph: the logged build held 65 until 19:21.7 (f712314ab)
+    assert [x[1] for x in applied("offramp_b3_1912")] == [65, 30]
+    assert near(replays.REPLAYS["vote"]("offramp_b3_1912"), "19:14.7", "limit 30")
+
+  def test_nav_snap_holds_65_until_the_car_has_slowed(self):
+    # route 84 51:25, Orange Fwy: dash and nav 40, OSM invalid; the logged build applied 40 at 51:19.4 at freeway speed (2256404ef)
+    ch = applied("navsnap_84_5125")
+    assert [x[1] for x in ch] == [65, 40]
+    assert ch[1][0] >= 51 * 60 + 31.3 and "at 50 mph" in ch[1][2]
+
+  def test_nav_only_drop_never_applies(self):
+    # route 84 47:51: the nav's 40 for 1.1 s under the dash's 65
+    assert [x[1] for x in applied("navdrop_84_4751")] == [65]
+
+  def test_big_drops(self):
+    assert [x[1] for x in applied("bigdrop_91_9051")][:2] == [65, 45]
+    assert near(replays.REPLAYS["vote"]("bigdrop_91_9051"), "90:51.3", "limit 45")
+    assert [x[1] for x in applied("bigdrop_ac_1707")] == [65, 30]
+    assert near(replays.REPLAYS["vote"]("bigdrop_ac_1707"), "17:07.7", "limit 30")
+
+  def test_camera_45_under_osm_65(self):
+    assert [x[1] for x in applied("sl_b3_0940")] == [65, 45]
+    assert near(replays.REPLAYS["vote"]("sl_b3_0940"), "9:59.5", "limit 45")
+
+  def test_dash_nav_osm_disagreements(self):
+    # route 93 Winnetka (OSM 35) and route 84 CA-138 (the dash's 65): one limit for the whole window
+    assert [x[1] for x in applied("sl_93_winnetka")] == [35]
+    assert [x[1] for x in applied("sl_84_ca138")] == [65]
+
+
+@needs_fixtures
+class TestSchoolRecorded:
+  """School rules with the fixture's GPS time as now (test 9; 48cb00508 / 4bbd6aaa0)."""
+
+  def test_holiday_friday_is_a_non_school_date(self):
+    # ab, Fri 2026-11-27 (LAUSD Thanksgiving holiday), Lassen St: school sign, OSM 40
+    assert [(x[1], "school" in x[2]) for x in applied("school_ab_0121")] == [(40, False), (25, True)]
+    assert [x[1] for x in applied("school_ab_0121", "vote_holiday")] == [40]
+
+  def test_school_day_applies_25_and_school_zone(self):
+    # 92, Tue 2026-11-24: dash and nav 25, OSM 40
+    assert [(x[1], "school" in x[2]) for x in applied("school_92_0203")] == [(40, False), (25, True)]
+
+  def test_freeway_exit_is_plain_20_not_a_school_zone(self):
+    # 91 94:10: the ramp's nav 20 under OSM 65 at 40 mph in school hours
+    assert [(x[1], "school" in x[2]) for x in applied("schoolramp_91_9410")] == [(65, False), (20, False)]
