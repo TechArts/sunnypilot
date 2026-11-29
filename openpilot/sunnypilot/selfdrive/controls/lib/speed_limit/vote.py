@@ -53,6 +53,7 @@ SCHOOL_SIGN_MEMORY = 30.  # s a "School Crossing" sign keeps a school-zone candi
 RAISE_HOLD = 2.  # s an increase must persist
 DROP_HOLD = 1.  # s a decrease must persist
 BIG_DROP_HOLD = 10.  # s a big decrease at speed must persist unless both maps agree
+BIG_DROP_CAR_HOLD = 3.  # s ... or when the dash and the nav agree on it (no OSM to confirm)
 
 LIMIT_AHEAD_LAG = 2.  # s at speed before openpilot slows: the vote's DROP_HOLD and the cruise easing into its decel
 LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph, route 91) is not one
@@ -217,7 +218,8 @@ class SpeedLimitVote:
       elif cand > self.applied:
         hold = RAISE_HOLD
       elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and (n if n is not None else d) == cand):
-        hold = BIG_DROP_HOLD
+        # the car's camera sign and the nav agreeing on it (b3 19:12, an off-ramp 65 -> 30 with no OSM) is no one-source nav snap
+        hold = BIG_DROP_CAR_HOLD if d == n == cand else BIG_DROP_HOLD
       else:
         hold = DROP_HOLD
       if self.pending_time >= hold:
