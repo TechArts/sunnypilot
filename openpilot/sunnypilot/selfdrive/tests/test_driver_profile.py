@@ -35,8 +35,10 @@ from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 
 EventName = log.OnroadEvent.EventName
+SP_EventName = custom.OnroadEventSP.EventName
 SETTINGS_UI = os.path.join(os.path.dirname(__file__), "..", "..", "sunnylink", "settings_ui.json")
 
 
@@ -234,6 +236,21 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
     assert lp.gas_resume.cfg is p.gas_resume
     assert lp.soft_stop is p.soft_stop
+    # the speed_limit section reaches the vote: its school-zone detection is the only school behaviour left
+    mph = lp.resolver._vote.mph
+    assert (mph.school_max, mph.school_base_min, mph.school_min) == (20, 40, 20)
+
+  def test_planner_raises_the_follow_alert(self):
+    """The planner hooks SpeedLimitFollowAlert to carStateSP and carControl and adds speedLimitFollowActive."""
+    lp = gv70_planner(dp.DEFAULT_PROFILE)
+    for helper in (lp.e2e_alerts_helper, lp.red_light_alert_helper, lp.stop_cue_helper, lp.over_speed_alert_helper):
+      helper.update = lambda *args, **kwargs: None
+    cs_sp = custom.CarStateSP.new_message(speedLimitFollow=True, speedLimitFollowOffset=5.0)
+    sm = cast(dict, {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=True)})
+    LongitudinalPlannerSP.update(lp, sm)
+    assert SP_EventName.speedLimitFollowActive in lp.events_sp.names
+    LongitudinalPlannerSP.update(lp, sm)
+    assert SP_EventName.speedLimitFollowActive not in lp.events_sp.names  # once per change, not every frame
 
   def test_selfdrived(self):
     Params().put(dp.PARAM_KEY, dp.to_dict(NON_DEFAULT), block=True)
