@@ -35,7 +35,8 @@
    "3:00.06 releases v 0.01",
    "3:02.12 fires v 0.00",
    "3:02.41 releases v -0.00"
-  ]
+  ],
+  "launch_hold": []
  },
  "crawl_ae_0425": {
   "e2e": [],
@@ -43,6 +44,7 @@
    "4:32.64 fires v 1.00",
    "4:35.29 long off v 0.45"
   ],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": [
    "4:27.83 BRAKE! cue 27 mph accel -2.66"
@@ -53,20 +55,24 @@
   "early_stop": [
    "6:38.95 fires v 0.98",
    "6:47.40 releases v 0.01"
-  ]
+  ],
+  "launch_hold": []
  },
  "cue_93_1032": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": []
  },
  "cue_a3_0933": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": []
  },
  "cue_a4_0519": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": []
  },
@@ -75,11 +81,13 @@
    "2:31.98 fires v 0.97",
    "2:33.08 releases v 0.60"
   ],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": []
  },
  "cue_ac_0754": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [
    "7:53.97 red cue 21 mph a 0.32"
   ],
@@ -87,6 +95,7 @@
  },
  "cue_ad_0045": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [
    "0:45.17 red cue 20 mph a 0.12"
   ],
@@ -94,6 +103,7 @@
  },
  "cue_b3_2340": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [
    "23:40.89 red cue 32 mph a 0.15"
   ],
@@ -121,6 +131,10 @@
    "18:15.45 releases v -0.00",
    "18:15.50 fires v -0.00",
    "18:15.70 releases v 0.00"
+  ],
+  "launch_hold": [
+   "18:17.65 holds v 0.00 gas 0.07 brake 0.68",
+   "18:18.20 releases: model agrees v 0.00 gas 0.45 brake 0.18"
   ]
  },
  "earlystop_b2_2404": {
@@ -128,6 +142,14 @@
   "early_stop": [
    "24:03.86 fires v 0.97",
    "24:05.86 releases v 0.03"
+  ],
+  "launch_hold": [
+   "24:06.41 holds v 0.02 gas 0.09 brake 0.65",
+   "24:06.46 releases: plan stops again v 0.02 gas 0.10 brake 0.59",
+   "24:06.51 holds v 0.02 gas 0.07 brake 0.72",
+   "24:06.57 releases: plan stops again v 0.02 gas 0.03 brake 0.82",
+   "24:06.83 holds v 0.02 gas 0.13 brake 0.54",
+   "24:06.96 releases: model agrees v 0.02 gas 0.49 brake 0.20"
   ]
  },
  "earlystop_b3_0444": {
@@ -145,6 +167,10 @@
    "4:48.54 releases v 0.01",
    "4:48.62 fires v 0.01",
    "4:48.72 releases v 0.01"
+  ],
+  "launch_hold": [
+   "4:55.67 holds v -0.00 gas 0.04 brake 0.69",
+   "4:56.52 releases: lead pulling away v 0.12 gas 0.50 brake 0.15"
   ]
  },
  "earlystop_b3_0521": {
@@ -152,13 +178,19 @@
   "early_stop": [
    "5:19.57 fires v 0.65",
    "5:19.89 releases v 0.58"
+  ],
+  "launch_hold": [
+   "5:22.82 holds v 0.06 gas 0.27 brake 0.26",
+   "5:23.14 releases: lead pulling away v 0.04 gas 0.19 brake 0.37"
   ]
  },
  "gasrelease_91_2803": {
-  "early_stop": []
+  "early_stop": [],
+  "launch_hold": []
  },
  "late_2d_0831": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": [
    "8:10.50 stop sign cue 51 mph"
@@ -166,21 +198,54 @@
  },
  "late_8b_0738": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [
    "7:33.10 red cue 16 mph a -0.38"
   ],
   "stop_cue": []
  },
+ "late_bf_2953": {
+  "early_stop": [
+   "30:06.87 fires v 0.98",
+   "30:10.75 releases v 0.01"
+  ],
+  "launch_hold": [
+   "30:10.75 holds v 0.01 gas 0.06 brake 0.69",
+   "30:11.25 releases: model agrees v 0.01 gas 0.57 brake 0.11"
+  ],
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "late_c0_3016": {
+  "early_stop": [
+   "30:29.50 fires v 0.99",
+   "30:33.33 releases v 0.01"
+  ],
+  "launch_hold": [
+   "30:36.53 holds v 0.00 gas 0.09 brake 0.61",
+   "30:36.98 releases: model agrees v 0.00 gas 0.42 brake 0.19"
+  ],
+  "red_cue": [],
+  "stop_cue": []
+ },
  "launch1": {
-  "early_stop": []
+  "early_stop": [],
+  "launch_hold": []
  },
  "launch2": {
-  "early_stop": []
+  "early_stop": [],
+  "launch_hold": []
  },
  "launch3": {
   "early_stop": [
    "20:30.54 fires v 0.63",
    "20:32.38 releases v 0.06"
+  ],
+  "launch_hold": [
+   "20:51.09 holds v -0.00 gas 0.02 brake 0.78",
+   "20:51.34 releases: lead pulling away v 0.00 gas 0.06 brake 0.59",
+   "20:51.43 holds v 0.00 gas 0.03 brake 0.75",
+   "20:51.68 releases: lead pulling away v 0.03 gas 0.18 brake 0.41"
   ]
  },
  "launch_4a_0551": {
@@ -191,6 +256,10 @@
    "5:37.67 releases v 0.03",
    "5:37.77 fires v 0.03",
    "5:38.86 releases v 0.02"
+  ],
+  "launch_hold": [
+   "5:54.31 holds v 0.00 gas 0.12 brake 0.54",
+   "5:54.57 releases: lead pulling away v -0.00 gas 0.14 brake 0.51"
   ]
  },
  "launch_66_0707": {
@@ -199,6 +268,10 @@
    "7:17.31 releases v 0.10",
    "7:17.51 fires v 0.06",
    "7:18.01 releases v 0.03"
+  ],
+  "launch_hold": [
+   "7:20.35 holds v 0.01 gas 0.16 brake 0.49",
+   "7:20.60 releases: lead pulling away v 0.01 gas 0.15 brake 0.52"
   ]
  },
  "launch_7d_1944": {
@@ -211,10 +284,20 @@
    "19:52.69 releases v 0.03",
    "19:52.74 fires v 0.03",
    "19:52.94 releases v 0.03"
+  ],
+  "launch_hold": [
+   "20:02.84 holds v -0.00 gas 0.08 brake 0.63",
+   "20:03.07 releases: lead pulling away v 0.00 gas 0.06 brake 0.67"
   ]
  },
  "launch_7d_2048": {
-  "early_stop": []
+  "early_stop": [],
+  "launch_hold": [
+   "20:51.09 holds v -0.00 gas 0.02 brake 0.78",
+   "20:51.34 releases: lead pulling away v 0.00 gas 0.06 brake 0.59",
+   "20:51.43 holds v 0.00 gas 0.03 brake 0.75",
+   "20:51.68 releases: lead pulling away v 0.03 gas 0.18 brake 0.41"
+  ]
  },
  "launch_7d_2153": {
   "early_stop": [
@@ -222,6 +305,32 @@
    "22:05.53 releases v 0.14",
    "22:05.89 fires v 0.06",
    "22:06.34 releases v 0.04"
+  ],
+  "launch_hold": [
+   "21:55.73 holds v 0.00 gas 0.03 brake 0.67",
+   "21:55.99 releases: lead pulling away v -0.00 gas 0.05 brake 0.59"
+  ]
+ },
+ "launch_bf_2725": {
+  "early_stop": [
+   "27:24.25 fires v 0.98",
+   "27:26.40 releases v 0.03"
+  ],
+  "launch_hold": [
+   "27:27.25 holds v 0.02 gas 0.17 brake 0.47",
+   "27:27.75 releases: model agrees v 0.01 gas 0.43 brake 0.19"
+  ]
+ },
+ "launch_c0_2836": {
+  "early_stop": [
+   "28:45.93 fires v 1.00",
+   "28:50.78 releases v 0.01",
+   "28:50.83 fires v 0.01",
+   "28:50.88 releases v 0.01"
+  ],
+  "launch_hold": [
+   "28:54.93 holds v 0.00 gas 0.07 brake 0.67",
+   "28:55.48 releases: model agrees v 0.00 gas 0.67 brake 0.09"
   ]
  },
  "leaddep_drop_83_0625": {
@@ -367,11 +476,36 @@
  },
  "red": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": [
    "5:50.53 stop sign cue 40 mph",
    "6:14.47 BRAKE! cue 27 mph accel -3.45"
   ]
+ },
+ "redlaunch_bf_2841": {
+  "early_stop": [
+   "28:24.65 fires v 0.98",
+   "28:26.85 releases v 0.03",
+   "28:27.00 fires v 0.02",
+   "28:28.10 releases v 0.01",
+   "28:28.40 fires v 0.01",
+   "28:28.50 releases v 0.01",
+   "28:28.55 fires v 0.01",
+   "28:33.51 releases v 0.00",
+   "28:34.85 fires v 0.00",
+   "28:35.75 releases v -0.00",
+   "28:36.35 fires v -0.00",
+   "28:40.50 releases v -0.00"
+  ],
+  "launch_hold": [
+   "28:41.25 holds v 0.00 gas 0.01 brake 0.89",
+   "28:41.35 releases: plan stops again v 0.00 gas 0.01 brake 0.85",
+   "28:41.70 holds v -0.00 gas 0.04 brake 0.79",
+   "28:42.25 releases: car moving v 0.31 gas 0.15 brake 0.58"
+  ],
+  "red_cue": [],
+  "stop_cue": []
  },
  "relaunch_63_2538": {
   "e2e": [],
@@ -386,6 +520,12 @@
    "25:39.07 releases v 0.20",
    "25:39.45 fires v 0.11",
    "25:43.16 releases v 0.01"
+  ],
+  "launch_hold": [
+   "25:39.07 holds v 0.20 gas 0.04 brake 0.81",
+   "25:39.45 releases: plan stops again v 0.11 gas 0.04 brake 0.80",
+   "25:43.67 holds v 0.01 gas 0.04 brake 0.74",
+   "25:44.21 releases: model agrees v 0.01 gas 0.50 brake 0.15"
   ]
  },
  "relaunch_66_0215": {
@@ -395,6 +535,12 @@
    "2:23.77 releases v 0.51",
    "2:23.87 fires v 0.50",
    "2:28.92 releases v 0.01"
+  ],
+  "launch_hold": [
+   "2:33.32 holds v -0.00 gas 0.01 brake 0.89",
+   "2:33.37 releases: plan stops again v 0.00 gas 0.01 brake 0.89",
+   "2:33.67 holds v -0.00 gas 0.07 brake 0.69",
+   "2:33.92 releases: model agrees v -0.00 gas 0.46 brake 0.18"
   ]
  },
  "relaunch_66_0329": {
@@ -402,6 +548,10 @@
   "early_stop": [
    "3:30.03 fires v 0.97",
    "3:34.57 releases v 0.06"
+  ],
+  "launch_hold": [
+   "3:36.57 holds v 0.01 gas 0.07 brake 0.76",
+   "3:37.47 releases: car moving v 0.35 gas 0.66 brake 0.16"
   ]
  },
  "school_92_0203": {
@@ -487,15 +637,18 @@
    "14:29.92 releases v 0.02",
    "14:31.16 fires v 0.01",
    "14:32.67 releases v 0.01"
-  ]
+  ],
+  "launch_hold": []
  },
  "softstop_93_1905": {
   "early_stop": [
    "19:03.56 fires v 0.98"
-  ]
+  ],
+  "launch_hold": []
  },
  "stop": {
   "early_stop": [],
+  "launch_hold": [],
   "red_cue": [],
   "stop_cue": [
    "1:55.53 stop sign cue 16 mph"
