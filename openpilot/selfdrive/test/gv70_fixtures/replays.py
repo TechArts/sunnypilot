@@ -106,7 +106,8 @@ class Card:
     self.cs_prev = None
     self.enabled_prev = False
     self.saw_main_press = False
-    self.out = SimpleNamespace(speedLimitFollow=False, speedLimitFollowOffset=0., speedLimitFollowLowCap=False, speedLimitSchoolPending=False)
+    self.out = SimpleNamespace(speedLimitFollow=False, speedLimitFollowOffset=0., speedLimitFollowClass="none", speedLimitFollowFeedback=0,
+                               speedLimitSchoolPending=False)
 
   def _adopt(self, cs, cs_sp, resolver):
     f = self.follow
@@ -249,7 +250,8 @@ def simulate(name: str, profile=None) -> Output:
           continue
         cs, cs_sp = latest["carState"], latest["carStateSP"]
         cs_sp_now = _Override(cs_sp, speedLimitFollow=card.out.speedLimitFollow, speedLimitFollowOffset=card.out.speedLimitFollowOffset,
-                              speedLimitFollowLowCap=card.out.speedLimitFollowLowCap, speedLimitSchoolPending=card.out.speedLimitSchoolPending)
+                              speedLimitFollowClass=card.out.speedLimitFollowClass, speedLimitFollowFeedback=card.out.speedLimitFollowFeedback,
+                              speedLimitSchoolPending=card.out.speedLimitSchoolPending)
         lp_sp = SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))
         sm = {"carState": cs, "modelV2": msg, "radarState": latest["radarState"], "carControl": latest["carControl"], "carStateSP": cs_sp_now,
               "longitudinalPlanSP": lp_sp}
@@ -259,9 +261,10 @@ def simulate(name: str, profile=None) -> Output:
         stop.update(sm, ev)
         over.update(sm, planner.in_force, ev, planner.speed_limit_last)
         if follow_events is None:
-          follow_events = SimpleNamespace(events_sp=ev, _follow_prev=card.out.speedLimitFollow and sm["carControl"].enabled,
-                                          _follow_offset_prev=round(card.out.speedLimitFollowOffset),
-                                          _follow_low_cap_prev=card.out.speedLimitFollowLowCap)
+          follow_prev = card.out.speedLimitFollow and sm["carControl"].enabled
+          follow_events = SimpleNamespace(events_sp=ev, _follow_prev=follow_prev, _follow_offset_prev=round(card.out.speedLimitFollowOffset),
+                                          _follow_class_prev=card.out.speedLimitFollowClass if follow_prev else "none",
+                                          _follow_feedback_prev=card.out.speedLimitFollowFeedback)
         follow_events.events_sp = ev
         LongitudinalPlannerSP.update_speed_limit_follow_events(follow_events, sm)
         lead = sm["radarState"].leadOne

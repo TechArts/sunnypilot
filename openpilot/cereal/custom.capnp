@@ -481,7 +481,16 @@ struct CarStateSP @0xb86e6369214c01c8 {
   speedLimitFollowOffset @6 :Float32;  # the offset over the limit in use, mph or km/h as displayed
   speedLimitSchoolPending @7 :Bool;  # a school-zone limit below the set speed waits for the driver's SET- tap
   mainCruiseLong @8 :Bool;  # Hyundai CAN-FD CCNC: the car's long-MAIN bit held (CRUISE_BUTTONS NORMAL_CRUISE_MAIN_BTN); a short MAIN is ADAPTIVE_CRUISE_MAIN_BTN
-  speedLimitFollowLowCap @9 :Bool;  # card: the follow's limit is a low one (DriverProfile.speed_limit.low_limit_max_mph), no school zone: its low-limit offset
+  speedLimitFollowClass @9 :SpeedLimitFollowClass;  # card: the class of the follow's last known limit this session (its offset), none before one
+  speedLimitFollowFeedback @10 :UInt8;  # card: +1 (wrapping) for each RES+/SET- the low-limit offset's range dropped: the follow alert plays again
+
+  enum SpeedLimitFollowClass {
+    none @0;  # not following, or no limit known yet this session
+    street @1;
+    low @2;  # at or below DriverProfile.speed_limit.low_limit_max_mph (km/h display: 50): the low-limit offset
+    freeway @3;  # at or above speed_limit.freeway_min_mph (km/h display: 90)
+    school @4;  # a school-zone limit (resolver.schoolZone): the limit itself
+  }
 }
 
 struct LiveMapDataSP @0xf416ec09499d9d19 {
