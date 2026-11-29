@@ -1,16 +1,4 @@
 {
- "_synthetic": {
-  "vote_guards": [
-   "dash_and_nav_40_at_62_holds -> 65",
-   "nav_40_dash_65_at_62_holds -> 65",
-   "dash_alone_40_at_62_holds -> 65",
-   "orange_fwy_40_at_55_holds -> 65",
-   "dash_and_nav_40_at_62_applies_after_big_drop_hold -> 40",
-   "offramp_30_at_46_applies_after_short_hold -> 30",
-   "offramp_30_at_46_not_before_short_hold -> 65",
-   "all_three_40_at_55_applies -> 40"
-  ]
- },
  "bigdrop_91_9051": {
   "follow": [],
   "follow_alert": [],

@@ -15,10 +15,9 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from openpilot.selfdrive.test.gv70_fixtures import fixtures, guards, replays
+from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
 
 EXPECTED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expected.json")
-SYNTHETIC = "_synthetic"
 
 
 def load_expected(path: str = EXPECTED_PATH) -> dict:
@@ -47,18 +46,17 @@ def _opendbc_replay_fixture(name: str) -> tuple[str, dict]:
 
 def compute(names: list[str], jobs: int) -> tuple[dict, dict]:
   from opendbc.sunnypilot.car.hyundai.tests import recorded
-  sp = {SYNTHETIC: {"vote_guards": guards.guard_lines()}}
   can_names = [n for n in names if recorded.applicable(n)]
   with ProcessPoolExecutor(jobs) as ex:
-    sp.update({n: r for n, r in ex.map(replay_fixture, names) if r})
+    sp = {n: r for n, r in ex.map(replay_fixture, names) if r}
     odbc = {n: r for n, r in ex.map(_opendbc_replay_fixture, can_names) if r}
   return sp, odbc
 
 
 def diff(label: str, got: dict, want: dict, names: list[str] | None) -> list[str]:
-  """Changed, new and vanished (fixture, replay) pins; with names only those fixtures (and the synthetic pins) are compared."""
+  """Changed, new and vanished (fixture, replay) pins; with names only those fixtures are compared."""
   out = []
-  keys = sorted(set(got) | ({k for k in want if names is None or k in names or k == SYNTHETIC}))
+  keys = sorted(set(got) | {k for k in want if names is None or k in names})
   for fixture in keys:
     g, w = got.get(fixture, {}), want.get(fixture, {})
     for replay in sorted(set(g) | set(w)):
@@ -99,7 +97,7 @@ def main(argv=None) -> int:
     write_expected(sp)
     recorded.write_expected(odbc)
 
-  replayed = {k for k in sp if k != SYNTHETIC} | set(odbc)
+  replayed = set(sp) | set(odbc)
   checks = sum(len(v) for v in sp.values()) + sum(len(v) for v in odbc.values())
   events = sum(len(x) for v in sp.values() for x in v.values()) + sum(len(x) for v in odbc.values() for x in v.values())
   changed = sum(1 for x in lines if x.startswith(("--- sp-port ", "--- opendbc ")))

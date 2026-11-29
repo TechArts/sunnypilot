@@ -16,9 +16,6 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_HOLD,
                                                                          BIG_DROP_CAR_HOLD, DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-from openpilot.selfdrive.test.gv70_fixtures import replays
-from openpilot.selfdrive.test.gv70_fixtures.guards import GUARDS, run_guard
-from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
 
 
 def ms(mph):
@@ -300,64 +297,25 @@ class TestLimitAhead:
     assert all(f[0] == 55 for f in frames)
 
 
+# one-source and big-drop guards: (name, the state held 1 s before (dash, nav, OSM mph), then (dash, nav, OSM) for hold_s at mph, the applied
+# limit mph expected at the end); None = no value from that source. A table, so a weakened case shows as a changed row.
+GUARDS = [
+  # one source (the dash shows the nav's own limit): a drop at freeway speed holds BIG_DROP_HOLD (10 s)
+  ("dash_and_nav_40_at_62_holds", (65, 65, None), 40, 40, None, 62, 3.1, 65),
+  ("nav_40_dash_65_at_62_holds", (65, 65, None), 65, 40, None, 62, 3.1, 65),
+  ("dash_alone_40_at_62_holds", (65, 65, None), 40, None, None, 62, 3.1, 65),
+  ("orange_fwy_40_at_55_holds", (65, 65, None), 40, 40, None, 55, 3.1, 65),  # route 84 51:25, OSM invalid
+  ("dash_and_nav_40_at_62_applies_after_big_drop_hold", (65, 65, None), 40, 40, None, 62, 10.1, 40),
+  # the car has already slowed under the old limit - big_drop: the short BIG_DROP_CAR_HOLD (3 s)
+  ("offramp_30_at_46_applies_after_short_hold", (65, 65, None), 30, 30, None, 46, 3.1, 30),  # b3 19:12
+  ("offramp_30_at_46_not_before_short_hold", (65, 65, None), 30, 30, None, 46, 2.9, 65),
+  # the maps agree
+  ("all_three_40_at_55_applies", (65, 65, 65), 40, 40, 40, 55, 1.1, 40),
+]
+
+
 @pytest.mark.parametrize("name,prior,dash,nav,osm,mph,hold_s,expected", GUARDS, ids=[g[0] for g in GUARDS])
 def test_one_source_and_big_drop_guards(name, prior, dash, nav, osm, mph, hold_s, expected):
-  """The guard table the fixture runner pins too (gv70_fixtures/guards.py): f712314ab weakened the 40/40 at 62 mph case in place."""
-  assert run_guard(prior, dash, nav, osm, mph, hold_s) == expected
-
-
-def applied(name: str, replay: str = "vote") -> list[tuple[float, int, str]]:
-  """(route s, applied limit mph, line) of every change of the vote replayed on the fixture's dash / nav / OSM."""
-  return [(t, int(rest.split()[1]), rest) for t, rest in events(replays.REPLAYS[replay](name))]
-
-
-@needs_fixtures
-class TestVoteRecorded:
-  """The vote on the recorded dash / nav / OSM of the drives (research/test-fixtures-and-tests-2026-11-28.md test 1)."""
-
-  def test_offramp_30_after_the_short_hold_not_10s(self):
-    # b3 19:12, dash and nav 30, no OSM, the car already at 46 mph: the logged build held 65 until 19:21.7 (f712314ab)
-    assert [x[1] for x in applied("offramp_b3_1912")] == [65, 30]
-    assert near(replays.REPLAYS["vote"]("offramp_b3_1912"), "19:14.7", "limit 30")
-
-  def test_nav_snap_holds_65_until_the_car_has_slowed(self):
-    # route 84 51:25, Orange Fwy: dash and nav 40, OSM invalid; the logged build applied 40 at 51:19.4 at freeway speed (2256404ef)
-    ch = applied("navsnap_84_5125")
-    assert [x[1] for x in ch] == [65, 40]
-    assert ch[1][0] >= 51 * 60 + 31.3 and "at 50 mph" in ch[1][2]
-
-  def test_nav_only_drop_never_applies(self):
-    # route 84 47:51: the nav's 40 for 1.1 s under the dash's 65
-    assert [x[1] for x in applied("navdrop_84_4751")] == [65]
-
-  def test_big_drops(self):
-    assert [x[1] for x in applied("bigdrop_91_9051")][:2] == [65, 45]
-    assert near(replays.REPLAYS["vote"]("bigdrop_91_9051"), "90:51.3", "limit 45")
-    assert [x[1] for x in applied("bigdrop_ac_1707")] == [65, 30]
-    assert near(replays.REPLAYS["vote"]("bigdrop_ac_1707"), "17:07.7", "limit 30")
-
-  def test_camera_45_under_osm_65(self):
-    assert [x[1] for x in applied("sl_b3_0940")] == [65, 45]
-    assert near(replays.REPLAYS["vote"]("sl_b3_0940"), "9:59.5", "limit 45")
-
-  def test_dash_nav_osm_disagreements(self):
-    # route 93 Winnetka (OSM 35) and route 84 CA-138 (the dash's 65): one limit for the whole window
-    assert [x[1] for x in applied("sl_93_winnetka")] == [35]
-    assert [x[1] for x in applied("sl_84_ca138")] == [65]
-
-
-@needs_fixtures
-class TestSchoolZoneRecorded:
-  """School zones on the recorded drives: the street's own limit, never the school-zone 25."""
-
-  def test_school_zone_with_its_sign_keeps_osm_40(self):
-    # ab, Lassen St: school sign, the dash and nav 25, OSM 40
-    assert [x[1] for x in applied("school_ab_0121")] == [40]
-
-  def test_school_zone_keeps_osm_40(self):
-    # 92: dash and nav 25, OSM 40
-    assert [x[1] for x in applied("school_92_0203")] == [40]
-
-  def test_freeway_exit_is_plain_20_not_a_school_zone(self):
-    # 91 94:10: the ramp's nav 20 under OSM 65 at 40 mph
-    assert [x[1] for x in applied("schoolramp_91_9410")] == [65, 20]
+  v = SpeedLimitVote(DT_MDL)
+  run(v, 1., *prior, mph)
+  assert run(v, hold_s, dash, nav, osm, mph)[0] == expected

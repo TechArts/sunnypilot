@@ -3,17 +3,12 @@ An expected value only changes through `python -m openpilot.selfdrive.test.gv70_
 diff of expected.json in review."""
 import pytest
 
-from openpilot.selfdrive.test.gv70_fixtures import fixtures, guards, replays
-from openpilot.selfdrive.test.gv70_fixtures.run import SYNTHETIC, diff, load_expected
+from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
+from openpilot.selfdrive.test.gv70_fixtures.run import diff, load_expected
+from openpilot.selfdrive.test.gv70_fixtures.testing import needs_fixtures
 
 EXPECTED = load_expected()
-CASES = [(f, r) for f, by_replay in sorted(EXPECTED.items()) if f != SYNTHETIC for r in sorted(by_replay)]
-
-needs_fixtures = pytest.mark.skipif(fixtures.root() is None, reason=f"${fixtures.ENV} not set (the fixtures are not in the repo)")
-
-
-def test_vote_guards_pinned():
-  assert guards.guard_lines() == EXPECTED[SYNTHETIC]["vote_guards"]
+CASES = [(f, r) for f, by_replay in sorted(EXPECTED.items()) for r in sorted(by_replay)]
 
 
 @needs_fixtures
