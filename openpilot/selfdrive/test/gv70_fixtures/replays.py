@@ -7,14 +7,13 @@ One pass per fixture (simulate) drives, like the device does:
   for that limit's class from the recorded offset, the other class from the drive's initData params.
 - planner, per modelV2 (20 Hz): E2EAlertsHelper (lead-depart / green), RedLightAlertHelper, StopCueHelper, OverSpeedAlertHelper (on the
   limit in force from the previous frame, as LongitudinalPlannerSP.update runs before update_targets), the speed-limit follow events and
-  their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with the GPS
-  time as `now` and OSM's limit ahead at mapd's distance less the travel since it was published.
+  their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
+  limit ahead at mapd's distance less the travel since it was published.
 - early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
 Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
 driver's saved profile), so a default change shows in the pins."""
 import contextlib
 import dataclasses
-import datetime
 from types import SimpleNamespace
 from unittest import mock
 
@@ -106,8 +105,7 @@ class Card:
     self.cs_prev = None
     self.enabled_prev = False
     self.saw_main_press = False
-    self.out = SimpleNamespace(speedLimitFollow=False, speedLimitFollowOffset=0., speedLimitFollowClass="none", speedLimitFollowFeedback=0,
-                               speedLimitSchoolPending=False)
+    self.out = SimpleNamespace(speedLimitFollow=False, speedLimitFollowOffset=0., speedLimitFollowClass="none", speedLimitFollowFeedback=0)
 
   def _adopt(self, cs, cs_sp, resolver):
     f = self.follow
@@ -142,22 +140,22 @@ class Planner:
     self.vote = SpeedLimitVote(DT_MDL, profile.speed_limit)
     self.result = None
     self.speed_limit_last = 0.
-    self.resolver = SimpleNamespace(speedLimitLast=0., speedLimitLastValid=False, schoolZone=False)
+    self.resolver = SimpleNamespace(speedLimitLast=0., speedLimitLastValid=False)
     self.in_force = 0.
 
-  def step(self, t, cs, cs_sp, map_msg, t_map, now):
+  def step(self, t, cs, cs_sp, map_msg, t_map):
     from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE
     osm = ahead = ahead_dist = 0.
     if map_msg is not None and map_msg.speedLimitValid and t - t_map <= LIMIT_MAX_MAP_DATA_AGE:
       osm = map_msg.speedLimit
       if map_msg.speedLimitAheadValid and map_msg.speedLimitAheadDistance > 0.:
         ahead, ahead_dist = map_msg.speedLimitAhead, max(0., map_msg.speedLimitAheadDistance - cs.vEgo * (t - t_map))
-    self.result = r = self.vote.update(cs_sp.speedLimit, cs_sp.navSpeedLimit, osm, cs_sp.speedLimitSchoolSign, cs.vEgo, False, now,
+    self.result = r = self.vote.update(cs_sp.speedLimit, cs_sp.navSpeedLimit, osm, cs_sp.speedLimitSchoolSign, cs.vEgo, False,
                                        ahead=ahead, ahead_dist=ahead_dist)
     self.in_force = r.in_force
     if r.limit > 0.:
       self.speed_limit_last = r.limit
-    self.resolver = SimpleNamespace(speedLimitLast=self.speed_limit_last, speedLimitLastValid=self.speed_limit_last > 0., schoolZone=r.school)
+    self.resolver = SimpleNamespace(speedLimitLast=self.speed_limit_last, speedLimitLastValid=self.speed_limit_last > 0.)
 
 
 def _mph(v: float) -> int:
@@ -184,7 +182,7 @@ def simulate(name: str, profile=None) -> Output:
   from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
   from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
   from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-  from openpilot.sunnypilot.selfdrive.selfdrived.events import speed_limit_follow_alert, speed_limit_school_zone_alert
+  from openpilot.sunnypilot.selfdrive.selfdrived.events import speed_limit_follow_alert
   profile = profile or DEFAULT_PROFILE
   values = dict(PARAMS)
   out = Output()
@@ -201,7 +199,6 @@ def simulate(name: str, profile=None) -> Output:
     t_of: dict = {}
     vote_prev = follow_prev = None
     latched = False
-    school_alert_prev = False
     # alert texts are rendered as selfdrived does: with the carState of its first step after the plan carrying the event was published
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
     pending_alerts: list[str] = []
@@ -218,18 +215,16 @@ def simulate(name: str, profile=None) -> Output:
             card.step(msg, latest["carStateSP"], latest["carControl"].enabled, resolver)
             f = card.follow
             state = (f.follow, f.offset_in_use if f.follow else 0, round(card.vch.v_cruise_kph / 1.609344) if f.follow else 0,
-                     _mph(resolver.speedLimitLast) if f.follow else 0, f.school_pending)
+                     _mph(resolver.speedLimitLast) if f.follow else 0)
             if state != follow_prev and (follow_prev is not None or f.follow):
-              out.follow.append(f"{fmt(t)} follow off" if not f.follow else
-                                f"{fmt(t)} follow {state[1]:+d} set {state[2]} limit {state[3]}{' school pending' if state[4] else ''}")
+              out.follow.append(f"{fmt(t)} follow off" if not f.follow else f"{fmt(t)} follow {state[1]:+d} set {state[2]} limit {state[3]}")
             follow_prev = state
         if pending_alerts and plan_out:
           cs_now = _Override(msg, vCruise=card.vch.v_cruise_kph, vCruiseCluster=card.vch.v_cruise_cluster_kph)
           sm_now = {"carStateSP": _Override(latest["carStateSP"], speedLimitFollowOffset=card.out.speedLimitFollowOffset),
                     "longitudinalPlanSP": SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))}
-          for kind in pending_alerts:
-            alert = speed_limit_follow_alert if kind == "follow" else speed_limit_school_zone_alert
-            out.follow_alert.append(f"{fmt(t)} {alert(None, cs_now, sm_now, False, 0, None).alert_text_1}")
+          for _ in pending_alerts:
+            out.follow_alert.append(f"{fmt(t)} {speed_limit_follow_alert(None, cs_now, sm_now, False, 0, None).alert_text_1}")
           pending_alerts, plan_out = [], False
 
       elif w == "longitudinalPlan":
@@ -250,8 +245,7 @@ def simulate(name: str, profile=None) -> Output:
           continue
         cs, cs_sp = latest["carState"], latest["carStateSP"]
         cs_sp_now = _Override(cs_sp, speedLimitFollow=card.out.speedLimitFollow, speedLimitFollowOffset=card.out.speedLimitFollowOffset,
-                              speedLimitFollowClass=card.out.speedLimitFollowClass, speedLimitFollowFeedback=card.out.speedLimitFollowFeedback,
-                              speedLimitSchoolPending=card.out.speedLimitSchoolPending)
+                              speedLimitFollowClass=card.out.speedLimitFollowClass, speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
         lp_sp = SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))
         sm = {"carState": cs, "modelV2": msg, "radarState": latest["radarState"], "carControl": latest["carControl"], "carStateSP": cs_sp_now,
               "longitudinalPlanSP": lp_sp}
@@ -283,54 +277,40 @@ def simulate(name: str, profile=None) -> Output:
             out.over_speed.append(f"{fmt(t)} over-speed chime {_mph(cs.vEgo)} mph in {_mph(planner.in_force)}{follow}")
           elif n == "speedLimitFollowActive":
             pending_alerts.append("follow")
-        school_alert = "speedLimitSchoolZone" in ev.names
-        if school_alert and not school_alert_prev:
-          pending_alerts.append("school")
-        school_alert_prev = school_alert
 
         gps = latest.get("gpsLocationExternal") or latest.get("gpsLocation")
         if "liveMapDataSP" not in latest or gps is None:
           continue
-        gps_t = t_of["gpsLocationExternal" if "gpsLocationExternal" in latest else "gpsLocation"]
-        now = datetime.datetime.fromtimestamp(gps.unixTimestampMillis / 1e3 + (t - gps_t), datetime.UTC)
-        planner.step(t, cs, cs_sp, latest["liveMapDataSP"], t_of["liveMapDataSP"], now)
+        planner.step(t, cs, cs_sp, latest["liveMapDataSP"], t_of["liveMapDataSP"])
         r = planner.result
-        key = (_mph(r.limit), r.from_map, r.school, _mph(r.in_force))
+        key = (_mph(r.limit), r.from_map, _mph(r.in_force))
         if key != vote_prev:
           src = "none" if r.limit <= 0. else "map" if r.from_map else "car"
-          extra = f" in_force {key[3]}" if key[3] != key[0] else ""
-          out.vote.append(f"{fmt(t)} limit {key[0]} {src}{' school' if r.school else ''}{extra} at {_mph(cs.vEgo)} mph")
+          extra = f" in_force {key[2]}" if key[2] != key[0] else ""
+          out.vote.append(f"{fmt(t)} limit {key[0]} {src}{extra} at {_mph(cs.vEgo)} mph")
           vote_prev = key
   return out
-
-
-def holiday_profile():
-  """ab (Fri 2026-11-27, the LAUSD Thanksgiving holiday) as a non-school date: the school zone's 25 must not apply."""
-  from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-  return dataclasses.replace(DEFAULT_PROFILE, speed_limit=dataclasses.replace(DEFAULT_PROFILE.speed_limit, non_school_dates=("2026-11-27",)))
 
 
 _SIM_CACHE: dict = {}
 
 
-def _sim(name: str, variant: str = "") -> Output:
-  key = (name, variant)
-  if key not in _SIM_CACHE:
+def _sim(name: str) -> Output:
+  if name not in _SIM_CACHE:
     _SIM_CACHE.clear()
-    _SIM_CACHE[key] = simulate(name, holiday_profile() if variant == "holiday" else None)
-  return _SIM_CACHE[key]
+    _SIM_CACHE[name] = simulate(name)
+  return _SIM_CACHE[name]
 
 
-def _channel(channel: str, variant: str = ""):
+def _channel(channel: str):
   def replay(name: str) -> list[str]:
-    return list(getattr(_sim(name, variant), channel))
-  replay.__name__ = channel + (f"_{variant}" if variant else "")
+    return list(getattr(_sim(name), channel))
+  replay.__name__ = channel
   return replay
 
 
 REPLAYS = {
   "vote": _channel("vote"),
-  "vote_holiday": _channel("vote", "holiday"),
   "over_speed": _channel("over_speed"),
   "e2e": _channel("e2e"),
   "red_cue": _channel("red_cue"),
@@ -352,8 +332,6 @@ def applicable(name: str) -> list[str]:
   out = []
   if name.startswith(VOTE) or name in ("sl_93_winnetka", "sl_84_ca138"):
     out += ["vote", "over_speed"]
-  if name.startswith(("school_", "schoolramp_")):
-    out.append("vote_holiday")
   if name.startswith(FOLLOW):
     out += ["follow", "follow_alert"]
   if name.startswith(E2E):

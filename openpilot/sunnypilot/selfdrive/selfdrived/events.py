@@ -88,13 +88,6 @@ def speed_limit_follow_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.
   return Alert(text, "", AlertStatus.normal, AlertSize.small, Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleHigh, 3.)
 
 
-def speed_limit_school_zone_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int,
-                                  personality) -> Alert:
-  limit, unit = _limit_and_unit(sm, metric)
-  return Alert(f"School zone {limit} {unit}", "Press SET- to slow down", AlertStatus.userPrompt, AlertSize.mid, Priority.LOW, VisualAlert.none,
-               AudibleAlert.prompt, .2)
-
-
 class EventsSP(EventsBase):
   def __init__(self):
     super().__init__()
@@ -297,10 +290,6 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventNameSP.speedLimitFollowActive: {
     ET.WARNING: speed_limit_follow_alert,
-  },
-
-  EventNameSP.speedLimitSchoolZone: {
-    ET.WARNING: speed_limit_school_zone_alert,
   },
 
   EventNameSP.laneChangeRoadEdge: {

@@ -80,7 +80,7 @@ class Car:
     self.f = SpeedLimitFollow(CP, CP_SP, self.params, profile)
     self.metric = metric
     self.vch = VCruiseHelper(structs.CarParams(pcmCruise=False), custom.CarParamsSP())
-    self.limit_mph, self.school = 40, False
+    self.limit_mph = 40
     self.available, self.enabled, self.v_mph, self.gas = False, False, 38, False
     self.long_bit = False  # the car's long-MAIN bit (carStateSP.mainCruiseLong)
     self.cs_prev = structs.CarState()
@@ -95,7 +95,7 @@ class Car:
       self.vch.update_v_cruise(cs, self.enabled, self.metric)
       if self.enabled and not self.enabled_prev:
         self.vch.initialize_v_cruise(self.cs_prev, 40, self.metric)
-      r = SimpleNamespace(speedLimitLast=self.limit_mph * to_ms, speedLimitLastValid=self.limit_mph > 0, schoolZone=self.school)
+      r = SimpleNamespace(speedLimitLast=self.limit_mph * to_ms, speedLimitLastValid=self.limit_mph > 0)
       self.f.update(cs, SimpleNamespace(mainCruiseLong=self.long_bit), self.enabled, r, self.vch, self.metric)
       self.cs_prev, self.enabled_prev = cs, self.enabled
 
@@ -244,24 +244,6 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.tap(ButtonType.decelCruise, 20)  # down to OFFSET_RANGE's low end
     assert c.set_mph() == 15
 
-  def test_school_zone_on_a_low_limit(self):
-    # a school 25 (no offset) after a plain 25 (+5): it waits for SET-, then the limit itself; after school hours the plain 25's +5 again
-    c = Car(SpeedLimitFollowOffsetStreet=11)
-    c.limit_mph = 25
-    c.main_press(long=True)
-    c.school = True
-    c.step(n=5)
-    cs_sp = SimpleNamespace()
-    c.f.publish(cs_sp)
-    assert c.set_mph() == 30 and c.f.school_pending and cs_sp.speedLimitFollowClass == "school"
-    c.tap(ButtonType.decelCruise)
-    c.step()
-    assert c.set_mph() == 25 and not c.f.school_pending and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
-    c.school = False
-    c.step()
-    c.f.publish(cs_sp)
-    assert c.set_mph() == 30 and cs_sp.speedLimitFollowClass == "low"
-
   def test_low_limit_profile_keys(self):
     p = dataclasses.replace(DEFAULT_PROFILE, speed_limit=dataclasses.replace(DEFAULT_PROFILE.speed_limit, low_limit_max_mph=35,
                                                                                low_limit_offset_cap_mph=0))
@@ -321,8 +303,8 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.limit_mph = 65
     assert alerted()  # street -> freeway
 
-  def test_follow_alert_on_the_first_limit_freeway_and_school_changes(self):
-    # review R1 (b0a723e34): engaged with no limit known, the first limit a 25 (0 -> +5) is no cap crossing; nor 25 -> 65 or a school zone's end
+  def test_follow_alert_on_the_first_limit_and_freeway_changes(self):
+    # engaged with no limit known, the first limit a 25 (0 -> +5) is no cap crossing; nor 25 -> 65
     c = Car(SpeedLimitFollowOffsetStreet=11)
     alerted = FollowAlerts(c)
     c.limit_mph = 0
@@ -334,12 +316,6 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     assert alerted() and c.set_mph() == 75  # low -> freeway
     c.limit_mph = 25
     assert alerted()  # freeway -> low
-    c.school = True
-    assert not alerted(5) and c.f.school_pending  # low -> school, the set speed held (+5 still): the school-zone alert asks for SET- instead
-    c.tap(ButtonType.decelCruise)
-    assert alerted() and c.set_mph() == 25
-    c.school = False
-    assert alerted() and c.set_mph() == 30  # school -> low: +0 -> +5
     c.enabled = False  # the follow ends: its class is none again
     assert not alerted(5)
     cs_sp = SimpleNamespace()
@@ -417,19 +393,6 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.main_press(long=True)
     c.step(n=10)
     assert c.f.follow and c.set_mph() == 38
-
-  def test_school_zone_waits_for_set_minus(self):
-    c = Car()
-    c.main_press(long=True)
-    c.limit_mph, c.school = 25, True
-    c.step(n=50)
-    assert c.f.school_pending and c.set_mph() == 45
-    c.tap(ButtonType.decelCruise)
-    assert not c.f.school_pending and c.set_mph() == 25
-    assert c.params.d["SpeedLimitFollowOffsetStreet"] == 5  # the acceptance is not an offset change
-    c.limit_mph, c.school = 40, False
-    c.step()
-    assert c.set_mph() == 45
 
   def test_resume_follows_again_set_minus_does_not(self):
     c = Car()

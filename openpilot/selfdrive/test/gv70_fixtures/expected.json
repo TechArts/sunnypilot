@@ -266,13 +266,13 @@
  },
  "mainlong_ab_0543": {
   "follow": [
-   "5:43.43 follow +0 set 25 limit 25",
+   "5:43.43 follow +5 set 45 limit 40",
    "5:43.44 follow off",
-   "5:47.82 follow +0 set 25 limit 25",
+   "5:47.82 follow +5 set 45 limit 40",
    "5:47.85 follow off"
   ],
   "follow_alert": [
-   "5:47.86 Following the speed limit +0 mph"
+   "5:47.86 Following the speed limit +5 mph"
   ]
  },
  "mainlong_b2_1726": {
@@ -417,16 +417,9 @@
   ]
  },
  "school_92_0203": {
-  "over_speed": [
-   "2:06.82 over-speed chime 37 mph in 25"
-  ],
+  "over_speed": [],
   "vote": [
-   "1:49.47 limit 40 car at 38 mph",
-   "2:04.82 limit 25 car school at 36 mph"
-  ],
-  "vote_holiday": [
-   "1:49.47 limit 40 car at 38 mph",
-   "2:04.82 limit 25 car school at 36 mph"
+   "1:49.47 limit 40 car at 38 mph"
   ]
  },
  "school_ab_0121": {
@@ -437,14 +430,8 @@
   "follow_alert": [
    "1:15.62 Following the speed limit +5 mph"
   ],
-  "over_speed": [
-   "1:24.88 over-speed chime 36 mph in 25"
-  ],
+  "over_speed": [],
   "vote": [
-   "1:05.58 limit 40 car at 41 mph",
-   "1:22.88 limit 25 car school at 38 mph"
-  ],
-  "vote_holiday": [
    "1:05.58 limit 40 car at 41 mph"
   ]
  },
@@ -453,10 +440,6 @@
    "94:12.32 over-speed chime 39 mph in 20"
   ],
   "vote": [
-   "93:53.97 limit 65 car at 74 mph",
-   "94:10.32 limit 20 car at 40 mph"
-  ],
-  "vote_holiday": [
    "93:53.97 limit 65 car at 74 mph",
    "94:10.32 limit 20 car at 40 mph"
   ]

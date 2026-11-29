@@ -5,49 +5,21 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
 Speed-limit policy "vote" (Hyundai CCNC, GV70): the car's dash value (the nav map limit, replaced by the camera when it reads a sign), the head
-unit's nav limit, and OSM vote, with guards against the wrong-low values seen on 28 routes (research/speed-limit-modes-2026-11-24.md in the
-driver's notes): a camera reading counts only when OSM confirms it (truck "55" and ramp advisories on freeways), the nav snapping to a ramp at
-speed loses to OSM, a big drop at speed must persist, and a school zone's conditional limit applies only in weekday school hours off the
-profile's non-school dates (research/speed-limit-drive-2026-11-28.md: on Fri 11-27, the LAUSD Thanksgiving holiday, the car's 25, OSM's 40
-and the School Crossing sign were all there as on a school day, so only the calendar tells them apart).
+unit's nav limit and OSM vote, with guards against wrong-low values: a camera reading counts only when OSM confirms it (truck "55" and ramp
+advisories on freeways), the nav snapping to a ramp at speed loses to OSM, a big drop at speed must persist. A school zone's conditional limit
+never applies: only a clock and a school calendar could tell a school day from a holiday, so the street's own limit is used there.
 
-Lower limit ahead (research/speed-limit-ahead-2026-11-27.md): when the car and OSM agree on the current limit and OSM has a lower one ahead, the
-vote takes the lower one so early that openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The
-car's nav changed up to 228 m after OSM's change point on the port routes, so the lower limit is kept a while past it while the car still shows
-the old one. Never for a school-zone-sized limit, a drop the vote would make wait (big_drop), or a value that is not a posted one.
+Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
+openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
+after that point, so the lower limit is kept a while past it while the car still shows the old one. Never for a school-zone-sized limit, a
+drop the vote would make wait (big_drop), or a value that is not a posted one.
 """
 import dataclasses
-import datetime
 from dataclasses import dataclass
-from zoneinfo import ZoneInfo
 
 from openpilot.common.constants import CV
-from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit, load_zone, non_school_date_ranges, school_hours_times
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit
 
-
-@dataclass(frozen=True)
-class SchoolRule:
-  """When a school zone's conditional limit is in force: weekdays and local hours in the car's home time zone (tz None: never), except the
-  non-school days (first, last) both included."""
-  tz: ZoneInfo | None
-  days: frozenset[int]
-  start: datetime.time
-  end: datetime.time
-  off: tuple[tuple[datetime.date, datetime.date], ...] = ()
-
-  @classmethod
-  def from_profile(cls, cfg: SpeedLimit) -> "SchoolRule":
-    """DriverProfile.speed_limit with the loader's own parsers: time_zone "" turns the rule off; hours or a zone they reject (a profile not
-    built by the loader) fall back to the defaults and dates to none, so this never raises."""
-    default = DEFAULT_PROFILE.speed_limit
-    times = school_hours_times(cfg.school_hours) or school_hours_times(default.school_hours)
-    assert times is not None
-    tz = None if cfg.time_zone == "" else (load_zone(cfg.time_zone) or load_zone(default.time_zone))
-    return cls(tz, frozenset(cfg.school_days), times[0], times[1], non_school_date_ranges(cfg.non_school_dates) or ())
-
-
-DEFAULT_SCHOOL_RULE = SchoolRule.from_profile(DEFAULT_PROFILE.speed_limit)
-LOCAL_TZ = DEFAULT_SCHOOL_RULE.tz  # the default home time zone (America/Los_Angeles): school hours are local
 SCHOOL_SIGN_MEMORY = 30.  # s a "School Crossing" sign keeps a school-zone candidate alive
 
 RAISE_HOLD = 2.  # s an increase must persist
@@ -86,7 +58,6 @@ KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thre
 class VoteResult:
   limit: float  # m/s, 0 = none
   from_map: bool
-  school: bool
   distance: float = 0.  # m to the start of the limit when it is a lower one ahead taken early (not in force yet), else 0
   in_force: float = 0.  # m/s, the limit in force now: the one before that lower limit until its start, else the limit
 
@@ -95,19 +66,9 @@ def _units(v: float, u: Units) -> int | None:
   return int(round(v / u.to_ms)) if v > 0. else None
 
 
-def in_school_hours(now: datetime.datetime, rule: SchoolRule = DEFAULT_SCHOOL_RULE) -> bool:
-  if rule.tz is None:
-    return False
-  local = now.astimezone(rule.tz)
-  if local.weekday() not in rule.days or not rule.start <= local.time() < rule.end:
-    return False
-  day = local.date()
-  return not any(first <= day <= last for first, last in rule.off)
-
-
 def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v_ego: int, u: Units) -> tuple[int | None, bool, bool]:
-  """One frame's (limit, from_map, school_candidate) in display units, before persistence. school_candidate: the car's value is a school zone's
-  conditional limit (the caller decides by the time of day whether it applies); the limit returned for it is the car's."""
+  """One frame's (limit, from_map, school_zone) in display units, before persistence. school_zone: the car's value is a school zone's
+  conditional limit, which the caller replaces with the street's own limit."""
   car = nav if nav is not None else dash
   if car is None:
     return osm, osm is not None, False
@@ -127,18 +88,14 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
 
 
 class SpeedLimitVote:
-  """vote() per frame plus persistence and the school-zone time rule. update() returns the limit to use."""
+  """vote() per frame plus persistence. update() returns the limit to use."""
   def __init__(self, dt: float, cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
     self.dt = dt
-    self.school_rule = SchoolRule.from_profile(cfg)
     self.mph = dataclasses.replace(MPH, school_max=cfg.school_zone_max_mph, school_base_min=cfg.school_street_min_mph,
                                    school_min=min(MPH.school_min, cfg.school_zone_max_mph))
     self.applied: int | None = None
     self.applied_from_map = False
-    self.applied_school = False
-    self.base: int | None = None  # the last applied non-school limit, kept through a school zone out of school hours
-    self.base_from_map = False
-    self.pending: tuple[int, bool] | None = None  # (limit, school) waiting to persist
+    self.pending: int | None = None  # the limit waiting to persist
     self.pending_time = 0.
     self.school_sign_age = SCHOOL_SIGN_MEMORY + 1.
     self.ahead_decel = cfg.limit_ahead_decel_mps2
@@ -190,7 +147,7 @@ class SpeedLimitVote:
     return self.ahead[0] if self.ahead is not None else None
 
   def update(self, dash: float, nav: float, osm: float, school_sign: bool, v_ego: float, is_metric: bool,
-             now: datetime.datetime | None = None, ahead: float = 0., ahead_dist: float = 0.) -> VoteResult:
+             ahead: float = 0., ahead_dist: float = 0.) -> VoteResult:
     """ahead, ahead_dist: OSM's limit ahead (m/s, 0 = none) and the distance to its start now (m); only with a fresh, valid OSM limit."""
     u = KPH if is_metric else self.mph
     self.school_sign_age = 0. if school_sign else self.school_sign_age + self.dt
@@ -198,20 +155,17 @@ class SpeedLimitVote:
     cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY, v, u)
     low = self._limit_ahead(n if n is not None else d, o, _units(ahead, u), ahead_dist, v_ego, u)
 
-    if school and not in_school_hours(now or datetime.datetime.now(datetime.UTC), self.school_rule):
-      # not in force: the street's own limit (OSM's, else the one before the zone)
-      cand, from_map, school = (o, True, False) if o is not None else (self.base, self.base_from_map, False)
-      if cand is None and self.applied_school:  # a school zone applied in school hours, nothing to go back to: no limit
-        self.applied, self.applied_school = None, False
+    if school:  # the street's own limit: OSM's, else the one before the zone
+      cand, from_map = (o, True) if o is not None else (self.applied, self.applied_from_map)
 
-    if low is not None and not school and cand is not None and cand > low:
+    if low is not None and cand is not None and cand > low:
       cand, from_map = low, True
 
-    if cand is None or (cand == self.applied and school == self.applied_school):
+    if cand is None or cand == self.applied:
       self.pending, self.pending_time = None, 0.
     else:
-      if (cand, school) != self.pending:
-        self.pending, self.pending_time = (cand, school), 0.
+      if cand != self.pending:
+        self.pending, self.pending_time = cand, 0.
       self.pending_time += self.dt
       if self.applied is None:
         hold = 0.
@@ -219,17 +173,15 @@ class SpeedLimitVote:
         hold = RAISE_HOLD
       elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and (n if n is not None else d) == cand):
         # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
-        # left the freeway (b3 19:12, an off-ramp 65 -> 30 at 46 mph, no OSM); at freeway speed it may be a nav snap (route 84 51:25)
+        # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap
         hold = BIG_DROP_CAR_HOLD if d == n == cand and v <= self.applied - u.big_drop else BIG_DROP_HOLD
       else:
         hold = DROP_HOLD
       if self.pending_time >= hold:
-        self.applied, self.applied_from_map, self.applied_school = cand, from_map, school
-        if not school:
-          self.base, self.base_from_map = cand, from_map
+        self.applied, self.applied_from_map = cand, from_map
         self.pending, self.pending_time = None, 0.
 
     limit = self.applied * u.to_ms if self.applied else 0.
-    distance = self.ahead_distance if self.ahead is not None and self.applied == self.ahead[0] and not self.applied_school else 0.
+    distance = self.ahead_distance if self.ahead is not None and self.applied == self.ahead[0] else 0.
     in_force = self.ahead[1] * u.to_ms if distance > 0. and self.ahead is not None else limit
-    return VoteResult(limit, self.applied_from_map, self.applied_school, distance, in_force)
+    return VoteResult(limit, self.applied_from_map, distance, in_force)

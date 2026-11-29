@@ -30,10 +30,9 @@ def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False):
   return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric) for _ in range(frames)]
 
 
-def sm_of(mph, follow=False, offset=0, school_pending=False):
+def sm_of(mph, follow=False, offset=0):
   return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS),
-                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset),
-                                                                  speedLimitSchoolPending=school_pending)})
+                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
 
 
 class TestOverSpeedAlert(unittest.TestCase):
@@ -204,19 +203,16 @@ class TestOverSpeedAlert(unittest.TestCase):
     self.assertEqual(h.margin_for(lim25, 11), 0)  # the param at 0 keeps it off while following
     h.margin = 10
 
-    def chimes(mph, follow, offset=11, school_pending=False):
+    def chimes(mph, follow, offset=11):
       events = mock.Mock()
       h.alert.reset()
       for _ in range(HOLD):
-        h.update(sm_of(mph, follow, offset, school_pending), lim25, events)
+        h.update(sm_of(mph, follow, offset), lim25, events)
       return events.add.called
     self.assertFalse(chimes(36, True))  # openpilot's own 25 + 11
     self.assertFalse(chimes(41, True))
     self.assertTrue(chimes(42, True))
     self.assertTrue(chimes(36, False))
-    # a school 25 waiting for SET-: the set speed stays at 41, the published offset is that held gap (16), not a follow offset: the param's 10
-    self.assertTrue(chimes(40, True, offset=16, school_pending=True))
-    self.assertFalse(chimes(40, True, offset=16))
 
 
 @needs_fixtures
@@ -228,7 +224,7 @@ class TestOverSpeedRecorded:
     # b2 28:46.9: follow +13 on a freeway 65, the car at openpilot's own set speed (13 such chimes were logged before 1458ee98f)
     assert replays.REPLAYS["over_speed"]("overspeed_b2_2846") == []
 
-  @pytest.mark.parametrize("name,mmss", [("overspeed_b3_1001", "10:01.5"), ("school_ab_0121", "1:24.9"), ("sl_b3_0940", "10:01.5")])
+  @pytest.mark.parametrize("name,mmss", [("overspeed_b3_1001", "10:01.5"), ("sl_b3_0940", "10:01.5")])
   def test_true_chime_kept(self, name, mmss):
     lines = replays.REPLAYS["over_speed"](name)
     assert len(lines) == 1 and near(lines, mmss, "over-speed chime")

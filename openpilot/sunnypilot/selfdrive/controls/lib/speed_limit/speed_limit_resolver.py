@@ -78,7 +78,6 @@ class SpeedLimitResolver:
     self.speed_limit_final = 0.
     self.speed_limit_final_last = 0.
     self.speed_limit_offset = 0.
-    self.school_zone = False
     self._vote = SpeedLimitVote(DT_MDL, cfg)
 
   def update_speed_limit_states(self) -> None:
@@ -187,7 +186,6 @@ class SpeedLimitResolver:
     self.limit_solutions[SpeedLimitSource.car] = dash
     result = self._vote.update(dash, nav, self.limit_solutions[SpeedLimitSource.map], alive and car_sp.speedLimitSchoolSign,
                                self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist)
-    self.school_zone = result.school
     self.speed_limit_in_force = result.in_force
     if result.limit <= 0.:
       return 0., 0., SpeedLimitSource.none
@@ -197,7 +195,6 @@ class SpeedLimitResolver:
     """Get limit solutions from each data source"""
     if Policy(self.policy) == Policy.vote:
       return self._resolve_by_vote(sm)
-    self.school_zone = False
     self._get_from_car_state(sm)
     self._get_from_map_data(sm)
 

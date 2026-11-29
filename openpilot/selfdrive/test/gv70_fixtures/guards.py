@@ -4,8 +4,6 @@ assert edit (f712314ab turned the dash-and-nav 40 at 62 mph case into a nav-only
 
 Each row: name, the state held 1 s before (dash, nav, OSM mph at the same speed), then (dash, nav, OSM) for hold_s at mph, and the applied
 limit (mph) expected at the end. None = no value from that source."""
-import datetime
-
 GUARDS = [
   # one source (the dash shows the nav's own limit): a drop at freeway speed holds BIG_DROP_HOLD (10 s)
   ("dash_and_nav_40_at_62_holds", (65, 65, None), 40, 40, None, 62, 3.1, 65),
@@ -22,20 +20,19 @@ GUARDS = [
 
 
 def run_guard(prior, dash, nav, osm, mph, hold_s) -> int:
-  """The applied limit (mph) after the prior state for 1 s and the row's inputs for hold_s, at mph (imperial display, a Sunday: no school hours)."""
+  """The applied limit (mph) after the prior state for 1 s and the row's inputs for hold_s, at mph (imperial display)."""
   from openpilot.common.constants import CV
   from openpilot.common.realtime import DT_MDL
-  from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import LOCAL_TZ, SpeedLimitVote
+  from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import SpeedLimitVote
 
   def ms(x):
     return x * CV.MPH_TO_MS if x else 0.
 
-  sunday = datetime.datetime(2026, 11, 22, 12, 0, tzinfo=LOCAL_TZ)
   v = SpeedLimitVote(DT_MDL)
   r = None
   for inputs, seconds in ((prior, 1.0), ((dash, nav, osm), hold_s)):
     for _ in range(max(1, round(seconds / DT_MDL))):
-      r = v.update(ms(inputs[0]), ms(inputs[1]), ms(inputs[2]), False, ms(mph), False, sunday)
+      r = v.update(ms(inputs[0]), ms(inputs[1]), ms(inputs[2]), False, ms(mph), False)
   return round(r.limit * CV.MS_TO_MPH)
 
 

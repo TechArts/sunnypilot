@@ -30,7 +30,6 @@ class LongitudinalPlannerSP:
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver(profile.speed_limit)
     self.scc = SmartCruiseControl()
-    self.resolver = SpeedLimitResolver(profile.speed_limit)
     self.sla = SpeedLimitAssist(CP, CP_SP)
     self.generation = int(model_bundle.generation) if (model_bundle := get_active_bundle()) else None
     self.source = LongitudinalPlanSource.cruise
@@ -91,7 +90,7 @@ class LongitudinalPlannerSP:
 
   def update_speed_limit_follow_events(self, sm: messaging.SubMaster) -> None:
     """Speed-limit follow (card, speed_limit_follow.py): an alert when it starts, when its first limit arrives, when its offset changes, and
-    again when the card drops a tap at the low-limit offset's range (feedback); also while a school-zone limit waits for the driver's SET- tap.
+    again when the card drops a tap at the low-limit offset's range (feedback).
     No alert when the offset changes only because the limit went street <-> low (the low-limit cap: +11 on a 40, +5 on the 25 after it), as
     on every residential street."""
     cs_sp = sm['carStateSP']
@@ -103,8 +102,6 @@ class LongitudinalPlannerSP:
     first_limit = self._follow_class_prev == "none" and limit_class != "none"
     if follow and (not self._follow_prev or first_limit or offset_changed or feedback != self._follow_feedback_prev):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
-    if follow and cs_sp.speedLimitSchoolPending:
-      self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitSchoolZone)
     self._follow_prev, self._follow_offset_prev, self._follow_class_prev, self._follow_feedback_prev = follow, offset, limit_class, feedback
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
@@ -149,7 +146,6 @@ class LongitudinalPlannerSP:
     resolver.speedLimitOffset = float(self.resolver.speed_limit_offset)
     resolver.distToSpeedLimit = float(self.resolver.distance)
     resolver.source = self.resolver.source
-    resolver.schoolZone = self.resolver.school_zone
     assist = speedLimit.assist
     assist.state = self.sla.state
     assist.enabled = self.sla.is_enabled

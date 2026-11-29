@@ -9,7 +9,7 @@ already in the driver's unit), never the set speed: the planner raises the event
 """
 from openpilot.cereal import messaging
 from openpilot.common.constants import CV
-from openpilot.sunnypilot.selfdrive.selfdrived.events import speed_limit_follow_alert, speed_limit_school_zone_alert
+from openpilot.sunnypilot.selfdrive.selfdrived.events import speed_limit_follow_alert
 from openpilot.selfdrive.test.gv70_fixtures import replays
 from openpilot.selfdrive.test.gv70_fixtures.testing import events, needs_fixtures
 
@@ -52,12 +52,6 @@ def test_follow_alert_without_a_limit():
   assert speed_limit_follow_alert(None, cs, sm, False, 0, None).alert_text_1 == "Following the speed limit (none known yet)"
 
 
-def test_school_zone_alert():
-  cs, sm = _inputs(25, 0)
-  a = speed_limit_school_zone_alert(None, cs, sm, False, 0, None)
-  assert (a.alert_text_1, a.alert_text_2) == ("School zone 25 mph", "Press SET- to slow down")
-
-
 FOLLOW_FIXTURES = ["mainlong_ab_0115", "mainlong_ab_0543", "mainlong_b2_1726", "mainlong_b3_0322", "mainlong_b5_0256", "sloffset_b2_2212"]
 
 
@@ -74,7 +68,7 @@ class TestFollowAlertRecorded:
   def test_alert_shows_the_follows_offset_not_the_cruise_off_set_speed(self):
     # ab 1:15.6 and 5:47.8: the logged alerts read "+118 mph" / "+133 mph", the set speed after cruise went off 50 ms earlier (aa4648131)
     assert _alert_offsets("mainlong_ab_0115") == [5]
-    assert _alert_offsets("mainlong_ab_0543") == [0]
+    assert _alert_offsets("mainlong_ab_0543") == [5]
 
   def test_alert_never_over_30(self):
     for name in FOLLOW_FIXTURES:

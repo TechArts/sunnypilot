@@ -113,9 +113,7 @@ class OverSpeedAlertHelper:
     self.frame += 1
 
     cs_sp = sm['carStateSP']
-    # a school-zone limit waiting for the driver's SET-: the offset is the held gap to the old set speed, not the follow's offset
-    following = cs_sp.speedLimitFollow and not cs_sp.speedLimitSchoolPending
-    follow_offset = round(cs_sp.speedLimitFollowOffset) if following else None
+    follow_offset = round(cs_sp.speedLimitFollowOffset) if cs_sp.speedLimitFollow else None
     # a lower limit ahead the vote took early: the follow's offset is the one for it (a low limit's cap: +5 instead of +11), not the one over
     # the limit in force the car is still slowing from. Keep the offset from while both limits were the same.
     if follow_offset is None:

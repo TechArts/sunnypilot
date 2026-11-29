@@ -17,7 +17,6 @@ main rises and stays on as for a short press (~0.1-0.15 s into the press, inside
   min(saved, low_limit_offset_cap_mph) (5; km/h: 8). RES+/SET- there change that low-limit offset (at most the cap, at least OFFSET_RANGE's
   low end) and never the saved one; the next limit above the low ones drops it and the saved offset applies again. Saved +11 on a 25 limit
   sets 30; RES+ there does nothing (the follow alert '+5' plays again as feedback), the first SET- sets 29; the next 40 sets 51.
-- A school-zone limit (resolver policy vote, weekday school hours) below the set speed waits for a SET- tap; the limit itself, no offset.
 - No limit known: the set speed stays.
 - Leaving: as any cruise (brake, pause key, CANCEL, MAIN). RES+ or the pause key resume following; SET- or a short MAIN start a plain cruise.
 - Off while Speed Limit Assist (SpeedLimitMode assist) is on: both would write the set speed.
@@ -61,8 +60,6 @@ class SpeedLimitFollow:
     self._speed_released = False
     self.enabled_prev = False
     self.applied_kph: float | None = None
-    self.school_pending = False
-    self.school_accepted = False
     self.offset_in_use = 0
     self.low_offset: int | None = None  # this session's offset on the low limits (see the docstring), None off them
     # the class of the limit the last set speed was applied for (custom.capnp CarStateSP.SpeedLimitFollowClass names), None: no limit known
@@ -121,7 +118,6 @@ class SpeedLimitFollow:
       if self.follow:
         self.resume_follow = True
       self.follow = False
-      self.school_pending = self.school_accepted = False
     self.enabled_prev = enabled
     if not self.follow:
       self.low_offset = self.applied_class = None
@@ -132,13 +128,11 @@ class SpeedLimitFollow:
     unit_kph = 1. if is_metric else IMPERIAL_INCREMENT
     low_max, cap = self.low_limit[is_metric]
 
-    # the driver's RES+ / SET- since our last set speed: an offset change for the limit it was applied for, or the school-zone acceptance
+    # the driver's RES+ / SET- since our last set speed: an offset change for the limit it was applied for
     if self.applied_kph is not None and self.speed_button_dir and not CS.gasPressed:
       delta_u = round((v_cruise_helper.v_cruise_kph - self.applied_kph) / unit_kph)
       if delta_u * self.speed_button_dir > 0:
-        if self.school_pending and delta_u < 0:
-          self.school_accepted = True
-        elif self.applied_class == "low" and self.low_offset is not None:
+        if self.applied_class == "low" and self.low_offset is not None:
           low_offset = max(OFFSET_RANGE[0], min(cap, self.low_offset + delta_u))
           if low_offset == self.low_offset:
             self.feedback = (self.feedback + 1) % 256
@@ -159,17 +153,8 @@ class SpeedLimitFollow:
     elif self.low_offset is None:
       self.low_offset = min(self.offsets[freeway], cap)
 
-    current_u = round(v_cruise_helper.v_cruise_kph / unit_kph) if self.applied_kph is not None else None
-    if resolver.schoolZone:
-      limit_class = "school"
-      target_u = limit_u
-      self.school_pending = current_u is not None and target_u < current_u and not self.school_accepted
-      if self.school_pending:
-        target_u = current_u
-    else:
-      limit_class = "low" if on_low else "freeway" if freeway else "street"
-      self.school_pending = self.school_accepted = False
-      target_u = limit_u + (self.low_offset if self.low_offset is not None else self.offsets[freeway])
+    limit_class = "low" if on_low else "freeway" if freeway else "street"
+    target_u = limit_u + (self.low_offset if self.low_offset is not None else self.offsets[freeway])
     self.offset_in_use = target_u - limit_u
     self.applied_class = self.limit_class = limit_class
 
@@ -183,4 +168,3 @@ class SpeedLimitFollow:
     cs_sp.speedLimitFollowOffset = float(self.offset_in_use)
     cs_sp.speedLimitFollowClass = self.limit_class
     cs_sp.speedLimitFollowFeedback = self.feedback
-    cs_sp.speedLimitSchoolPending = self.school_pending

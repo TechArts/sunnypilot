@@ -10,7 +10,8 @@ a missing or empty DriverProfile drives exactly as the constants did.
 
 - Read once per drive: card, selfdrived, plannerd and the UI's onroad start call load(); nothing re-reads it while onroad.
 - The device loader never raises and works per key: wrong type -> the default, out of range -> clamped, unknown key -> ignored, an unknown
-  schema_version -> all defaults. Each of these logs one warning and the offroad alert Offroad_DriverProfileInvalid lists them.
+  schema_version -> all defaults. Each of these logs one warning and the offroad alert Offroad_DriverProfileInvalid lists them. Keys a
+  build removed (REMOVED_KEYS) are ignored without a warning, so a saved profile that still has them loads clean.
 - parse(strict=True) is the notes tool's check: the same rules, but every problem is an error and nothing is clamped.
 - Nothing here reaches the panda or opendbc: no key sets, clears or depends on a safetyParam bit. Hard limits stay constants next to their
   feature (LEAD_URGENT_DECEL and lead_needs_more(), the ACCEL_MIN clip, Genesis mode's Park / standstill / not-engaged conditions, the EPS
@@ -20,11 +21,9 @@ a missing or empty DriverProfile drives exactly as the constants did.
 This module imports only the standard library: the notes tool loads it straight from the fork's file.
 """
 import dataclasses
-import datetime
 import math
 from dataclasses import dataclass, field
 from typing import Any
-from zoneinfo import ZoneInfo
 
 PARAM_KEY = "DriverProfile"
 OFFROAD_ALERT = "Offroad_DriverProfileInvalid"
@@ -103,12 +102,7 @@ class Alerts:
 
 @dataclass(frozen=True)
 class SpeedLimit:
-  """Speed-limit vote (school zones) and follow. The _mph thresholds apply with an imperial display; km/h keeps the code's values."""
-  time_zone: str = "America/Los_Angeles"  # IANA name; "" turns the school-zone time rule off (a school limit never applies)
-  school_days: tuple[int, ...] = field(default=(0, 1, 2, 3, 4), metadata={"range": (0, 6)})  # 0 = Monday
-  school_hours: tuple[str, str] = ("07:00", "17:00")  # local "HH:MM", start < end
-  # local days with no school (holidays, breaks): "YYYY-MM-DD" or "YYYY-MM-DD/YYYY-MM-DD" (both included); a school limit never applies on them
-  non_school_dates: tuple[str, ...] = ()
+  """Speed-limit vote and follow. The _mph thresholds apply with an imperial display; km/h keeps the code's values."""
   school_zone_max_mph: int = _num(25, 15, 30)  # the vote's school zones are the car's limits from min(25, this) to this
   school_street_min_mph: int = _num(35, 25, 45)
   freeway_min_mph: int = _num(55, 40, 75)
@@ -164,6 +158,8 @@ class DriverProfile:
 
 DEFAULT_PROFILE = DriverProfile()
 SECTIONS: dict[str, Any] = {f.name: f.type for f in dataclasses.fields(DriverProfile)}  # section name -> its dataclass
+# keys older builds read: accepted in a saved profile and ignored (the clock-based school-zone rule is gone)
+REMOVED_KEYS: dict[str, frozenset[str]] = {"speed_limit": frozenset({"time_zone", "school_days", "school_hours", "non_school_dates"})}
 
 
 @dataclass(frozen=True)
@@ -191,70 +187,6 @@ PARAM_SCHEMA: dict[str, ParamSpec] = {
 }
 
 
-def parse_hhmm(v: Any) -> datetime.time | None:
-  """Exactly "HH:MM" with ASCII digits, 00:00-23:59; anything else (" 7:00", "+7:00", "07: 0", full-width digits) is None."""
-  if not isinstance(v, str) or len(v) != 5 or v[2] != ":":
-    return None
-  digits = v[:2] + v[3:]
-  if not (digits.isascii() and digits.isdigit()):
-    return None
-  hour, minute = int(v[:2]), int(v[3:])
-  return datetime.time(hour, minute) if hour < 24 and minute < 60 else None
-
-
-def school_hours_times(v: Any) -> tuple[datetime.time, datetime.time] | None:
-  """["HH:MM", "HH:MM"] with start < end -> the two times, else None. The vote's school rule builds its hours with this too."""
-  if not isinstance(v, (list, tuple)) or len(v) != 2:
-    return None
-  start, end = parse_hhmm(v[0]), parse_hhmm(v[1])
-  return (start, end) if start is not None and end is not None and start < end else None
-
-
-NON_SCHOOL_DATES_MAX = 64  # entries: a school year has about 15 breaks and holidays
-
-
-def parse_date(v: Any) -> datetime.date | None:
-  """Exactly "YYYY-MM-DD" with ASCII digits; anything else (date.fromisoformat's "20261127" or "2026-W48-5" too) is None."""
-  if not isinstance(v, str) or len(v) != 10 or v[4] != "-" or v[7] != "-":
-    return None
-  digits = v[:4] + v[5:7] + v[8:]
-  if not (digits.isascii() and digits.isdigit()):
-    return None
-  try:
-    return datetime.date(int(v[:4]), int(v[5:7]), int(v[8:]))
-  except ValueError:
-    return None
-
-
-def non_school_date_ranges(v: Any) -> tuple[tuple[datetime.date, datetime.date], ...] | None:
-  """["YYYY-MM-DD" or "YYYY-MM-DD/YYYY-MM-DD" (start <= end), ...], at most NON_SCHOOL_DATES_MAX -> the (first, last) day pairs, else None.
-  The vote's school rule builds its days off with this too."""
-  if not isinstance(v, (list, tuple)) or len(v) > NON_SCHOOL_DATES_MAX:
-    return None
-  out = []
-  for entry in v:
-    if not isinstance(entry, str):
-      return None
-    parts = entry.split("/")
-    if len(parts) > 2:
-      return None
-    first, last = parse_date(parts[0]), parse_date(parts[-1])
-    if first is None or last is None or first > last:
-      return None
-    out.append((first, last))
-  return tuple(out)
-
-
-def load_zone(name: Any) -> ZoneInfo | None:
-  """The ZoneInfo for an IANA name, or None if it is not a loadable zone (wrong type, typo, missing from tzdata). Never raises."""
-  if not isinstance(name, str) or name == "":
-    return None
-  try:
-    return ZoneInfo(name)
-  except Exception:  # ZoneInfoNotFoundError (a KeyError), ValueError for malformed keys, OSError, TypeError
-    return None
-
-
 def _show(v: Any) -> str:
   """repr for a problem message, short and safe (repr of an int over 4300 digits raises)."""
   try:
@@ -271,29 +203,6 @@ def _value(section: str, f: dataclasses.Field, raw: Any, strict: bool, problems:
   rng: tuple[float, float] = f.metadata.get("range", (0, 0))
   choices = f.metadata.get("choices")
 
-  if f.name == "school_days":
-    lo, hi = rng
-    if (isinstance(raw, (list, tuple)) and all(isinstance(d, int) and not isinstance(d, bool) and lo <= d <= hi for d in raw)
-        and len(set(raw)) == len(raw)):
-      return tuple(sorted(raw))
-    problems.append(f"{key}: {_show(raw)} is not a list of distinct days {lo}-{hi}")
-    return default
-  if f.name == "school_hours":
-    times = school_hours_times(raw)
-    if times is not None:
-      return (times[0].strftime("%H:%M"), times[1].strftime("%H:%M"))
-    problems.append(f"{key}: {_show(raw)} is not [\"HH:MM\", \"HH:MM\"] with start < end")
-    return default
-  if f.name == "non_school_dates":
-    if non_school_date_ranges(raw) is not None:
-      return tuple(raw)
-    problems.append(f"{key}: {_show(raw)} is not a list of \"YYYY-MM-DD\" or \"YYYY-MM-DD/YYYY-MM-DD\" (start <= end), at most {NON_SCHOOL_DATES_MAX}")
-    return default
-  if f.name == "time_zone":
-    if raw == "" or load_zone(raw) is not None:
-      return raw
-    problems.append(f"{key}: {_show(raw)} is not an IANA time zone this build knows, {default!r} used")
-    return default
   if choices is not None:
     if raw in choices:
       return raw
@@ -359,8 +268,9 @@ def parse(raw: Any, strict: bool = False) -> tuple[DriverProfile, list[str]]:
       sections[name] = getattr(DEFAULT_PROFILE, name)
       continue
     fields = {f.name: f for f in dataclasses.fields(cls)}
+    removed = REMOVED_KEYS.get(name, frozenset())
     for key in raw_section:
-      if key not in fields:
+      if key not in fields and key not in removed:
         problems.append(f"{name}.{key}: unknown key, ignored")
     values = {key: _value(name, f, raw_section[key], strict, problems) for key, f in fields.items() if key in raw_section}
     sections[name] = cls(**values)
