@@ -12,6 +12,10 @@ until the engine has turned the limiter off, then passes the press on to the cam
 main rises and stays on as for a short press (~0.1-0.15 s into the press, inside the 0.5 s main-press engage window).
 - RES+/SET- while following change the offset by the step they make on the set speed, kept per class (street / freeway) in params. Only a
   set-speed change in the button's own direction while it is held (or on its release) counts, and none while the gas is pressed.
+- On a low limit (at or below DriverProfile.speed_limit.low_limit_max_mph, 30; km/h display: 50) the offset used is at most
+  low_limit_offset_cap_mph (5; km/h: 8). The saved offset is not changed: the next limit above it gets the saved offset again. A RES+/SET-
+  tap on a low limit still changes the saved offset by its step, while the offset used (set speed, '+N', the over-speed floor) can stay at
+  the cap: saved +11 on a 25 limit sets 30; RES+ saves +12 and the set speed stays 30, SET- down to +4 sets 29.
 - A school-zone limit (resolver policy vote, weekday school hours) below the set speed waits for a SET- tap; the limit itself, no offset.
 - No limit known: the set speed stays.
 - Leaving: as any cruise (brake, pause key, CANCEL, MAIN). RES+ or the pause key resume following; SET- or a short MAIN start a plain cruise.
@@ -29,6 +33,7 @@ from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, Drive
 ButtonType = car.CarState.ButtonEvent.Type
 
 FREEWAY_LIMIT = {False: DEFAULT_PROFILE.speed_limit.freeway_min_mph, True: 90}  # mph / km/h: a limit at or above it uses the freeway offset
+LOW_LIMIT_KPH = (50, 8)  # km/h display: a limit at or below 50 uses at most +8 (the profile's _mph keys apply with an imperial display)
 OFFSET_RANGE = (-10, 25)  # displayed units
 OFFSET_PARAMS = {False: "SpeedLimitFollowOffsetStreet", True: "SpeedLimitFollowOffsetFreeway"}
 RESUME_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise)
@@ -43,6 +48,7 @@ class SpeedLimitFollow:
                       self.params.get("SpeedLimitMode", return_default=True) != Mode.assist)
     # DriverProfile.speed_limit.freeway_min_mph: the freeway class with an imperial display; km/h keeps 90
     self.freeway_limit = {False: profile.speed_limit.freeway_min_mph, True: FREEWAY_LIMIT[True]}
+    self.low_limit = {False: (profile.speed_limit.low_limit_max_mph, profile.speed_limit.low_limit_offset_cap_mph), True: LOW_LIMIT_KPH}
     self.offsets = {fw: int(self.params.get(OFFSET_PARAMS[fw], return_default=True)) for fw in (False, True)}
     self.follow = False  # following now (cruise engaged in this mode)
     self.resume_follow = False  # the last session followed: RES+ / pause key resume it
@@ -141,6 +147,9 @@ class SpeedLimitFollow:
     else:
       self.school_pending = self.school_accepted = False
       target_u = limit_u + self.offsets[freeway]
+      low_max, cap = self.low_limit[is_metric]
+      if limit_u <= low_max:
+        target_u = limit_u + min(self.offsets[freeway], cap)
     self.offset_in_use = target_u - limit_u
 
     target_kph = max(v_cruise_helper.v_cruise_min, min(V_CRUISE_MAX, round(target_u * unit_kph, 1)))

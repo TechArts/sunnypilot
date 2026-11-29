@@ -58,7 +58,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
     assert dataclasses.astuple(p.cues) == (True, True)
     assert dataclasses.astuple(p.alerts) == (True, True)
-    assert dataclasses.astuple(p.speed_limit) == ("America/Los_Angeles", (0, 1, 2, 3, 4), ("07:00", "17:00"), (), 25, 35, 55, 0.5)
+    assert dataclasses.astuple(p.speed_limit) == ("America/Los_Angeles", (0, 1, 2, 3, 4), ("07:00", "17:00"), (), 25, 35, 55, 30, 5, 0.5)
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
@@ -243,7 +243,7 @@ NON_DEFAULT = profile_with(
   green_light={"go_wait_s": 2.0, "brake_release_lookback_s": 0.5}, cues={"bookmark": False, "in_dashcam_mode": False},
   alerts={"quiet_silent_steer_fault": False, "quiet_brake_disengage": False},
   speed_limit={"time_zone": "Europe/Berlin", "school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
-               "non_school_dates": ("2026-11-26/2026-11-27",)},
+               "low_limit_max_mph": 35, "low_limit_offset_cap_mph": 0, "non_school_dates": ("2026-11-26/2026-11-27",)},
   over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
   soft_stop={"low_speed_decel_gain": 1.25, "low_speed_decel_speed_mps": 6.0})
 
