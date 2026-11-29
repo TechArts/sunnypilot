@@ -17,12 +17,10 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.car.cruise import VCruiseHelper, CRUISE_LONG_PRESS
-from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
+from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow, SpeedLimitFollowAlert
 from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
-from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed
-from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
@@ -51,11 +49,10 @@ def osa_helper(margin: int) -> over_speed_alert.OverSpeedAlertHelper:
 
 
 class FollowAlerts:
-  """The planner's follow alert (LongitudinalPlannerSP.update_speed_limit_follow_events) over n more card frames: did it fire?"""
+  """The planner's follow alert (SpeedLimitFollowAlert) over n more card frames: did it fire?"""
   def __init__(self, car):
     self.car = car
-    self.planner = SimpleNamespace(events_sp=EventsSP(), _follow_prev=False, _follow_offset_prev=0, _follow_class_prev="none",
-                                   _follow_feedback_prev=0)
+    self.alert = SpeedLimitFollowAlert()
 
   def __call__(self, n=1):
     seen = False
@@ -63,10 +60,7 @@ class FollowAlerts:
       self.car.step()
       cs_sp = SimpleNamespace()
       self.car.f.publish(cs_sp)
-      self.planner.events_sp.clear()
-      sm = {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=self.car.enabled)}
-      LongitudinalPlannerSP.update_speed_limit_follow_events(self.planner, sm)
-      seen |= custom.OnroadEventSP.EventName.speedLimitFollowActive in self.planner.events_sp.names
+      seen |= self.alert.update(cs_sp, self.car.enabled)
     return seen
 
 
@@ -320,7 +314,7 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     assert not alerted(5)
     cs_sp = SimpleNamespace()
     c.f.publish(cs_sp)
-    assert cs_sp.speedLimitFollowClass == "none" and alerted.planner._follow_class_prev == "none"
+    assert cs_sp.speedLimitFollowClass == "none" and alerted.alert.limit_class == "none"
 
   def test_res_plus_dropped_at_the_cap_replays_the_alert(self):
     c = Car(SpeedLimitFollowOffsetStreet=11)

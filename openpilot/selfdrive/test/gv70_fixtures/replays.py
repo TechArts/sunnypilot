@@ -173,7 +173,8 @@ class Output:
 def simulate(name: str, profile=None) -> Output:
   from openpilot.selfdrive.controls.lib.longitudinal_planner import early_stop
   from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
-  from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
+  from openpilot.cereal import custom
+  from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
   from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpeedAlertHelper
   from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
   from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
@@ -190,7 +191,7 @@ def simulate(name: str, profile=None) -> Output:
     over = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
     card = Card(name, params, profile)
     planner = Planner(profile)
-    follow_events = None  # the planner's follow-event edge state, started from the card's state on the first model frame (no warm-start alert)
+    follow_alert = None  # the planner's follow alert, started from the card's state on the first model frame (no warm-start alert)
     latest: dict = {}
     t_of: dict = {}
     vote_prev = follow_prev = None
@@ -250,13 +251,12 @@ def simulate(name: str, profile=None) -> Output:
         red.update(sm, ev)
         stop.update(sm, ev)
         over.update(sm, planner.in_force, ev, planner.speed_limit_last)
-        if follow_events is None:
-          is_follow_active = card.out.speedLimitFollow and sm["carControl"].enabled
-          follow_events = SimpleNamespace(events_sp=ev, _follow_prev=is_follow_active, _follow_offset_prev=round(card.out.speedLimitFollowOffset),
-                                          _follow_class_prev=card.out.speedLimitFollowClass if is_follow_active else "none",
-                                          _follow_feedback_prev=card.out.speedLimitFollowFeedback)
-        follow_events.events_sp = ev
-        LongitudinalPlannerSP.update_speed_limit_follow_events(follow_events, sm)
+        if follow_alert is None:
+          active = card.out.speedLimitFollow and sm["carControl"].enabled
+          follow_alert = SpeedLimitFollowAlert(active, round(card.out.speedLimitFollowOffset),
+                                               card.out.speedLimitFollowClass if active else "none", card.out.speedLimitFollowFeedback)
+        if follow_alert.update(sm["carStateSP"], sm["carControl"].enabled):
+          ev.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
         lead = sm["radarState"].leadOne
         for n in ev.names:
           if n == "e2eChime":

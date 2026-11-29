@@ -4,12 +4,9 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
-Speed-limit follow (Genesis GV70, main-button engage): a long MAIN from cruise off engages openpilot cruise as a short MAIN does, then sets the
-speed to the speed limit + the driver's offset and keeps following every accepted limit change. The car decides what a long MAIN is: it sends
-NORMAL_CRUISE_MAIN_BTN (carStateSP.mainCruiseLong) for it instead of the short ADAPTIVE_CRUISE_MAIN_BTN pulse. The engine ECU also gets it and
-starts its speed limiter (Manual Speed Limit Assist), which turns the camera's cruise main off; the car controller shows the car cruise main on
-until the engine has turned the limiter off, then passes the press on to the camera as a short MAIN (opendbc ccnc.py LongMain), so the camera's
-main rises and stays on as for a short press (~0.1-0.15 s into the press, inside the 0.5 s main-press engage window).
+Speed-limit follow (Genesis GV70, main-button engage): a long MAIN from cruise off (the car's long-MAIN bit, carStateSP.mainCruiseLong)
+engages openpilot cruise as a short MAIN does, then sets the speed to the speed limit + the driver's offset and keeps following every accepted
+limit change. The car controller turns the long press into the camera's main (opendbc ccnc.py LongMain).
 - RES+/SET- while following change the offset by the step they make on the set speed, kept per class (street / freeway) in params. Only a
   set-speed change in the button's own direction while it is held (or on its release) counts, and none while the gas is pressed. A tap counts
   for the limit the last set speed was applied for (one released on the frame a new limit arrives is the old limit's).
@@ -168,3 +165,23 @@ class SpeedLimitFollow:
     cs_sp.speedLimitFollowOffset = float(self.offset_in_use)
     cs_sp.speedLimitFollowClass = self.limit_class
     cs_sp.speedLimitFollowFeedback = self.feedback
+
+
+class SpeedLimitFollowAlert:
+  """The planner's follow alert: when the follow starts, when its first limit arrives, when its offset changes, and again when the card drops
+  a tap at the low-limit offset's range (feedback). None when the offset changes only because the limit went street <-> low (the low-limit
+  cap), as on every residential street. The initial state is the card's, so a follow already running raises no alert."""
+  def __init__(self, follow: bool = False, offset: int = 0, limit_class: str = "none", feedback: int = 0):
+    self.follow, self.offset, self.limit_class, self.feedback = follow, offset, limit_class, feedback
+
+  def update(self, cs_sp, enabled: bool) -> bool:
+    """cs_sp: carStateSP as card published it; enabled: carControl.enabled. True: raise speedLimitFollowActive."""
+    follow = cs_sp.speedLimitFollow and enabled
+    offset = round(cs_sp.speedLimitFollowOffset)
+    limit_class = str(cs_sp.speedLimitFollowClass) if follow else "none"
+    feedback = cs_sp.speedLimitFollowFeedback
+    offset_changed = offset != self.offset and {self.limit_class, limit_class} != {"street", "low"}
+    first_limit = self.limit_class == "none" and limit_class != "none"
+    alert = follow and (not self.follow or first_limit or offset_changed or feedback != self.feedback)
+    self.follow, self.offset, self.limit_class, self.feedback = follow, offset, limit_class, feedback
+    return alert
