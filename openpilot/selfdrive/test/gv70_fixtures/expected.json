@@ -1,0 +1,543 @@
+{
+ "_synthetic": {
+  "vote_guards": [
+   "dash_and_nav_40_at_62_holds -> 65",
+   "nav_40_dash_65_at_62_holds -> 65",
+   "dash_alone_40_at_62_holds -> 65",
+   "orange_fwy_40_at_55_holds -> 65",
+   "dash_and_nav_40_at_62_applies_after_big_drop_hold -> 40",
+   "offramp_30_at_46_applies_after_short_hold -> 30",
+   "offramp_30_at_46_not_before_short_hold -> 65",
+   "all_three_40_at_55_applies -> 40"
+  ]
+ },
+ "bigdrop_91_9051": {
+  "follow": [],
+  "follow_alert": [],
+  "over_speed": [
+   "91:00.83 over-speed chime 59 mph in 45"
+  ],
+  "vote": [
+   "90:35.93 limit 65 car at 63 mph",
+   "90:51.38 limit 45 car at 46 mph",
+   "91:01.93 limit 65 car at 60 mph"
+  ]
+ },
+ "bigdrop_ac_1707": {
+  "follow": [],
+  "follow_alert": [],
+  "over_speed": [
+   "17:09.68 over-speed chime 47 mph in 30"
+  ],
+  "vote": [
+   "16:50.23 limit 65 car at 59 mph",
+   "17:07.68 limit 30 car at 48 mph"
+  ]
+ },
+ "crawl_29_0256": {
+  "e2e": [],
+  "early_stop": [
+   "2:50.72 fires v 0.97",
+   "2:51.91 releases v 0.59",
+   "2:51.97 fires v 0.58",
+   "2:52.82 releases v 0.48",
+   "2:53.66 fires v 0.60",
+   "2:54.66 releases v 0.58",
+   "2:55.21 fires v 0.43",
+   "3:00.06 releases v 0.01",
+   "3:02.12 fires v 0.00",
+   "3:02.41 releases v -0.00"
+  ]
+ },
+ "crawl_ae_0425": {
+  "e2e": [],
+  "early_stop": [
+   "4:32.64 fires v 1.00",
+   "4:35.29 long off v 0.45"
+  ],
+  "red_cue": [],
+  "stop_cue": [
+   "4:27.83 BRAKE! cue 27 mph accel -2.66"
+  ]
+ },
+ "crawl_af_0638": {
+  "e2e": [],
+  "early_stop": [
+   "6:38.95 fires v 0.98",
+   "6:47.40 releases v 0.01"
+  ]
+ },
+ "cue_93_1032": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "cue_a3_0933": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "cue_a4_0519": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "cue_a6_0227": {
+  "early_stop": [
+   "2:31.98 fires v 0.97",
+   "2:33.08 releases v 0.60"
+  ],
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "cue_ac_0754": {
+  "early_stop": [],
+  "red_cue": [
+   "7:53.97 red cue 21 mph a 0.32"
+  ],
+  "stop_cue": []
+ },
+ "cue_ad_0045": {
+  "early_stop": [],
+  "red_cue": [
+   "0:45.17 red cue 20 mph a 0.12"
+  ],
+  "stop_cue": []
+ },
+ "cue_b3_2340": {
+  "early_stop": [],
+  "red_cue": [
+   "23:40.89 red cue 32 mph a 0.15"
+  ],
+  "stop_cue": []
+ },
+ "curve_b2_4021": {
+  "over_speed": [],
+  "vote": [
+   "40:03.81 limit 65 car at 55 mph",
+   "40:27.61 limit 45 car at 46 mph"
+  ]
+ },
+ "curvymiss_ae_0318": {
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "earlystop_b2_1757": {
+  "e2e": [],
+  "early_stop": [
+   "17:56.65 fires v 0.99",
+   "18:02.25 releases v 0.01",
+   "18:02.60 fires v -0.00",
+   "18:02.80 releases v -0.00",
+   "18:15.40 fires v -0.00",
+   "18:15.45 releases v -0.00",
+   "18:15.50 fires v -0.00",
+   "18:15.70 releases v 0.00"
+  ]
+ },
+ "earlystop_b2_2404": {
+  "e2e": [],
+  "early_stop": [
+   "24:03.86 fires v 0.97",
+   "24:05.86 releases v 0.03"
+  ]
+ },
+ "earlystop_b3_0444": {
+  "e2e": [],
+  "early_stop": [
+   "4:43.52 fires v 0.80",
+   "4:45.42 releases v 0.04",
+   "4:47.48 fires v 0.01",
+   "4:47.52 releases v 0.01",
+   "4:47.67 fires v 0.01",
+   "4:47.72 releases v 0.01",
+   "4:47.82 fires v 0.01",
+   "4:47.92 releases v 0.01",
+   "4:47.97 fires v 0.01",
+   "4:48.54 releases v 0.01",
+   "4:48.62 fires v 0.01",
+   "4:48.72 releases v 0.01"
+  ]
+ },
+ "earlystop_b3_0521": {
+  "e2e": [],
+  "early_stop": [
+   "5:19.57 fires v 0.65",
+   "5:19.89 releases v 0.58"
+  ]
+ },
+ "gasrelease_91_2803": {
+  "early_stop": []
+ },
+ "late_2d_0831": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": [
+   "8:10.50 stop sign cue 51 mph"
+  ]
+ },
+ "late_8b_0738": {
+  "early_stop": [],
+  "red_cue": [
+   "7:33.10 red cue 16 mph a -0.38"
+  ],
+  "stop_cue": []
+ },
+ "launch1": {
+  "early_stop": []
+ },
+ "launch2": {
+  "early_stop": []
+ },
+ "launch3": {
+  "early_stop": [
+   "20:30.54 fires v 0.63",
+   "20:32.38 releases v 0.06"
+  ]
+ },
+ "launch_4a_0551": {
+  "early_stop": [
+   "5:36.42 fires v 0.35",
+   "5:37.02 releases v 0.08",
+   "5:37.17 fires v 0.06",
+   "5:37.67 releases v 0.03",
+   "5:37.77 fires v 0.03",
+   "5:38.86 releases v 0.02"
+  ]
+ },
+ "launch_66_0707": {
+  "early_stop": [
+   "7:14.91 fires v 0.99",
+   "7:17.31 releases v 0.10",
+   "7:17.51 fires v 0.06",
+   "7:18.01 releases v 0.03"
+  ]
+ },
+ "launch_7d_1944": {
+  "early_stop": [
+   "19:47.99 fires v 0.21",
+   "19:49.10 releases v 1.01",
+   "19:49.73 fires v 0.98",
+   "19:51.78 releases v 0.19",
+   "19:52.19 fires v 0.06",
+   "19:52.69 releases v 0.03",
+   "19:52.74 fires v 0.03",
+   "19:52.94 releases v 0.03"
+  ]
+ },
+ "launch_7d_2048": {
+  "early_stop": []
+ },
+ "launch_7d_2153": {
+  "early_stop": [
+   "22:03.73 fires v 0.86",
+   "22:05.53 releases v 0.14",
+   "22:05.89 fires v 0.06",
+   "22:06.34 releases v 0.04"
+  ]
+ },
+ "leaddep_drop_83_0625": {
+  "e2e": []
+ },
+ "leaddep_false_b4_0304": {
+  "e2e": []
+ },
+ "leaddep_false_b4_1428": {
+  "e2e": []
+ },
+ "leaddep_true_84_7849": {
+  "e2e": [
+   "78:49.54 lead_depart chime vLead 1.39 dRel 7.8"
+  ]
+ },
+ "leaddep_true_92_0847": {
+  "e2e": [
+   "8:47.06 lead_depart chime vLead 1.02 dRel 5.6"
+  ]
+ },
+ "mainlong_ab_0115": {
+  "follow": [
+   "1:15.56 follow +5 set 45 limit 40",
+   "1:15.59 follow off"
+  ],
+  "follow_alert": [
+   "1:15.62 Following the speed limit +5 mph"
+  ]
+ },
+ "mainlong_ab_0543": {
+  "follow": [
+   "5:43.43 follow +0 set 25 limit 25",
+   "5:43.44 follow off",
+   "5:47.82 follow +0 set 25 limit 25",
+   "5:47.85 follow off"
+  ],
+  "follow_alert": [
+   "5:47.86 Following the speed limit +0 mph"
+  ]
+ },
+ "mainlong_b2_1726": {
+  "follow": [
+   "17:31.54 follow +5 set 45 limit 40"
+  ],
+  "follow_alert": [
+   "17:31.87 Following the speed limit +5 mph"
+  ]
+ },
+ "mainlong_b3_0322": {
+  "follow": [
+   "3:31.88 follow +5 set 30 limit 25"
+  ],
+  "follow_alert": [
+   "3:32.03 Following the speed limit +5 mph"
+  ]
+ },
+ "mainlong_b5_0256": {
+  "follow": [
+   "2:56.93 follow +11 set 51 limit 40"
+  ],
+  "follow_alert": [
+   "2:57.06 Following the speed limit +11 mph"
+  ]
+ },
+ "navdrop_84_4751": {
+  "over_speed": [],
+  "vote": [
+   "47:35.84 limit 65 car at 52 mph"
+  ]
+ },
+ "navsnap_84_5125": {
+  "over_speed": [],
+  "vote": [
+   "51:07.89 limit 65 car at 69 mph",
+   "51:31.44 limit 40 car at 50 mph"
+  ]
+ },
+ "nocue_ad_0142": {
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "nocue_b3_2632": {
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "nocue_b5_0810": {
+  "red_cue": [],
+  "stop_cue": []
+ },
+ "offramp_b3_1912": {
+  "follow": [
+   "18:57.07 follow +16 set 81 limit 65",
+   "19:14.70 follow +5 set 35 limit 30",
+   "19:32.14 follow off"
+  ],
+  "follow_alert": [
+   "19:14.77 Following the speed limit +5 mph"
+  ],
+  "over_speed": [
+   "19:16.68 over-speed chime 48 mph in 30 follow +5"
+  ],
+  "vote": [
+   "18:57.58 limit 65 car at 48 mph",
+   "19:14.68 limit 30 car at 46 mph"
+  ]
+ },
+ "overspeed_b2_2846": {
+  "follow": [
+   "28:27.03 follow +13 set 78 limit 65"
+  ],
+  "follow_alert": [],
+  "over_speed": [],
+  "vote": [
+   "28:27.81 limit 65 car at 72 mph"
+  ]
+ },
+ "overspeed_b2_4623": {
+  "follow": [
+   "45:56.10 follow +5 set 30 limit 25",
+   "46:23.27 follow off"
+  ],
+  "follow_alert": [
+   "45:56.17 Following the speed limit +5 mph"
+  ],
+  "over_speed": [
+   "46:23.39 over-speed chime 36 mph in 25"
+  ],
+  "vote": [
+   "45:55.78 limit 25 car at 18 mph"
+  ]
+ },
+ "overspeed_b3_1001": {
+  "follow": [],
+  "follow_alert": [],
+  "over_speed": [
+   "10:01.52 over-speed chime 57 mph in 45"
+  ],
+  "vote": [
+   "9:41.62 limit 65 map at 57 mph",
+   "9:59.52 limit 45 car at 57 mph"
+  ]
+ },
+ "red": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": [
+   "5:50.53 stop sign cue 40 mph",
+   "6:14.47 BRAKE! cue 27 mph accel -3.45"
+  ]
+ },
+ "relaunch_63_2538": {
+  "e2e": [],
+  "early_stop": [
+   "25:33.25 fires v 0.97",
+   "25:33.87 releases v 0.75",
+   "25:33.97 fires v 0.76",
+   "25:34.77 releases v 0.76",
+   "25:35.07 fires v 0.68",
+   "25:36.97 releases v 0.37",
+   "25:37.37 fires v 0.34",
+   "25:39.07 releases v 0.20",
+   "25:39.45 fires v 0.11",
+   "25:43.16 releases v 0.01"
+  ]
+ },
+ "relaunch_66_0215": {
+  "e2e": [],
+  "early_stop": [
+   "2:21.87 fires v 0.98",
+   "2:23.77 releases v 0.51",
+   "2:23.87 fires v 0.50",
+   "2:28.92 releases v 0.01"
+  ]
+ },
+ "relaunch_66_0329": {
+  "e2e": [],
+  "early_stop": [
+   "3:30.03 fires v 0.97",
+   "3:34.57 releases v 0.06"
+  ]
+ },
+ "school_92_0203": {
+  "over_speed": [
+   "2:06.82 over-speed chime 37 mph in 25"
+  ],
+  "vote": [
+   "1:49.47 limit 40 car at 38 mph",
+   "2:04.82 limit 25 car school at 36 mph"
+  ],
+  "vote_holiday": [
+   "1:49.47 limit 40 car at 38 mph",
+   "2:04.82 limit 25 car school at 36 mph"
+  ]
+ },
+ "school_ab_0121": {
+  "follow": [
+   "1:15.56 follow +5 set 45 limit 40",
+   "1:15.59 follow off"
+  ],
+  "follow_alert": [
+   "1:15.62 Following the speed limit +5 mph"
+  ],
+  "over_speed": [
+   "1:24.88 over-speed chime 36 mph in 25"
+  ],
+  "vote": [
+   "1:05.58 limit 40 car at 41 mph",
+   "1:22.88 limit 25 car school at 38 mph"
+  ],
+  "vote_holiday": [
+   "1:05.58 limit 40 car at 41 mph"
+  ]
+ },
+ "schoolramp_91_9410": {
+  "over_speed": [
+   "94:12.32 over-speed chime 39 mph in 20"
+  ],
+  "vote": [
+   "93:53.97 limit 65 car at 74 mph",
+   "94:10.32 limit 20 car at 40 mph"
+  ],
+  "vote_holiday": [
+   "93:53.97 limit 65 car at 74 mph",
+   "94:10.32 limit 20 car at 40 mph"
+  ]
+ },
+ "sl_84_ca138": {
+  "over_speed": [],
+  "vote": [
+   "124:42.68 limit 65 car at 59 mph"
+  ]
+ },
+ "sl_93_winnetka": {
+  "over_speed": [],
+  "vote": [
+   "12:58.24 limit 35 map at 28 mph"
+  ]
+ },
+ "sl_b3_0940": {
+  "follow": [],
+  "follow_alert": [],
+  "over_speed": [
+   "10:01.52 over-speed chime 57 mph in 45"
+  ],
+  "vote": [
+   "9:23.62 limit 65 car at 56 mph",
+   "9:59.52 limit 45 car at 57 mph"
+  ]
+ },
+ "sloffset_b2_2212": {
+  "follow": [
+   "22:11.99 follow +5 set 40 limit 35",
+   "22:19.88 follow +8 set 43 limit 35",
+   "22:20.23 follow +11 set 46 limit 35",
+   "22:20.59 follow +14 set 49 limit 35",
+   "22:21.47 follow +11 set 46 limit 35"
+  ],
+  "follow_alert": [
+   "22:12.09 Following the speed limit +5 mph",
+   "22:19.91 Following the speed limit +8 mph",
+   "22:20.27 Following the speed limit +11 mph",
+   "22:20.65 Following the speed limit +14 mph",
+   "22:21.51 Following the speed limit +11 mph"
+  ]
+ },
+ "softstop_41_1428": {
+  "early_stop": [
+   "14:25.92 fires v 0.99",
+   "14:28.07 releases v 0.26",
+   "14:28.62 fires v 0.06",
+   "14:28.67 releases v 0.06",
+   "14:28.77 fires v 0.05",
+   "14:29.02 releases v 0.04",
+   "14:29.47 fires v 0.02",
+   "14:29.52 releases v 0.03",
+   "14:29.62 fires v 0.03",
+   "14:29.72 releases v 0.02",
+   "14:29.82 fires v 0.02",
+   "14:29.92 releases v 0.02",
+   "14:31.16 fires v 0.01",
+   "14:32.67 releases v 0.01"
+  ]
+ },
+ "softstop_93_1905": {
+  "early_stop": [
+   "19:03.56 fires v 0.98"
+  ]
+ },
+ "stop": {
+  "early_stop": [],
+  "red_cue": [],
+  "stop_cue": [
+   "1:55.53 stop sign cue 16 mph"
+  ]
+ },
+ "stopsign_8d_1016": {
+  "red_cue": [],
+  "stop_cue": [
+   "10:16.16 stop sign cue 47 mph"
+  ]
+ },
+ "stopsign_ab_0017": {
+  "red_cue": [],
+  "stop_cue": []
+ }
+}

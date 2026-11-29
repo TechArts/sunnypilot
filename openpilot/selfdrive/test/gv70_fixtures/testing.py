@@ -1,0 +1,26 @@
+"""Helpers for the tests that assert behaviour on the fixtures (next to their synthetic tests): the skip mark and the line parsers."""
+import pytest
+
+from openpilot.selfdrive.test.gv70_fixtures import fixtures
+
+needs_fixtures = pytest.mark.skipif(fixtures.root() is None, reason=f"${fixtures.ENV} not set (the GV70 fixtures are not in the repo)")
+
+
+def seconds(mmss: str) -> float:
+  m, s = mmss.split(":")
+  return int(m) * 60 + float(s)
+
+
+def events(lines: list[str]) -> list[tuple[float, str]]:
+  """'m:ss.ss detail' -> (route seconds, detail)."""
+  out = []
+  for line in lines:
+    t, _, rest = line.partition(" ")
+    out.append((seconds(t), rest))
+  return out
+
+
+def near(lines: list[str], mmss: str, word: str, tol: float = 0.15) -> bool:
+  """A line containing word within tol s of m:ss.s."""
+  t = seconds(mmss)
+  return any(abs(ts - t) <= tol and word in rest for ts, rest in events(lines))

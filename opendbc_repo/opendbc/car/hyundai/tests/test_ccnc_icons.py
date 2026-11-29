@@ -440,5 +440,38 @@ class TestMainForward(unittest.TestCase):
     self.assertEqual(main, list(range(5, 80)))  # shown while waiting, then through the camera's own main
 
 
+POPUP_DISTANCE = range(7, 11)  # ALERTS_3 "Distance 1..4" (ccnc.py ALERTS_3_DISTANCE_1..4), local so the test runs on the commits before the fix
+
+
+class TestDistancePopupRecorded(unittest.TestCase):
+  """The distance pop-up on recorded CAN (routes b3 3:53, 99 1:59, 6b 2:10): the recorded camera 0x161 and carControl personality through the
+  current controller. Bug (2510774de): the camera's own 4-level gap reached the dash, pop-ups 8/7/10 ("Distance 4") next to a 3/2/1 icon."""
+
+  @classmethod
+  def setUpClass(cls):
+    from opendbc.sunnypilot.car.hyundai.tests import recorded
+    reason = recorded.skip_reason()
+    if reason:
+      raise unittest.SkipTest(reason)
+    cls.r = recorded
+
+  def test_popup_and_icon_show_personality_never_camera_gap(self):
+    popups = 0
+    for name in ("distbtn_b3_0353", "distbtn_99_0159", "distbtn_6b_0210"):
+      for s in self.r.trace(name).apply:
+        if s.popup is None:
+          continue
+        alerts_3, distance = s.popup
+        at = f"{name} {self.r.fmt(s.t)}"
+        self.assertIn(distance, (0, s.bars), f"{at}: DISTANCE {distance}, personality {s.bars}")
+        self.assertNotEqual(distance, 4, at)
+        if s.camera_alerts_3 and s.camera_alerts_3 not in POPUP_DISTANCE:
+          self.assertEqual(alerts_3, s.camera_alerts_3, f"{at}: the camera's own ALERTS_3 text {s.camera_alerts_3} must win")
+        elif alerts_3:
+          self.assertEqual(alerts_3, 6 + s.bars, f"{at}: pop-up ALERTS_3 {alerts_3} (Distance {alerts_3 - 6}), personality {s.bars}")
+          popups += 1
+    self.assertGreater(popups, 0)
+
+
 if __name__ == "__main__":
   unittest.main()

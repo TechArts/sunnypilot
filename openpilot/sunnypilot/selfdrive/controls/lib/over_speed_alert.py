@@ -83,6 +83,7 @@ class OverSpeedAlertHelper:
     self.margin = 0
     self.is_metric = False
     self.over_speed_alert = False
+    self.follow_offset_in_force: int | None = None  # the follow's offset over the limit in force (update)
     self._read_params()
 
   def _read_params(self) -> None:
@@ -104,8 +105,9 @@ class OverSpeedAlertHelper:
       margin = max(margin, follow_offset + FOLLOW_CHIME_GAP)
     return margin
 
-  def update(self, sm: messaging.SubMaster, speed_limit: float, events_sp: EventsSP) -> None:
-    """speed_limit: the limit in force now (SpeedLimitResolver.speed_limit_in_force, not a lower one ahead it is already slowing for)."""
+  def update(self, sm: messaging.SubMaster, speed_limit: float, events_sp: EventsSP, follow_limit: float | None = None) -> None:
+    """speed_limit: the limit in force now (SpeedLimitResolver.speed_limit_in_force, not a lower one ahead it is already slowing for).
+    follow_limit: the limit speed-limit follow sets its offset for (SpeedLimitResolver.speed_limit_last); None: the one in force."""
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
       self._read_params()
     self.frame += 1
@@ -114,6 +116,14 @@ class OverSpeedAlertHelper:
     # a school-zone limit waiting for the driver's SET-: the offset is the held gap to the old set speed, not the follow's offset
     following = cs_sp.speedLimitFollow and not cs_sp.speedLimitSchoolPending
     follow_offset = round(cs_sp.speedLimitFollowOffset) if following else None
+    # a lower limit ahead the vote took early: the follow's offset is the one for it (a low limit's cap: +5 instead of +11), not the one over
+    # the limit in force the car is still slowing from. Keep the offset from while both limits were the same.
+    if follow_offset is None:
+      self.follow_offset_in_force = None
+    elif follow_limit is None or abs(follow_limit - speed_limit) <= LIMIT_CHANGE_EPS:
+      self.follow_offset_in_force = follow_offset
+    elif self.follow_offset_in_force is not None:
+      follow_offset = self.follow_offset_in_force
     self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric)
     if self.over_speed_alert:
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)

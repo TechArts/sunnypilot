@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from typing import cast
 from unittest import mock
 
+import pytest
+
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.cereal import messaging
@@ -16,6 +18,8 @@ from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import (
   OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms, OVER_SPEED_HOLD_TIME, OVER_SPEED_REARM_CLEAR_TIME)
 from openpilot.sunnypilot.selfdrive.driver_profile import OverSpeed
+from openpilot.selfdrive.test.gv70_fixtures import replays
+from openpilot.selfdrive.test.gv70_fixtures.testing import near, needs_fixtures
 
 LIMIT = 35 * CV.MPH_TO_MS
 HOLD = round(OVER_SPEED_HOLD_TIME / DT_MDL)
@@ -213,6 +217,31 @@ class TestOverSpeedAlert(unittest.TestCase):
     # a school 25 waiting for SET-: the set speed stays at 41, the published offset is that held gap (16), not a follow offset: the param's 10
     self.assertTrue(chimes(40, True, offset=16, school_pending=True))
     self.assertFalse(chimes(40, True, offset=16))
+
+
+@needs_fixtures
+class TestOverSpeedRecorded:
+  """OverSpeedAlertHelper on the recorded drives (research/test-fixtures-and-tests-2026-11-28.md test 5): margin 10, the profile's freeway
+  margin (0), the limit in force from the replayed vote and the follow's offset from the replayed speed-limit follow."""
+
+  def test_no_chime_at_the_follow_speed(self):
+    # b2 28:46.9: follow +13 on a freeway 65, the car at openpilot's own set speed (13 such chimes were logged before 1458ee98f)
+    assert replays.REPLAYS["over_speed"]("overspeed_b2_2846") == []
+
+  @pytest.mark.parametrize("name,mmss", [("overspeed_b3_1001", "10:01.5"), ("school_ab_0121", "1:24.9"), ("sl_b3_0940", "10:01.5")])
+  def test_true_chime_kept(self, name, mmss):
+    lines = replays.REPLAYS["over_speed"](name)
+    assert len(lines) == 1 and near(lines, mmss, "over-speed chime")
+
+  def test_big_drop_chimes_after_the_vote_applies(self):
+    # ac 17:07.7 the vote applies 30 at 48 mph (the logged build 17:11.1, its chime 17:13.1): the chime comes with the hold after it
+    assert near(replays.REPLAYS["over_speed"]("bigdrop_ac_1707"), "17:09.7", "in 30")
+
+  def test_36_in_a_25_chimes_again_with_the_low_limit_cap(self):
+    # b2 46:23.4, the driver braked hard: 36 in a 25 while following at the street offset +11. 1458ee98f put the chime at 11 + 5 = 16 over,
+    # so it went silent; the low-limit cap (a34156e85: at most +5 on limits <= 30) makes the follow's offset +5 and the chime 10 over again
+    lines = replays.REPLAYS["over_speed"]("overspeed_b2_4623")
+    assert len(lines) == 1 and near(lines, "46:23.4", "36 mph in 25")
 
 
 if __name__ == "__main__":

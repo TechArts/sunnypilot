@@ -6,16 +6,23 @@ See the LICENSE.md file in the root directory for more details.
 
 Speed-limit follow driven like card drives it, with the real VCruiseHelper (its button steps, long-press rounding and gas clip) under it.
 """
+import dataclasses
 from types import SimpleNamespace
+from unittest import mock
 
 from opendbc.car import structs
 from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
 from openpilot.cereal import custom
 from openpilot.common.constants import CV
+from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.car.cruise import VCruiseHelper, CRUISE_LONG_PRESS
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
+from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
+from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed
+from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
@@ -31,13 +38,47 @@ class FakeParams:
     self.d[k] = v
 
 
+def osa_helper(margin: int) -> over_speed_alert.OverSpeedAlertHelper:
+  """The planner's over-speed chime with SpeedLimitOverSpeedAlert = margin, imperial, freeway margin 20."""
+  class OsaParams:
+    def get(self, key, return_default=False):
+      return margin if key == "SpeedLimitOverSpeedAlert" else 0
+
+    def get_bool(self, key):
+      return False
+  with mock.patch.object(over_speed_alert, "Params", OsaParams):
+    return over_speed_alert.OverSpeedAlertHelper(OverSpeed(freeway_margin_mph=20))
+
+
+class FollowAlerts:
+  """The planner's follow alert (LongitudinalPlannerSP.update_speed_limit_follow_events) over n more card frames: did it fire?"""
+  def __init__(self, car):
+    self.car = car
+    self.planner = SimpleNamespace(events_sp=EventsSP(), _follow_prev=False, _follow_offset_prev=0, _follow_class_prev="none",
+                                   _follow_feedback_prev=0)
+
+  def __call__(self, n=1):
+    seen = False
+    for _ in range(n):
+      self.car.step()
+      cs_sp = SimpleNamespace()
+      self.car.f.publish(cs_sp)
+      self.planner.events_sp.clear()
+      sm = {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=self.car.enabled)}
+      LongitudinalPlannerSP.update_speed_limit_follow_events(self.planner, sm)
+      seen |= custom.OnroadEventSP.EventName.speedLimitFollowActive in self.planner.events_sp.names
+    return seen
+
+
 class Car:
-  """One card frame per step: VCruiseHelper.update_v_cruise (+ initialize_v_cruise on the enable edge), then the follow mode."""
-  def __init__(self, **params):
+  """One card frame per step: VCruiseHelper.update_v_cruise (+ initialize_v_cruise on the enable edge), then the follow mode.
+  metric: a km/h display; limit_mph and set_mph() are then km/h."""
+  def __init__(self, profile=DEFAULT_PROFILE, metric=False, **params):
     CP = structs.CarParams(brand="hyundai", pcmCruise=False)
     CP_SP = structs.CarParamsSP(safetyParam=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE))
     self.params = FakeParams(**params)
-    self.f = SpeedLimitFollow(CP, CP_SP, self.params)
+    self.f = SpeedLimitFollow(CP, CP_SP, self.params, profile)
+    self.metric = metric
     self.vch = VCruiseHelper(structs.CarParams(pcmCruise=False), custom.CarParamsSP())
     self.limit_mph, self.school = 40, False
     self.available, self.enabled, self.v_mph, self.gas = False, False, 38, False
@@ -46,19 +87,20 @@ class Car:
     self.enabled_prev = False
 
   def step(self, events=(), n=1):
+    to_ms = CV.KPH_TO_MS if self.metric else CV.MPH_TO_MS
     for i in range(n):
       cs = structs.CarState(buttonEvents=[structs.CarState.ButtonEvent(type=t, pressed=p) for t, p in (events if i == 0 else ())],
-                            vEgo=self.v_mph * CV.MPH_TO_MS, gasPressed=self.gas)
+                            vEgo=self.v_mph * to_ms, gasPressed=self.gas)
       cs.cruiseState.available = self.available
-      self.vch.update_v_cruise(cs, self.enabled, False)
+      self.vch.update_v_cruise(cs, self.enabled, self.metric)
       if self.enabled and not self.enabled_prev:
-        self.vch.initialize_v_cruise(self.cs_prev, 40, False)
-      r = SimpleNamespace(speedLimitLast=self.limit_mph * CV.MPH_TO_MS, speedLimitLastValid=self.limit_mph > 0, schoolZone=self.school)
-      self.f.update(cs, SimpleNamespace(mainCruiseLong=self.long_bit), self.enabled, r, self.vch, False)
+        self.vch.initialize_v_cruise(self.cs_prev, 40, self.metric)
+      r = SimpleNamespace(speedLimitLast=self.limit_mph * to_ms, speedLimitLastValid=self.limit_mph > 0, schoolZone=self.school)
+      self.f.update(cs, SimpleNamespace(mainCruiseLong=self.long_bit), self.enabled, r, self.vch, self.metric)
       self.cs_prev, self.enabled_prev = cs, self.enabled
 
   def set_mph(self):
-    return round(self.vch.v_cruise_kph * CV.KPH_TO_MPH)
+    return round(self.vch.v_cruise_kph if self.metric else self.vch.v_cruise_kph * CV.KPH_TO_MPH)
 
   def main_press(self, long=False, frames=None, engage=True):
     """MAIN from cruise off: the camera's main rises and openpilot engages 5 frames into the press (engage=False: openpilot refuses, e.g. no-entry).
@@ -131,6 +173,216 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.limit_mph = 35
     c.step()
     assert c.set_mph() == 43
+
+  def test_low_limit_caps_the_offset_in_force_not_the_saved_one(self):
+    # b2 46:23: a 25 limit with the street offset saved at +11 set 36; capped it sets 30, the alert reads '+5', the over-speed chime
+    # (floor: offset + 5; SpeedLimitOverSpeedAlert 5 here so the floor decides) is above 35. The next 40 gets the saved +11 again.
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.limit_mph = 25
+    c.main_press(long=True)
+    cs_sp = SimpleNamespace()
+    c.f.publish(cs_sp)
+    assert c.set_mph() == 30 and cs_sp.speedLimitFollowOffset == 5. and cs_sp.speedLimitFollowClass == "low"
+    h = osa_helper(margin=5)
+    assert 25 + h.margin_for(25 * CV.MPH_TO_MS, round(cs_sp.speedLimitFollowOffset)) == 35
+
+    c.limit_mph = 30  # the threshold itself is a low limit
+    c.step()
+    assert c.set_mph() == 35
+    c.limit_mph = 40
+    c.step()
+    c.f.publish(cs_sp)
+    assert c.set_mph() == 51 and cs_sp.speedLimitFollowOffset == 11. and cs_sp.speedLimitFollowClass == "street"
+    assert c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+
+  def test_higher_limit_dropping_to_a_low_one(self):
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.main_press(long=True)
+    assert c.set_mph() == 51
+    c.limit_mph = 25
+    c.step()
+    assert c.set_mph() == 30 and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+    c.limit_mph = 0  # the limit lost on the 25: the set speed stays, the low-limit offset too
+    c.step(n=10)
+    c.limit_mph = 25
+    c.step()
+    assert c.set_mph() == 30
+
+  def test_res_plus_at_the_cap_does_nothing_and_saves_nothing(self):
+    # review R1: a tap on a low limit acts on the offset in force; RES+ at the cap is dropped (it used to raise the saved offset unseen)
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.limit_mph = 25
+    c.main_press(long=True)
+    c.tap(ButtonType.accelCruise)
+    assert c.set_mph() == 30 and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+    c.hold(ButtonType.accelCruise, 3 * 100)  # held 3 s: VCruiseHelper's long-press steps, each one dropped
+    assert c.set_mph() == 30 and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+    c.limit_mph = 40
+    c.step()
+    assert c.set_mph() == 51
+
+  def test_tap_on_a_low_limit_changes_the_offset_in_force_until_a_higher_limit(self):
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.limit_mph = 25
+    c.main_press(long=True)
+    c.tap(ButtonType.decelCruise)  # the first SET- moves the set speed
+    assert c.set_mph() == 29
+    c.tap(ButtonType.decelCruise, 2)
+    assert c.set_mph() == 27
+    c.tap(ButtonType.accelCruise, 4)  # back up to the cap, not over it
+    assert c.set_mph() == 30
+    c.tap(ButtonType.decelCruise)
+    c.limit_mph = 30  # still a low limit: the session's +4 stays
+    c.step()
+    assert c.set_mph() == 34 and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+    c.limit_mph = 40  # a higher limit drops it: the saved +11
+    c.step()
+    assert c.set_mph() == 51
+    c.limit_mph = 25  # a new low limit starts from min(saved, cap) again
+    c.step()
+    assert c.set_mph() == 30
+    c.tap(ButtonType.decelCruise, 20)  # down to OFFSET_RANGE's low end
+    assert c.set_mph() == 15
+
+  def test_school_zone_on_a_low_limit(self):
+    # a school 25 (no offset) after a plain 25 (+5): it waits for SET-, then the limit itself; after school hours the plain 25's +5 again
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.limit_mph = 25
+    c.main_press(long=True)
+    c.school = True
+    c.step(n=5)
+    cs_sp = SimpleNamespace()
+    c.f.publish(cs_sp)
+    assert c.set_mph() == 30 and c.f.school_pending and cs_sp.speedLimitFollowClass == "school"
+    c.tap(ButtonType.decelCruise)
+    c.step()
+    assert c.set_mph() == 25 and not c.f.school_pending and c.params.d["SpeedLimitFollowOffsetStreet"] == 11
+    c.school = False
+    c.step()
+    c.f.publish(cs_sp)
+    assert c.set_mph() == 30 and cs_sp.speedLimitFollowClass == "low"
+
+  def test_low_limit_profile_keys(self):
+    p = dataclasses.replace(DEFAULT_PROFILE, speed_limit=dataclasses.replace(DEFAULT_PROFILE.speed_limit, low_limit_max_mph=35,
+                                                                               low_limit_offset_cap_mph=0))
+    c = Car(p, SpeedLimitFollowOffsetStreet=11)
+    c.limit_mph = 35
+    c.main_press(long=True)
+    assert c.set_mph() == 35  # cap 0: the limit itself
+    c = Car(p, SpeedLimitFollowOffsetStreet=-3)
+    c.limit_mph = 35
+    c.main_press(long=True)
+    assert c.set_mph() == 32  # a negative offset is under any cap
+
+  def test_slowing_early_for_a_low_limit_ahead_never_chimes(self):
+    # review R1: the vote takes a 25 ahead early (speedLimitLast 25) while the 40 is still in force; the follow's offset is then the 25's +5.
+    # The chime floor keeps the offset over the 40 (+12..+15) until the 25 is in force: openpilot slowing from 40 + saved at 0.5 m/s^2.
+    for saved in (12, 13, 15):
+      for follow_limit_known, chimes_expected in ((True, False), (False, True)):  # without the follow's limit: the old false chime
+        c = Car(SpeedLimitFollowOffsetStreet=saved)
+        c.main_press(long=True)
+        h = osa_helper(margin=10)
+        events = mock.Mock()
+        v_ms, in_force = (40 + saved) * CV.MPH_TO_MS, 40 * CV.MPH_TO_MS
+        lag = 0
+        for frame in range(int(40 / DT_MDL)):
+          if frame == 20:
+            c.limit_mph = 25  # the early take
+          if c.limit_mph == 25:
+            lag += 1
+            if lag > 0.5 / DT_MDL:
+              v_ms = max(30 * CV.MPH_TO_MS, v_ms - 0.5 * DT_MDL)
+            if v_ms <= 30 * CV.MPH_TO_MS:
+              in_force = 25 * CV.MPH_TO_MS  # openpilot is at the 25's set speed by its start
+          c.v_mph = v_ms * CV.MS_TO_MPH
+          c.step()
+          cs_sp = SimpleNamespace()
+          c.f.publish(cs_sp)
+          sm = {'carState': SimpleNamespace(vEgo=v_ms), 'carStateSP': cs_sp}
+          h.update(sm, in_force, events, c.limit_mph * CV.MPH_TO_MS if follow_limit_known else None)
+        assert in_force == 25 * CV.MPH_TO_MS and c.set_mph() == 30
+        assert events.add.called == chimes_expected, (saved, follow_limit_known)
+
+  def test_follow_alert_on_taps_not_on_low_limit_crossings(self):
+    # review R1: 'Following the speed limit +N' plays on engage and on the driver's taps, not when only the low-limit cap moves the offset
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    alerted = FollowAlerts(c)
+    c.main_press(long=True)
+    assert alerted()  # engage
+    assert not alerted(10)
+    c.limit_mph = 25
+    assert not alerted(10) and c.set_mph() == 30  # street -> low, +11 -> +5: the cap only
+    c.tap(ButtonType.decelCruise)
+    assert alerted() and c.set_mph() == 29  # the driver's tap
+    c.limit_mph = 40
+    assert not alerted(10) and c.set_mph() == 51  # low -> street, +4 -> +11: the cap only
+    c.tap(ButtonType.accelCruise)
+    assert alerted() and c.set_mph() == 52
+    c.limit_mph = 65
+    assert alerted()  # street -> freeway
+
+  def test_follow_alert_on_the_first_limit_freeway_and_school_changes(self):
+    # review R1 (b0a723e34): engaged with no limit known, the first limit a 25 (0 -> +5) is no cap crossing; nor 25 -> 65 or a school zone's end
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    alerted = FollowAlerts(c)
+    c.limit_mph = 0
+    c.main_press(long=True)
+    assert alerted() and not alerted(10)  # engage, no limit yet
+    c.limit_mph = 25
+    assert alerted() and c.set_mph() == 30  # none -> low
+    c.limit_mph = 65
+    assert alerted() and c.set_mph() == 75  # low -> freeway
+    c.limit_mph = 25
+    assert alerted()  # freeway -> low
+    c.school = True
+    assert not alerted(5) and c.f.school_pending  # low -> school, the set speed held (+5 still): the school-zone alert asks for SET- instead
+    c.tap(ButtonType.decelCruise)
+    assert alerted() and c.set_mph() == 25
+    c.school = False
+    assert alerted() and c.set_mph() == 30  # school -> low: +0 -> +5
+    c.enabled = False  # the follow ends: its class is none again
+    assert not alerted(5)
+    cs_sp = SimpleNamespace()
+    c.f.publish(cs_sp)
+    assert cs_sp.speedLimitFollowClass == "none" and alerted.planner._follow_class_prev == "none"
+
+  def test_res_plus_dropped_at_the_cap_replays_the_alert(self):
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    alerted = FollowAlerts(c)
+    c.limit_mph = 25
+    c.main_press(long=True)
+    assert alerted() and not alerted(10)
+    c.tap(ButtonType.accelCruise)
+    assert alerted() and c.set_mph() == 30  # '+5' again: the RES+ was heard
+    assert not alerted(10)
+    c.tap(ButtonType.decelCruise)
+    assert alerted() and c.set_mph() == 29
+    c.tap(ButtonType.accelCruise)
+    assert alerted() and c.set_mph() == 30  # +4 -> +5: an offset change
+
+  def test_tap_released_on_a_limit_change_counts_for_the_old_limit(self):
+    # review R1: a SET- released on the frame a 25 arrives is the 40's (saved 11 -> 10); on the frame a 40 arrives, the 25's session offset
+    c = Car(SpeedLimitFollowOffsetStreet=11)
+    c.main_press(long=True)
+    c.step([(ButtonType.decelCruise, True)])
+    c.limit_mph = 25
+    c.step([(ButtonType.decelCruise, False)])
+    assert c.set_mph() == 30 and c.params.d["SpeedLimitFollowOffsetStreet"] == 10
+    c.step([(ButtonType.decelCruise, True)])
+    c.limit_mph = 40
+    c.step([(ButtonType.decelCruise, False)])
+    assert c.set_mph() == 50 and c.params.d["SpeedLimitFollowOffsetStreet"] == 10
+
+  def test_low_limit_kph(self):
+    # km/h display: a limit at or below 50 uses at most +8
+    c = Car(metric=True, SpeedLimitFollowOffsetStreet=15)
+    c.limit_mph = 50
+    c.v_mph = 45
+    c.main_press(long=True)
+    assert c.set_mph() == 58
+    c.limit_mph = 60
+    c.step()
+    assert c.set_mph() == 75
 
   def test_long_press_steps_whole_units_both_ways(self):
     # review: off the 1.6 km/h grid, a long SET- rounded down by a fraction of a mph and never lowered the speed

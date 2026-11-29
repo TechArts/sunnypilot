@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from opendbc.car.honda.interface import CarInterface as HondaInterface
 from opendbc.car.honda.values import CAR as HONDA
@@ -7,9 +8,12 @@ from opendbc.car.hyundai.values import CAR as HYUNDAI
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
+from openpilot.selfdrive.controls.lib.longitudinal_planner import (LongitudinalPlanner, early_stop, EARLY_STOP_SPEED, EARLY_STOP_LEAD_DIST,
+                                                                   EARLY_STOP_HOLD_LEAD_SPEED)
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.plant import _PlantSM
+from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
+from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
 
 T = np.array(ModelConstants.T_IDXS)
 
@@ -187,3 +191,55 @@ class TestEarlyStopPlanner:
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
     assert not planner.early_stop
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # back in pid: the hold band alone does not re-enter
+
+
+CRAWLS = ["crawl_ae_0425", "crawl_af_0638", "crawl_29_0256", "relaunch_63_2538", "relaunch_66_0329", "relaunch_66_0215", "earlystop_b2_1757",
+          "earlystop_b2_2404", "earlystop_b3_0444", "earlystop_b3_0521"]
+LAUNCHES = ["launch1", "launch2", "launch3", "launch_4a_0551", "launch_66_0707", "launch_7d_1944", "launch_7d_2048", "launch_7d_2153",
+            "gasrelease_91_2803"]
+
+
+def latched_intervals(name):
+  """[(fire t, release t or inf)] of the replayed early stop."""
+  out = []
+  for t, rest in events(replays.REPLAYS["early_stop"](name)):
+    if rest.startswith("fires"):
+      out.append([t, float("inf")])
+    elif out:
+      out[-1][1] = t
+  return out
+
+
+@needs_fixtures
+class TestEarlyStopRecorded:
+  """early_stop() open loop on the recorded stops (research/test-fixtures-and-tests-2026-11-28.md test 4): the recorded vEgo, aTarget, modelV2
+  and lead per longitudinalPlan, latched while longActive. The synthetic tests above use a model that always plans >= v + 0.5 to go."""
+
+  @pytest.mark.parametrize("name", CRAWLS)
+  def test_enters_stopping_on_every_crawl(self, name):
+    ev = events(replays.REPLAYS["early_stop"](name))
+    assert ev and ev[0][1].startswith("fires") and float(ev[0][1].split()[-1]) <= EARLY_STOP_SPEED
+
+  def test_crawl_past_the_line(self):
+    # ae 4:32: crawled 2.4-4 s at 0.4-0.7 m/s past the line at a red before should_stop's 0.3 m/s (8402665f2)
+    lines = replays.REPLAYS["early_stop"]("crawl_ae_0425")
+    assert near(lines, "4:32.6", "fires v 1.00") and near(lines, "4:35.3", "long off")
+
+  def test_green_during_a_crawl_releases(self):
+    # a6 2:33.1: the light turned green during the crawl; the model's plan jumps to go (2.4 m/s at 2 s), the hold releases at 0.60 m/s
+    assert replays.REPLAYS["early_stop"]("cue_a6_0227") == ["2:31.98 fires v 0.97", "2:33.08 releases v 0.60"]
+
+  def test_creeping_lead_releases(self):
+    # b3 5:19.9: the lead 6 m ahead creeps at 0.1-0.25 m/s (under the lead gate); the model follows it, its 2 s speed passes the hold's 0.5
+    assert replays.REPLAYS["early_stop"]("earlystop_b3_0521") == ["5:19.57 fires v 0.65", "5:19.89 releases v 0.58"]
+
+  @pytest.mark.parametrize("name", LAUNCHES)
+  def test_never_holds_a_launch_behind_a_lead_that_drives_off(self, name):
+    # a stop before a launch may latch, and so may a launch into a lead that is still stopped (7d 19:48.0: the car pulled up at 1.3 m/s^2 to
+    # a lead 4.5 m ahead at 0.0-0.2 m/s while the model planned the stop). Once the close lead moves at the hold's lead speed, never held.
+    held = latched_intervals(name)
+    for t, w, m in fixtures.events(name):
+      lead = m.leadOne if w == "radarState" else None
+      if lead is not None and lead.present and lead.dRel < EARLY_STOP_LEAD_DIST and lead.vLead >= EARLY_STOP_HOLD_LEAD_SPEED:
+        # one planner frame for the gate to see this radar frame
+        assert not any(a <= t - 0.1 and t < b for a, b in held), f"{name}: held at {fixtures.fmt(t)}, lead {lead.dRel:.1f} m at {lead.vLead:.2f}"

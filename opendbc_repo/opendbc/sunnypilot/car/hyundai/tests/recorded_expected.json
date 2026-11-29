@@ -1,0 +1,269 @@
+{
+ "distbtn_6b_0210": {
+  "buttons": [
+   "2:10.39 gapAdjustCruise 0.16 s logged 0.16 s",
+   "2:14.67 gapAdjustCruise 3.02 s logged 3.02 s",
+   "2:22.07 gapAdjustCruise 0.17 s logged 0.16 s",
+   "2:25.91 gapAdjustCruise 2.84 s logged 2.84 s"
+  ],
+  "distance_popup": [
+   "2:05.02 popup ALERTS_3=0 DISTANCE=0 bars=2 camera_ALERTS_3=0"
+  ]
+ },
+ "distbtn_99_0159": {
+  "buttons": [
+   "1:59.44 gapAdjustCruise 1.70 s logged 1.70 s"
+  ],
+  "distance_popup": [
+   "1:56.41 popup ALERTS_3=7 DISTANCE=1 bars=1 camera_ALERTS_3=0",
+   "2:00.41 popup ALERTS_3=0 DISTANCE=1 bars=1 camera_ALERTS_3=10",
+   "2:01.16 popup ALERTS_3=9 DISTANCE=3 bars=3 camera_ALERTS_3=10",
+   "2:05.16 popup ALERTS_3=0 DISTANCE=3 bars=3 camera_ALERTS_3=0"
+  ]
+ },
+ "distbtn_b3_0353": {
+  "buttons": [
+   "3:49.66 lkas 0.16 s logged 0.16 s",
+   "3:51.80 lkas 0.14 s logged 0.14 s",
+   "3:53.22 gapAdjustCruise 0.18 s logged 0.18 s",
+   "3:54.24 gapAdjustCruise 0.18 s logged 0.18 s",
+   "3:55.20 gapAdjustCruise 0.16 s logged 0.16 s"
+  ],
+  "distance_popup": [
+   "3:46.51 popup ALERTS_3=7 DISTANCE=1 bars=1 camera_ALERTS_3=0",
+   "3:50.99 popup ALERTS_3=0 DISTANCE=1 bars=1 camera_ALERTS_3=0",
+   "3:53.42 popup ALERTS_3=9 DISTANCE=3 bars=3 camera_ALERTS_3=0",
+   "3:54.43 popup ALERTS_3=8 DISTANCE=2 bars=2 camera_ALERTS_3=8",
+   "3:55.37 popup ALERTS_3=7 DISTANCE=1 bars=1 camera_ALERTS_3=7",
+   "3:59.73 popup ALERTS_3=0 DISTANCE=1 bars=1 camera_ALERTS_3=0"
+  ]
+ },
+ "lanesafety_99_0042": {
+  "buttons": [
+   "0:38.88 lkas 1.94 s logged 1.94 s",
+   "0:42.66 lkas 2.40 s logged 2.40 s",
+   "0:47.68 lkas 0.74 s logged 0.74 s",
+   "0:49.40 lkas held logged held"
+  ]
+ },
+ "lanesafety_b2_1631": {
+  "buttons": [
+   "16:31.88 lkas 0.16 s logged 0.16 s",
+   "16:35.82 lkas 0.16 s logged 0.16 s",
+   "16:37.00 lkas 2.74 s logged 2.74 s",
+   "16:41.48 lkas 0.12 s logged 0.12 s"
+  ]
+ },
+ "mainlong_98_0137": {
+  "buttons": [
+   "1:32.75 mainCruise 0.12 s logged 0.12 s",
+   "1:37.01 mainCruise 1.10 s logged none",
+   "1:37.01 mainLong 1.10 s logged none",
+   "1:42.03 mainCruise 0.78 s logged none",
+   "1:42.03 mainLong 0.78 s logged none",
+   "1:46.79 accelCruise 0.12 s logged 0.12 s"
+  ],
+  "long_main": [
+   "1:32.04 camera_main on",
+   "1:32.76 short_main copy 1:32.76-1:32.86 (6 frames)",
+   "1:32.80 camera_main off",
+   "1:37.01 long_main down",
+   "1:37.04 limiter_request on",
+   "1:37.06 limiter_on on",
+   "1:37.06 show_main on",
+   "1:37.38 short_main first 1:37.38-1:37.48 (6 frames)",
+   "1:37.57 show_main off",
+   "1:38.11 long_main up",
+   "1:42.03 long_main down",
+   "1:42.03 show_main on",
+   "1:42.06 limiter_request off",
+   "1:42.06 limiter_on off",
+   "1:42.08 short_main first 1:42.08-1:42.18 (6 frames)",
+   "1:42.26 short_main retry 1:42.26-1:42.36 (6 frames)",
+   "1:42.46 show_main off",
+   "1:42.81 long_main up"
+  ]
+ },
+ "mainlong_9a_0013": {
+  "buttons": [
+   "0:10.94 mainCruise 0.12 s logged 0.12 s",
+   "0:13.26 mainCruise 1.20 s logged none",
+   "0:13.26 mainLong 1.20 s logged none"
+  ],
+  "long_main": [
+   "0:10.94 short_main copy 0:10.94-0:11.04 (6 frames)",
+   "0:13.26 long_main down",
+   "0:13.28 limiter_request on",
+   "0:13.29 limiter_on on",
+   "0:13.30 show_main on",
+   "0:13.63 short_main first 0:13.63-0:13.73 (6 frames)",
+   "0:13.82 show_main off",
+   "0:14.46 long_main up"
+  ]
+ },
+ "mainlong_ab_0115": {
+  "buttons": [
+   "1:13.51 mainCruise 0.12 s logged 0.12 s",
+   "1:15.51 mainCruise 0.76 s logged 0.76 s",
+   "1:15.51 mainLong 0.76 s logged 0.76 s"
+  ],
+  "long_main": [
+   "1:10.01 camera_main on",
+   "1:13.51 short_main copy 1:13.51-1:13.62 (7 frames)",
+   "1:13.55 camera_main off",
+   "1:15.51 long_main down",
+   "1:15.54 limiter_request on",
+   "1:15.55 camera_main on",
+   "1:15.55 limiter_on on",
+   "1:15.56 show_main on",
+   "1:15.59 camera_main off",
+   "1:15.59 limiter_request off",
+   "1:15.59 limiter_on off",
+   "1:15.62 short_main first 1:15.62-1:15.72 (6 frames)",
+   "1:15.81 short_main retry 1:15.81-1:15.91 (6 frames)",
+   "1:16.00 show_main off",
+   "1:16.27 long_main up"
+  ]
+ },
+ "mainlong_ab_0543": {
+  "buttons": [
+   "5:41.20 mainCruise 0.11 s logged 0.12 s",
+   "5:43.38 mainCruise 1.57 s logged 1.57 s",
+   "5:43.38 mainLong 1.57 s logged 1.57 s",
+   "5:47.78 mainCruise 0.75 s logged 0.75 s",
+   "5:47.78 mainLong 0.75 s logged 0.75 s"
+  ],
+  "long_main": [
+   "5:40.02 camera_main on",
+   "5:41.23 short_main copy 5:41.23-5:41.29 (4 frames)",
+   "5:41.24 camera_main off",
+   "5:43.38 long_main down",
+   "5:43.40 limiter_request on",
+   "5:43.41 camera_main on",
+   "5:43.42 limiter_on on",
+   "5:43.43 show_main on",
+   "5:43.43 camera_main off",
+   "5:43.45 limiter_request off",
+   "5:43.45 limiter_on off",
+   "5:43.48 short_main first 5:43.48-5:43.58 (6 frames)",
+   "5:43.65 short_main retry 5:43.65-5:43.75 (6 frames)",
+   "5:43.85 show_main off",
+   "5:44.95 long_main up",
+   "5:47.78 long_main down",
+   "5:47.81 limiter_request on",
+   "5:47.81 camera_main on",
+   "5:47.83 limiter_on on",
+   "5:47.83 show_main on",
+   "5:47.85 camera_main off",
+   "5:47.87 limiter_request off",
+   "5:47.87 limiter_on off",
+   "5:47.89 short_main first 5:47.89-5:47.99 (6 frames)",
+   "5:48.08 short_main retry 5:48.08-5:48.18 (6 frames)",
+   "5:48.28 show_main off",
+   "5:48.53 long_main up"
+  ]
+ },
+ "mainlong_b2_1726": {
+  "buttons": [
+   "17:26.00 mainCruise 0.62 s logged 0.62 s",
+   "17:26.00 mainLong 0.62 s logged 0.62 s",
+   "17:31.36 mainCruise 1.08 s logged 1.08 s",
+   "17:31.36 mainLong 1.08 s logged 1.08 s"
+  ],
+  "long_main": [
+   "17:26.00 long_main down",
+   "17:26.04 limiter_request on",
+   "17:26.06 limiter_on on",
+   "17:26.06 show_main on",
+   "17:26.12 limiter_request off",
+   "17:26.12 limiter_on off",
+   "17:26.15 short_main first 17:26.15-17:26.25 (6 frames)",
+   "17:26.32 short_main retry 17:26.32-17:26.43 (6 frames)",
+   "17:26.54 show_main off",
+   "17:26.62 long_main up",
+   "17:31.36 long_main down",
+   "17:31.40 limiter_request on",
+   "17:31.42 show_main on",
+   "17:31.42 limiter_on on",
+   "17:31.48 limiter_request off",
+   "17:31.48 limiter_on off",
+   "17:31.52 camera_main on",
+   "17:31.52 show_main off",
+   "17:31.52 short_main first 17:31.52-17:31.62 (6 frames)",
+   "17:32.44 long_main up"
+  ]
+ },
+ "mainlong_b3_0322": {
+  "buttons": [
+   "3:22.48 mainCruise 2.12 s logged 2.12 s",
+   "3:22.48 mainLong 2.12 s logged 2.12 s",
+   "3:31.70 mainCruise 1.04 s logged 1.04 s",
+   "3:31.70 mainLong 1.04 s logged 1.04 s"
+  ],
+  "long_main": [
+   "3:22.48 long_main down",
+   "3:22.50 limiter_request on",
+   "3:22.52 limiter_on on",
+   "3:22.53 show_main on",
+   "3:22.58 limiter_request off",
+   "3:22.58 limiter_on off",
+   "3:22.60 short_main first 3:22.60-3:22.69 (6 frames)",
+   "3:22.77 short_main retry 3:22.77-3:22.86 (6 frames)",
+   "3:22.96 show_main off",
+   "3:24.60 long_main up",
+   "3:31.70 long_main down",
+   "3:31.73 limiter_request on",
+   "3:31.75 limiter_on on",
+   "3:31.76 show_main on",
+   "3:31.81 limiter_request off",
+   "3:31.81 limiter_on off",
+   "3:31.85 short_main first 3:31.85-3:31.96 (6 frames)",
+   "3:31.86 camera_main on",
+   "3:31.87 show_main off",
+   "3:32.74 long_main up"
+  ]
+ },
+ "mainlong_b5_0256": {
+  "buttons": [
+   "2:56.80 mainCruise 1.04 s logged 1.04 s",
+   "2:56.80 mainLong 1.04 s logged 1.04 s"
+  ],
+  "long_main": [
+   "2:56.80 long_main down",
+   "2:56.82 limiter_request on",
+   "2:56.84 limiter_on on",
+   "2:56.85 show_main on",
+   "2:56.88 limiter_request off",
+   "2:56.88 limiter_on off",
+   "2:56.91 short_main first 2:56.91-2:57.01 (6 frames)",
+   "2:56.92 camera_main on",
+   "2:56.93 show_main off",
+   "2:57.84 long_main up"
+  ]
+ },
+ "sl_84_ca138": {
+  "nav_limit": [
+   "124:42.08 nav 65 mph",
+   "125:49.00 nav vs logged: 0 of 6208 frames differ (after 1 s warm-up)"
+  ]
+ },
+ "sl_93_winnetka": {
+  "nav_limit": [
+   "12:58.14 nav 25 mph",
+   "14:21.54 nav 35 mph",
+   "14:31.00 nav vs logged: 0 of 9199 frames differ (after 1 s warm-up)"
+  ]
+ },
+ "sloffset_b2_2212": {
+  "buttons": [
+   "22:11.79 cancel 0.16 s logged resumeCruise 0.16 s",
+   "22:15.80 gapAdjustCruise 0.19 s logged 0.19 s",
+   "22:16.81 gapAdjustCruise 0.16 s logged 0.16 s",
+   "22:17.49 gapAdjustCruise 0.16 s logged 0.16 s",
+   "22:19.74 accelCruise 0.14 s logged 0.14 s",
+   "22:20.09 accelCruise 0.14 s logged 0.14 s",
+   "22:20.45 accelCruise 0.14 s logged 0.14 s",
+   "22:21.34 decelCruise 0.13 s logged 0.13 s"
+  ]
+ }
+}

@@ -42,6 +42,8 @@ class LongitudinalPlannerSP:
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     self._follow_prev = False
     self._follow_offset_prev = 0
+    self._follow_class_prev = "none"
+    self._follow_feedback_prev = 0
 
     self.output_v_target = 0.
     self.output_a_target = 0.
@@ -84,20 +86,26 @@ class LongitudinalPlannerSP:
     self.e2e_alerts_helper.update(sm, self.events_sp)
     self.red_light_alert_helper.update(sm, self.events_sp)
     self.stop_cue_helper.update(sm, self.events_sp)
-    self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp)
+    self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     self.update_speed_limit_follow_events(sm)
 
   def update_speed_limit_follow_events(self, sm: messaging.SubMaster) -> None:
-    """Speed-limit follow (card, speed_limit_follow.py): an alert when it starts or its offset changes, and while a school-zone limit waits for
-    the driver's SET- tap."""
+    """Speed-limit follow (card, speed_limit_follow.py): an alert when it starts, when its first limit arrives, when its offset changes, and
+    again when the card drops a tap at the low-limit offset's range (feedback); also while a school-zone limit waits for the driver's SET- tap.
+    No alert when the offset changes only because the limit went street <-> low (the low-limit cap: +11 on a 40, +5 on the 25 after it), as
+    on every residential street."""
     cs_sp = sm['carStateSP']
     follow = cs_sp.speedLimitFollow and sm['carControl'].enabled
     offset = round(cs_sp.speedLimitFollowOffset)
-    if follow and (not self._follow_prev or offset != self._follow_offset_prev):
+    limit_class = str(cs_sp.speedLimitFollowClass) if follow else "none"
+    feedback = cs_sp.speedLimitFollowFeedback
+    offset_changed = offset != self._follow_offset_prev and {self._follow_class_prev, limit_class} != {"street", "low"}
+    first_limit = self._follow_class_prev == "none" and limit_class != "none"
+    if follow and (not self._follow_prev or first_limit or offset_changed or feedback != self._follow_feedback_prev):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
     if follow and cs_sp.speedLimitSchoolPending:
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitSchoolZone)
-    self._follow_prev, self._follow_offset_prev = follow, offset
+    self._follow_prev, self._follow_offset_prev, self._follow_class_prev, self._follow_feedback_prev = follow, offset, limit_class, feedback
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
