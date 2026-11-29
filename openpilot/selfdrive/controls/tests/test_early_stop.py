@@ -9,7 +9,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.test.longitudinal_maneuvers.plant import _PlantSM
+from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
 
 T = np.array(ModelConstants.T_IDXS)
 
@@ -147,7 +147,7 @@ def _step(planner, v_ego, model, ld=None, a_ego=-0.2, long_control_state=LongCtr
   cs.vCruise = 50.0
   controls = messaging.new_message('controlsState').controlsState
   controls.longControlState = long_control_state
-  sm = _PlantSM({'radarState': radar, 'carState': cs,
+  sm = FakeSubMaster({'radarState': radar, 'carState': cs,
                  'carControl': messaging.new_message('carControl').carControl,
                  'controlsState': controls,
                  'selfdriveState': messaging.new_message('selfdriveState').selfdriveState,

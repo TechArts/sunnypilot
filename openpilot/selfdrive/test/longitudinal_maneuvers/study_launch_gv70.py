@@ -85,6 +85,7 @@ def run_logged(route, ts, t_end, delivery, lag):
   from openpilot.common.realtime import DT_CTRL
   from openpilot.selfdrive.controls.lib.longcontrol import LongControl
   from openpilot.selfdrive.test.longitudinal_maneuvers import replay_planner_gv70 as rp
+  from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
   window = f"study_{route[:8]}_{int(ts)}"
   rp.WINDOWS[window] = (route, ts, t_end)
   st, planner, lc = {}, None, None
@@ -114,7 +115,7 @@ def run_logged(route, ts, t_end, delivery, lag):
     s["controlsState"]["longControlState"] = "pid"
     for k in ("leadOne", "leadTwo"):
       s["radarState"][k].update(dRel=float(x_lead - x), vRel=float(lead["vLead"] - v), status=True)
-    planner.update(rp.FakeSM(rp.build_msgs(s), rp.collections.defaultdict(lambda: mono)))
+    planner.update(FakeSubMaster(rp.build_msgs(s), rp.collections.defaultdict(lambda: mono)))
     CS = messaging.new_message('carState').carState
     CS.vEgo, CS.aEgo, CS.standstill = float(v), float(a), bool(v < 0.01)
     req = 0.0
