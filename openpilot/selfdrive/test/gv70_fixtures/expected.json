@@ -143,7 +143,14 @@
    "24:03.86 fires v 0.97",
    "24:05.86 releases v 0.03"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "24:06.41 holds v 0.02 gas 0.09 brake 0.65",
+   "24:06.46 releases: plan stops again v 0.02 gas 0.10 brake 0.59",
+   "24:06.51 holds v 0.02 gas 0.07 brake 0.72",
+   "24:06.57 releases: plan stops again v 0.02 gas 0.03 brake 0.82",
+   "24:06.83 holds v 0.02 gas 0.13 brake 0.54",
+   "24:06.96 releases: model agrees v 0.02 gas 0.49 brake 0.20"
+  ]
  },
  "earlystop_b3_0444": {
   "e2e": [],
@@ -163,7 +170,7 @@
   ],
   "launch_hold": [
    "4:55.67 holds v -0.00 gas 0.04 brake 0.69",
-   "4:56.27 releases: lead pulling away v 0.03 gas 0.45 brake 0.15"
+   "4:56.52 releases: lead pulling away v 0.12 gas 0.50 brake 0.15"
   ]
  },
  "earlystop_b3_0521": {
@@ -174,7 +181,7 @@
   ],
   "launch_hold": [
    "5:22.82 holds v 0.06 gas 0.27 brake 0.26",
-   "5:22.87 releases: lead pulling away v 0.05 gas 0.21 brake 0.32"
+   "5:23.14 releases: lead pulling away v 0.04 gas 0.19 brake 0.37"
   ]
  },
  "gasrelease_91_2803": {
@@ -234,7 +241,12 @@
    "20:30.54 fires v 0.63",
    "20:32.38 releases v 0.06"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "20:51.09 holds v -0.00 gas 0.02 brake 0.78",
+   "20:51.34 releases: lead pulling away v 0.00 gas 0.06 brake 0.59",
+   "20:51.43 holds v 0.00 gas 0.03 brake 0.75",
+   "20:51.68 releases: lead pulling away v 0.03 gas 0.18 brake 0.41"
+  ]
  },
  "launch_4a_0551": {
   "early_stop": [
@@ -245,7 +257,10 @@
    "5:37.77 fires v 0.03",
    "5:38.86 releases v 0.02"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "5:54.31 holds v 0.00 gas 0.12 brake 0.54",
+   "5:54.57 releases: lead pulling away v -0.00 gas 0.14 brake 0.51"
+  ]
  },
  "launch_66_0707": {
   "early_stop": [
@@ -254,7 +269,10 @@
    "7:17.51 fires v 0.06",
    "7:18.01 releases v 0.03"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "7:20.35 holds v 0.01 gas 0.16 brake 0.49",
+   "7:20.60 releases: lead pulling away v 0.01 gas 0.15 brake 0.52"
+  ]
  },
  "launch_7d_1944": {
   "early_stop": [
@@ -267,11 +285,19 @@
    "19:52.74 fires v 0.03",
    "19:52.94 releases v 0.03"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "20:02.84 holds v -0.00 gas 0.08 brake 0.63",
+   "20:03.07 releases: lead pulling away v 0.00 gas 0.06 brake 0.67"
+  ]
  },
  "launch_7d_2048": {
   "early_stop": [],
-  "launch_hold": []
+  "launch_hold": [
+   "20:51.09 holds v -0.00 gas 0.02 brake 0.78",
+   "20:51.34 releases: lead pulling away v 0.00 gas 0.06 brake 0.59",
+   "20:51.43 holds v 0.00 gas 0.03 brake 0.75",
+   "20:51.68 releases: lead pulling away v 0.03 gas 0.18 brake 0.41"
+  ]
  },
  "launch_7d_2153": {
   "early_stop": [
@@ -280,7 +306,10 @@
    "22:05.89 fires v 0.06",
    "22:06.34 releases v 0.04"
   ],
-  "launch_hold": []
+  "launch_hold": [
+   "21:55.73 holds v 0.00 gas 0.03 brake 0.67",
+   "21:55.99 releases: lead pulling away v -0.00 gas 0.05 brake 0.59"
+  ]
  },
  "launch_bf_2725": {
   "early_stop": [

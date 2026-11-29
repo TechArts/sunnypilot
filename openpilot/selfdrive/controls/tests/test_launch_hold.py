@@ -1,6 +1,7 @@
 import openpilot.cereal.messaging as messaging
+from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import launch_hold, model_agrees_to_go
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LAUNCH_CONFIRM_TIME, launch_hold, model_agrees_to_go
 from openpilot.selfdrive.controls.tests.test_early_stop import T, _planner, _step, lead
 
 # the model outputs at the two logged launches toward a red (bf 28:41.7 Pop v2, 66 3:36.6 old build) and at a green (bf 27:27.9)
@@ -20,8 +21,8 @@ def model(go=True, gas=0.0, brake=0.9, ahead=0.0, predictions=True):
   m.action.shouldStop = not go
   if predictions:
     pred = m.meta.disengagePredictions
-    pred.gasPressProbs = [gas] * 5
-    pred.brakePressProbs = [brake] * 5
+    pred.gasPressProbs = [gas] * 6
+    pred.brakePressProbs = [brake] * 6
     leads = m.init('leadsV3', 3)
     for ld in leads:
       ld.prob = 0.1
@@ -57,21 +58,46 @@ class TestLaunchHoldRule:
     assert not launch_hold(0.0, model(predictions=False), lead())
 
 
+CONFIRM_FRAMES = round(LAUNCH_CONFIRM_TIME / DT_MDL)
+
+
+def _held_stop(car='gv70'):
+  planner = _planner(car)
+  assert _step(planner, 0.0, model(go=False), a_ego=0.0)
+  return planner
+
+
+def _frames_until_go(planner, m, ld=None, limit=40):
+  """Model frames of the same scene until the planner lets the car start (None: still held after limit)."""
+  for i in range(1, limit + 1):
+    if not _step(planner, 0.0, m, ld, a_ego=0.0):
+      return i
+  return None
+
+
 class TestLaunchHoldPlanner:
   def test_gv70_holds_a_red_until_the_model_agrees(self):
-    planner = _planner('gv70')
-    assert _step(planner, 0.0, model(go=False), a_ego=0.0)
+    planner = _held_stop()
     for _ in range(20):                                     # 1 s of the plan saying go on a red: stays stopped, no accel asked
       assert _step(planner, 0.0, model(**RED_BF), a_ego=0.0)
       assert planner.launch_hold
       assert planner.output_a_target <= 0.0
-    assert not _step(planner, 0.0, model(**GREEN), a_ego=0.0)
+    assert _frames_until_go(planner, model(**GREEN)) == 1
     assert not planner.launch_hold
 
+  def test_radar_lead_pulling_away_releases_after_confirm(self):
+    planner = _held_stop()
+    assert _frames_until_go(planner, model(**RED_BF), lead(True, 1.0, 8.0)) == CONFIRM_FRAMES
+
+  def test_one_noisy_radar_frame_does_not_release(self):
+    planner = _held_stop()
+    assert _step(planner, 0.0, model(**RED_BF), lead(True, 0.0, 15.0), a_ego=0.0)
+    assert _step(planner, 0.0, model(**RED_BF), lead(True, 0.6, 14.9), a_ego=0.0)  # one frame of a stationary target "moving"
+    assert _frames_until_go(planner, model(**RED_BF), lead(True, 0.0, 15.0)) is None
+
   def test_released_start_is_not_held_again(self):
-    planner = _planner('gv70')
-    assert _step(planner, 0.0, model(go=False), a_ego=0.0)
-    assert not _step(planner, 0.0, model(**GREEN), a_ego=0.0)
+    planner = _held_stop()
+    assert _frames_until_go(planner, model(**GREEN)) == 1
     assert not _step(planner, 0.2, model(**RED_BF), a_ego=0.5)  # predictions dip as the car pulls away: the hold only extends a stop
 
   def test_long_control_off_drops_it(self):

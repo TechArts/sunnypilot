@@ -176,7 +176,8 @@ class Output:
 
 
 def simulate(name: str, profile=None) -> Output:
-  from openpilot.selfdrive.controls.lib.longitudinal_planner import LAUNCH_SPEED, early_stop, launch_hold, model_agrees_to_go
+  from openpilot.common.realtime import DT_MDL
+  from openpilot.selfdrive.controls.lib.longitudinal_planner import LAUNCH_SPEED, LaunchHold, early_stop, model_agrees_to_go
   from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
   from openpilot.cereal import custom
   from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
@@ -201,7 +202,8 @@ def simulate(name: str, profile=None) -> Output:
     t_of: dict = {}
     vote_prev = follow_prev = None
     latched = False
-    holding = stopped_prev = False
+    hold = LaunchHold(DT_MDL)
+    stopped_prev = False
     # alert texts are rendered as selfdrived does: with the carState of its first step after the plan carrying the event was published
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
     pending_alerts: list[str] = []
@@ -244,8 +246,9 @@ def simulate(name: str, profile=None) -> Output:
         pred = model.meta.disengagePredictions
         probs = (f"gas {pred.gasPressProbs[0]:.2f} brake {pred.brakePressProbs[0]:.2f}" if len(pred.gasPressProbs) and len(pred.brakePressProbs)
                  else "no prediction")
-        was = holding
-        holding = bool(cc.longActive and not msg.shouldStop and stopped_prev and launch_hold(cs.vEgo, model, radar.leadOne))
+        was = hold.active
+        hold.update(cc.longActive and stopped_prev, msg.shouldStop, cs.vEgo, model, radar.leadOne)
+        holding = hold.active
         stopped_prev = cc.longActive and (msg.shouldStop or holding)
         if holding != was:
           if holding:
