@@ -39,7 +39,9 @@ LANELINE_GRAY, LANELINE_HIDDEN, LANELINE_WHITE, LANELINE_ORANGE, LANELINE_GREEN 
 LCA_HIDDEN, LCA_GRAY, LCA_GREEN, LCA_WHITE = 0, 1, 2, 4
 LCA_ARROW_SHOWN = 2  # the value the pre-port build sent (verified lane-change arrow on the car); the table lists 1 = VISIBLE
 LANE_POSITION_CENTRE = 15  # LANELINE_*_POSITION: 0..30 across the lane picture, 15 + 15 = centred
-# steering angle / 4.5 (-15..15) -> LANELINE_CURVATURE (14..0 left, 31, 15..30 right; 15 straight)
+# steering angle / 4.5 (-15..15, + = left) -> LANELINE_CURVATURE. The dash reads the 5 raw bits as sign-magnitude: 0 straight, 1..15 left,
+# 16..30 right, larger = sharper. The DBC declares the field two's complement with offset 15 (5@1- (1,15)), so the physical values here are
+# whatever packs to those bits: 16..30 for left, then 31, 0..13 for right. Read through the DBC the right side looks reversed and out of range.
 LANELINE_CURVATURE = {i: (31 if i == -1 else 13 - abs(i + 15)) if i < 0 else 15 + i for i in range(-15, 16)}
 # ALERTS_3 7..10: the "Distance 1".."Distance 4" pop-up. The camera shows its own 4-level gap (4 -> 3 -> 2 -> 1 -> 4 on each distance press, on
 # engage); with openpilot long the pop-up is openpilot's personality (leadDistanceBars 1..3), the same level as the DISTANCE icon.
@@ -75,24 +77,26 @@ def lane_line_positions(msg_1b5) -> tuple[int, int]:
   return left, 30 - left
 
 
-def lateral_dash(lat_active, hud_control, out, msg_1b5) -> dict:
+def lateral_dash(lat_active, hud_control, out, msg_1b5, cc) -> dict:
   """The 0x161 lateral fields while openpilot steers (lat_active) or pauses (grey wheel). Steering: one green wheel and the green centre line;
-  lane lines white as on the stock car, orange on a lane departure. A lane change (blinker on while steering at >= 20 mph, where openpilot
-  changes lanes): both lines green and sliding across the picture with the camera's lane positions, the blinker side's lane-change icon green
-  with its arrow. Lane-change icons otherwise white at >= 20 mph, hidden below; grey when the blind-spot sensor sees a car on that side. LKA
-  icon hidden (the wheel says it all)."""
-  lane_change_speed = out.vEgo >= LANE_CHANGE_SPEED_MIN
-  lane_change = lat_active and lane_change_speed and (out.leftBlinker or out.rightBlinker)
+  lane lines white as on the stock car, orange on a lane departure. A lane change (openpilot's, cc.left/rightBlinker): both lines green and
+  sliding across the picture with the camera's lane positions, that side's lane-change icon green with its arrow. Lane-change icons otherwise
+  white at >= 20 mph, hidden below; grey when the blind-spot sensor sees a car on that side. LKA icon hidden (the wheel says it all)."""
+  # controlsd sets cc.left/rightBlinker only while openpilot's laneChangeState is not off, so a driver's blinker with Auto Lane Change off,
+  # below 20 mph or without lateral control shows no lane change
+  change_left, change_right = lat_active and cc.leftBlinker, lat_active and cc.rightBlinker
+  lane_change = change_left or change_right
+  icons_shown = lat_active and (out.vEgo >= LANE_CHANGE_SPEED_MIN or lane_change)
 
   def line(visible, depart):
     if not visible:
       return LANELINE_HIDDEN
     return LANELINE_ORANGE if depart else LANELINE_GREEN if lane_change else LANELINE_WHITE
 
-  def lca(side_blinker, side_blindspot):
-    if not (lat_active and lane_change_speed):
+  def lca(side_change, side_blindspot):
+    if not icons_shown:
       return LCA_HIDDEN
-    return LCA_GRAY if side_blindspot else LCA_GREEN if side_blinker else LCA_WHITE
+    return LCA_GRAY if side_blindspot else LCA_GREEN if side_change else LCA_WHITE
 
   values = {
     "LFA_ICON": 2 if lat_active else 1,
@@ -102,10 +106,10 @@ def lateral_dash(lat_active, hud_control, out, msg_1b5) -> dict:
     "LANELINE_RIGHT": line(hud_control.rightLaneVisible, hud_control.rightLaneDepart),
     "LANELINE_CURVATURE": (LANELINE_CURVATURE.get(max(-15, min(int(out.steeringAngleDeg / 4.5), 15)), 14)
                            if lat_active and not lane_change else LANE_POSITION_CENTRE),
-    "LCA_LEFT_ICON": lca(out.leftBlinker, out.leftBlindspot),
-    "LCA_RIGHT_ICON": lca(out.rightBlinker, out.rightBlindspot),
-    "LCA_LEFT_ARROW": LCA_ARROW_SHOWN if lane_change and out.leftBlinker else 0,
-    "LCA_RIGHT_ARROW": LCA_ARROW_SHOWN if lane_change and out.rightBlinker else 0,
+    "LCA_LEFT_ICON": lca(change_left, out.leftBlindspot),
+    "LCA_RIGHT_ICON": lca(change_right, out.rightBlindspot),
+    "LCA_LEFT_ARROW": LCA_ARROW_SHOWN if change_left else 0,
+    "LCA_RIGHT_ARROW": LCA_ARROW_SHOWN if change_right else 0,
   }
   if lane_change and msg_1b5:
     values["LANELINE_LEFT_POSITION"], values["LANELINE_RIGHT_POSITION"] = lane_line_positions(msg_1b5)
@@ -148,16 +152,17 @@ def create_ccnc_mdps(packer, CAN, mdps, lfa_alt=None):
 
 def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, long_enabled, main_cruise_enabled, gas_override,
                       hud_control, set_speed, v_ego, lead_visible, show_distance_bars, cluster_alert=None, passthrough_lat=False, camera_lfa_on=False,
-                      out=None, msg_1b5=None):
+                      out=None, msg_1b5=None, cc=None):
   """passthrough_lat: openpilot does not own the lateral axis this frame (the car's own lane-keeping nudge steers), so the camera's own dash fields for it
   are kept as received. camera_lfa_on: the car's own LFA is on but cannot steer (openpilot steering is off and the panda blocks its lane centering): its
-  icon is shown grey, never green, while openpilot's lateral state is off. out: CarState (blinkers, blind spots, speed, steering angle) for the
-  lane-change picture; msg_1b5: the camera's lane positions."""
+  icon is shown grey, never green, while openpilot's lateral state is off. out: CarState (blind spots, speed, steering angle) and cc: CarControl
+  (openpilot's lane change) for the lane-change picture; msg_1b5: the camera's lane positions."""
   values = msg_161.copy()
 
   if not passthrough_lat:
     if lat_active or paused:
-      values.update(lateral_dash(lat_active, hud_control, out if out is not None else structs.CarState(), msg_1b5))
+      values.update(lateral_dash(lat_active, hud_control, out if out is not None else structs.CarState(), msg_1b5,
+                                 cc if cc is not None else structs.CarControl()))
     else:
       values.update({"LKA_ICON": 3, "LFA_ICON": 1 if camera_lfa_on else 0, "LANELINE_LEFT": LANELINE_GRAY, "LANELINE_RIGHT": LANELINE_GRAY,
                      "CENTERLINE": 0, "LCA_LEFT_ICON": LCA_HIDDEN, "LCA_RIGHT_ICON": LCA_HIDDEN})
@@ -429,7 +434,7 @@ class CcncCarController:
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
                                          self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, self.cluster_alert,
                                          passthrough_lat, camera_lfa_on,
-                                         CS.out, CS.msg_1b5))
+                                         CS.out, CS.msg_1b5, CC))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
                                          self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,
                                          self.lead_distance_filter.x, CS.msg_161, self.cluster_alert))

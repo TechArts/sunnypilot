@@ -29,13 +29,15 @@ class TestDashStates(unittest.TestCase):
     self.cs.main_cruise_enabled = True
     self.cc.frame = 5  # icon cadence
 
-  def _icons(self, enabled=False, lat_active=False, mads_enabled=True, steer_fault=False, acc_fault=False, override=False, main=True):
-    cc = structs.CarControl(enabled=enabled, latActive=lat_active)
+  def _icons(self, enabled=False, lat_active=False, mads_enabled=True, steer_fault=False, acc_fault=False, override=False, main=True,
+             lane_change_left=False, driver_blinker=False):
+    cc = structs.CarControl(enabled=enabled, latActive=lat_active, leftBlinker=lane_change_left)
     cc.cruiseControl.override = override
     self.cc.mads = MadsDataSP(mads_enabled, lat_active, False, mads_enabled and not lat_active)
     self.cs.out.steerFaultTemporary = steer_fault
     self.cs.out.accFaulted = acc_fault
     self.cs.main_cruise_enabled = main
+    self.cs.out.leftBlinker = driver_blinker
     msgs = CcncCarController.update(self.cc, self.cs, cc)
     parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
     dat = next(m for m in msgs if m[0] == 0x161)
@@ -70,14 +72,20 @@ class TestDashStates(unittest.TestCase):
         self.assertEqual(out["LFA_ICON"], LFA_GREEN if lat_active else LFA_GREY)
         self.assertEqual(out["SETSPEED_HUD"], 2 if enabled else 1)
 
+  def test_lane_change_picture_follows_openpilot_not_the_drivers_blinker(self):
+    out = self._icons(lat_active=True, driver_blinker=True)
+    self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_LEFT_ARROW"]), (4, 0))
+    out = self._icons(lat_active=True, lane_change_left=True)
+    self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_LEFT_ARROW"]), (2, 2))
 
-def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None):
+
+def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None, cc=None):
   """The 0x161 frame create_ccnc_0x161 builds (openpilot long, main cruise on, not engaged)."""
   fingerprint = gen_empty_fingerprint()
   can = CanBus(None, fingerprint)
   hud = hud or structs.CarControl.HUDControl(leadDistanceBars=2, leftLaneVisible=True, rightLaneVisible=True)
   msg = create_ccnc_0x161(CANPacker(DBC_NAME), can, 5, msg_161 if msg_161 is not None else _defaults("CCNC_0x161"), False, lat_active, paused, True,
-                          True, False, hud, 62, 20.0, False, False, None, passthrough_lat, camera_lfa_on, out, msg_1b5)
+                          True, False, hud, 62, 20.0, False, False, None, passthrough_lat, camera_lfa_on, out, msg_1b5, cc)
   parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], msg[2])
   parser.update([(0, [msg])])
   return parser.vl["CCNC_0x161"]
@@ -106,12 +114,14 @@ class TestCameraFaults(unittest.TestCase):
 
 
 class TestLaneChangeDash(unittest.TestCase):
-  """While openpilot steers: one green wheel + centre line, white lane lines and lane-change icons; a blinker turns the lines green and the
-  blinker side's icon green with its arrow; a car in the blind spot turns that side grey; nothing for lane changes below 20 mph."""
+  """While openpilot steers: one green wheel + centre line, white lane lines and lane-change icons; openpilot's lane change (CarControl
+  blinkers) turns the lines green and that side's icon green with its arrow; a car in the blind spot turns that side grey; no lane-change
+  icons below 20 mph."""
   LANES = {"Info_LftLnPosVal": -1.7, "Info_RtLnPosVal": 1.7, "Info_LftLnQualSta": 3, "Info_RtLnQualSta": 3}
 
-  def _out(self, v=25.0, **cs):
-    return _ccnc_0x161(lat_active=True, out=structs.CarState(vEgo=v, **cs), msg_1b5=dict(self.LANES))
+  def _out(self, v=25.0, change=None, **cs):
+    cc = structs.CarControl(leftBlinker=change == "left", rightBlinker=change == "right")
+    return _ccnc_0x161(lat_active=True, out=structs.CarState(vEgo=v, **cs), msg_1b5=dict(self.LANES), cc=cc)
 
   def test_lane_keeping_shows_one_green_wheel_and_white_lines(self):
     out = self._out()
@@ -119,23 +129,38 @@ class TestLaneChangeDash(unittest.TestCase):
     self.assertEqual((out["LANELINE_LEFT"], out["LANELINE_RIGHT"]), (2, 2))
     self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_RIGHT_ICON"], out["LCA_LEFT_ARROW"], out["LCA_RIGHT_ARROW"]), (4, 4, 0, 0))
 
-  def test_blinker_side_turns_green_with_its_arrow(self):
-    out = self._out(leftBlinker=True)
+  def test_lane_change_side_turns_green_with_its_arrow(self):
+    out = self._out(change="left", leftBlinker=True)
     self.assertEqual((out["LANELINE_LEFT"], out["LANELINE_RIGHT"]), (6, 6))
     self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_LEFT_ARROW"], out["LCA_RIGHT_ICON"], out["LCA_RIGHT_ARROW"]), (2, 2, 4, 0))
 
+  def test_drivers_blinker_without_an_openpilot_lane_change_is_plain_lane_keeping(self):
+    # Auto Lane Change off, or openpilot's lane-change state otherwise off: the blinker alone changes nothing on the dash
+    for side in ("leftBlinker", "rightBlinker"):
+      with self.subTest(side=side):
+        out = self._out(**{side: True})
+        self.assertEqual((out["LANELINE_LEFT"], out["LANELINE_RIGHT"]), (2, 2))
+        self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_RIGHT_ICON"], out["LCA_LEFT_ARROW"], out["LCA_RIGHT_ARROW"]), (4, 4, 0, 0))
+
   def test_lane_lines_slide_with_the_camera_lanes_during_a_change(self):
     msg_1b5 = dict(self.LANES, Info_LftLnPosVal=-0.4, Info_RtLnPosVal=3.0)  # the car is near the left line, crossing it
-    out = _ccnc_0x161(lat_active=True, out=structs.CarState(vEgo=25.0, leftBlinker=True), msg_1b5=msg_1b5)
+    out = _ccnc_0x161(lat_active=True, out=structs.CarState(vEgo=25.0), msg_1b5=msg_1b5, cc=structs.CarControl(leftBlinker=True))
     self.assertLess(out["LANELINE_LEFT_POSITION"], 15)
     self.assertEqual(out["LANELINE_LEFT_POSITION"] + out["LANELINE_RIGHT_POSITION"], 30)
 
   def test_blind_spot_side_is_grey(self):
-    out = self._out(rightBlinker=True, rightBlindspot=True)
+    out = self._out(change="right", rightBlinker=True, rightBlindspot=True)
     self.assertEqual((out["LCA_RIGHT_ICON"], out["LCA_LEFT_ICON"]), (1, 4))
 
-  def test_no_lane_change_picture_below_20_mph(self):
-    out = self._out(v=5.0, leftBlinker=True)
+  def test_curvature_raw_bits_are_sign_magnitude(self):
+    # the dash reads the raw bits: 1..15 left, 16..30 right (steeringAngleDeg + = left); the DBC's physical value is raw + 15 in two's complement
+    for angle, bits in ((0.0, 0), (4.5, 1), (45.0, 10), (90.0, 15), (-4.5, 16), (-45.0, 25), (-90.0, 30)):
+      with self.subTest(angle=angle):
+        out = _ccnc_0x161(lat_active=True, out=structs.CarState(vEgo=25.0, steeringAngleDeg=angle))
+        self.assertEqual(int(out["LANELINE_CURVATURE"] - 15) & 0x1F, bits)
+
+  def test_no_lane_change_icons_below_20_mph(self):
+    out = self._out(v=5.0)
     self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_RIGHT_ICON"], out["LCA_LEFT_ARROW"]), (0, 0, 0))
     self.assertEqual(out["LANELINE_LEFT"], 2)  # white: no lane change, positions stay the camera's
 
@@ -146,7 +171,7 @@ class TestLaneChangeDash(unittest.TestCase):
         self.assertTrue(0 <= l <= 30 and 0 <= r <= 30 and l + r == 30)
 
   def test_paused_is_a_grey_wheel_with_plain_lines(self):
-    out = _ccnc_0x161(paused=True, out=structs.CarState(vEgo=25.0, leftBlinker=True))
+    out = _ccnc_0x161(paused=True, out=structs.CarState(vEgo=25.0), cc=structs.CarControl(leftBlinker=True))
     self.assertEqual((out["LFA_ICON"], out["CENTERLINE"], out["LANELINE_LEFT"], out["LCA_LEFT_ICON"], out["LCA_LEFT_ARROW"]), (1, 0, 2, 0, 0))
 
   def test_lane_departure_line_is_orange(self):

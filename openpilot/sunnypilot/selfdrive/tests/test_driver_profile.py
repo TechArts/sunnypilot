@@ -55,12 +55,12 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert (p.wheel_button.long_press, p.wheel_button.hold_s) == ("genesis_mode", 1.0)
     assert p.main_button.long_press == "speed_limit_follow"
     assert dataclasses.astuple(p.red_light) == (10.0, -0.5, 80.0, 10.0, 0.3, 5.0, 3.0, 6.0, 2.0, 1.3)
-    assert dataclasses.astuple(p.stop_cue) == (True, 4.5, 25.0, -2.5)
+    assert dataclasses.astuple(p.stop_cue) == (True, 4.5, 0.5, 5.0, 25.0, -2.5, 0.3, 5.0)
     assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
     assert dataclasses.astuple(p.cues) == (True, True)
     assert dataclasses.astuple(p.alerts) == (True, True)
     assert dataclasses.astuple(p.speed_limit) == (25, 35, 55, 30, 5, 0.5)
-    assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0)
+    assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
 
@@ -70,6 +70,8 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert (red_light_alert.HOLD_TIME, red_light_alert.REARM_CLEAR_TIME, red_light_alert.BRAKE_RECENT_TIME) == (0.3, 5.0, 3.0)
     assert (red_light_alert.GAS_LIFT_TIME, red_light_alert.LATE_DECEL, red_light_alert.REACTION_TIME) == (6.0, 2.0, 1.3)
     assert (stop_cue.STOP_SIGN_MIN_SPEED, stop_cue.BRAKE_NOW_MIN_SPEED, stop_cue.BRAKE_NOW_ACCEL) == (4.5, 25 * CV.MPH_TO_MS, -2.5)
+    assert (stop_cue.STOP_SIGN_HOLD_TIME, stop_cue.STOP_SIGN_REARM_CLEAR_TIME, stop_cue.BRAKE_NOW_HOLD_TIME, stop_cue.BRAKE_NOW_REARM_CLEAR_TIME) == \
+      (0.5, 5.0, 0.3, 5.0)
     assert (e2e_alerts_helper.GO_WAIT, e2e_alerts_helper.BRAKE_GO_LOOKBACK) == (1.0, 1.0)
     assert (over_speed_alert.OVER_SPEED_HOLD_TIME, over_speed_alert.OVER_SPEED_REARM_CLEAR_TIME) == (2.0, 5.0)
     assert (gas_resume.GAS_RESUME_HOLD, gas_resume.GAS_RESUME_DECEL_TIME, gas_resume.GAS_RESUME_MAX_DECEL) == (0.5, 2.0, -0.5)
@@ -170,7 +172,7 @@ def build_consumers(p: dp.DriverProfile) -> None:
   red_light_alert.RedLightAlertHelper(True, p.red_light)
   red_ahead_not_slowing(15.0, 0.1, False, 40.0, 2.0, 3.0, False, p.red_light)
   stop_cue.StopCueHelper(True, p)
-  e2e_alerts_helper.E2EAlertsHelper(p.green_light)
+  e2e_alerts_helper.E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN), p.green_light)
   over_speed_alert.OverSpeedAlertHelper(p.over_speed).alert.step(30.0, 20.0, 10, False)
   g = GasResume(0.05, p.gas_resume)
   g.update(False, 30.0, 25.0, -1.0)
@@ -214,12 +216,14 @@ class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):
 
 NON_DEFAULT = profile_with(
   wheel_button={"long_press": "none", "hold_s": 2.0}, main_button={"long_press": "plain"},
-  red_light={"min_speed_mph": 20.0, "hold_s": 0.5}, stop_cue={"enabled": False, "brake_now_accel_mps2": -3.0},
+  red_light={"min_speed_mph": 20.0, "hold_s": 0.5},
+  stop_cue={"enabled": False, "brake_now_accel_mps2": -3.0, "stop_sign_hold_s": 0.8, "stop_sign_rearm_clear_s": 9.0, "brake_now_hold_s": 0.6,
+            "brake_now_rearm_clear_s": 7.0},
   green_light={"go_wait_s": 2.0, "brake_release_lookback_s": 0.5}, cues={"bookmark": False, "in_dashcam_mode": False},
   alerts={"quiet_silent_steer_fault": False, "quiet_brake_disengage": False},
   speed_limit={"school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
                "low_limit_max_mph": 35, "low_limit_offset_cap_mph": 0},
-  over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
+  over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0, "follow_gap_mph": 8}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
   soft_stop={"low_speed_decel_gain": 1.25, "low_speed_decel_speed_mps": 6.0})
 
 
@@ -232,8 +236,11 @@ class TestProcessWiring(OpenpilotTestCase):
     assert lp.red_light_alert_helper.cfg is p.red_light
     assert lp.stop_cue_helper.cfg is p.stop_cue and lp.stop_cue_helper.red_light is p.red_light and not lp.stop_cue_helper.enabled
     assert lp.e2e_alerts_helper.cfg is p.green_light
+    assert (lp.stop_cue_helper.stop_sign.hold_frames, lp.stop_cue_helper.stop_sign.rearm_frames) == (round(0.8 / DT_MDL), round(9.0 / DT_MDL))
+    assert (lp.stop_cue_helper.brake_now.hold_frames, lp.stop_cue_helper.brake_now.rearm_frames) == (round(0.6 / DT_MDL), round(7.0 / DT_MDL))
     assert lp.over_speed_alert_helper.alert.hold_frames == round(4.0 / DT_MDL)
     assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
+    assert lp.over_speed_alert_helper.follow_gap == 8
     assert lp.gas_resume.cfg is p.gas_resume
     assert lp.soft_stop is p.soft_stop
     # the speed_limit section reaches the vote: its school-zone detection is the only school behaviour left
@@ -261,9 +268,11 @@ class TestProcessWiring(OpenpilotTestCase):
 
   def test_selfdrived_other_brand_never_quiet(self):
     sd = SelfdriveD(CP=car.CarParams.new_message(brand="toyota"), CP_SP=custom.CarParamsSP.new_message())
-    assert sd.profile == dp.DEFAULT_PROFILE and sd.events.get_events_mapping() is not EVENTS
+    assert sd.profile == dp.DEFAULT_PROFILE
     hy = SelfdriveD(CP=car.CarParams.new_message(brand="hyundai"), CP_SP=custom.CarParamsSP.new_message())
-    assert hy.events.get_events_mapping() is EVENTS
+    for d, sound in ((sd, log.SelfdriveState.AudibleAlert.prompt), (hy, log.SelfdriveState.AudibleAlert.none)):
+      steer = d.events.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
+      assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", sound)
 
 
 class TestLoad(OpenpilotTestCase):
@@ -379,12 +388,13 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
 
   def test_alert_quieting_off_is_upstream(self):
     quiet, upstream = Events(), Events(False, False)
-    assert quiet.get_events_mapping() is EVENTS
+    steer = quiet.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
+    assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", log.SelfdriveState.AudibleAlert.none)
     steer = upstream.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
     assert steer.audible_alert == log.SelfdriveState.AudibleAlert.prompt
     disengage = upstream.get_events_mapping()[EventName.pedalPressed][ET.USER_DISABLE]
     assert disengage.audible_alert == log.SelfdriveState.AudibleAlert.disengage
-    assert EVENTS[EventName.steerTempUnavailableSilent][ET.WARNING].audible_alert == log.SelfdriveState.AudibleAlert.none  # not mutated
+    assert EVENTS[EventName.steerTempUnavailableSilent][ET.WARNING].audible_alert == log.SelfdriveState.AudibleAlert.prompt  # upstream's, untouched
 
   def test_steer_fault_window_is_upstream_without_the_takeover_filter(self):
     def window(brand, torque):

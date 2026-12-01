@@ -13,8 +13,9 @@ import pytest
 
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_HOLD,
-                                                                         BIG_DROP_CAR_HOLD, DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG)
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_HOLD, BIG_DROP_CAR_HOLD,
+                                                                         DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, SCHOOL_DROP_MEMORY,
+                                                                         SCHOOL_SIGN_MEMORY)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -55,6 +56,12 @@ class TestVoteFrame:
     assert vote(25, 25, 40, False, 45, MPH)[2]  # nav 25, OSM 40 (route 79 Nordhoff)
     assert vote(20, 25, None, True, 52, MPH)[2]  # School Crossing sign, no OSM (route 8b Sheep Creek Rd)
     assert not vote(25, 25, None, False, 25, MPH)[2]  # a plain 25 street
+
+  def test_a_lone_source_does_not_move_the_limit_in_force(self):
+    assert vote(35, 30, None, False, 43, MPH, reading=35, held=35)[0] == 35  # c3 3:24: the camera's 35 in force, the nav 30, OSM invalid
+    assert vote(55, 65, None, False, 72, MPH, reading=55, held=65)[0] == 65  # the truck 55 against the nav's 65 in force
+    assert vote(35, 30, None, False, 43, MPH, reading=35, held=40)[0] == 30  # neither in force: the nav, as before
+    assert vote(65, 45, None, False, 46, MPH, held=65)[0] == 45  # route 91 90:48: the dash lagging the nav is no reading
 
   def test_school_candidate_needs_a_school_zone_value_on_a_street(self):
     # route 91 94:16, Ronald Reagan Fwy exit: the nav 20 under OSM 65 at 40 mph is a ramp, not a school zone (nor is anything under a freeway OSM)
@@ -141,6 +148,49 @@ class TestVotePersistence:
     v = SpeedLimitVote(DT_MDL)
     run(v, 1, 65, 65, 65, 45)
     assert run(v, 1.1, 20, 20, 65, 40) == (20, False)
+
+  def test_school_sign_soon_after_the_drop_restores_the_limit_before_it(self):
+    # bf 26:33-26:46, a Sunday: a turn at 20 mph with OSM invalid, the nav (the dash with it) 40 -> 25, the School Crossing sign 4.6 s
+    # later, the camera's 35 at 26:41.6, OSM's 35 at 26:44.2: the 25 applies as a plain limit until the sign, then the street's own limit
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 40, 40, 40, 46)
+    run(v, 0.1, 40, 25, None, 20)
+    assert run(v, 4.5, 25, 25, None, 23) == (25, False)
+    run(v, 0.1, 25, 25, None, 32, sign=True)
+    assert run(v, 3.5, 25, 25, None, 34) == (40, False)
+    assert run(v, DROP_HOLD + 0.1, 35, 25, None, 35) == (35, False)
+    assert run(v, 2.5, 35, 25, 35, 38)[0] == 35
+    assert run(v, SCHOOL_SIGN_MEMORY, 35, 25, None, 40) == (35, False)  # past the zone, OSM invalid again: the nav's 25 alone does not move it
+
+  def test_a_drop_to_25_without_osm_or_a_sign_applies_at_once(self):
+    # a turn onto a 25 street OSM has no limit for (route 83 3:05): the nav's 25 after DROP_HOLD; a sign later than SCHOOL_DROP_MEMORY
+    # does not bring the 40 back
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 40, 40, None, 30)
+    assert run(v, DROP_HOLD + 0.1, 25, 25, None, 25)[0] == 25
+    run(v, SCHOOL_DROP_MEMORY, 25, 25, None, 25)
+    run(v, 0.1, 25, 25, None, 25, sign=True)
+    assert run(v, 3, 25, 25, None, 25)[0] == 25
+
+  def test_a_camera_25_osm_confirms_applies_in_a_school_zone(self):
+    # a sign reading says it: the camera's 25 with OSM's 25, the nav still 40, School Crossing
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 40, 40, 40, 30)
+    assert run(v, DROP_HOLD + 0.1, 25, 40, 25, 28, sign=True) == (25, False)
+
+  def test_the_nav_alone_does_not_override_the_cameras_sign_while_osm_is_missing(self):
+    # c3 3:24-3:28, Plummer St (35): the camera's 35 confirmed by OSM's 35, the nav 30; OSM invalid for 2 s, then 35 again
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 35, 30, 35, 39)
+    assert run(v, 2, 35, 30, None, 43) == (35, False)
+    assert run(v, 1, 35, 30, 35, 44) == (35, False)
+
+  def test_the_dash_lagging_the_navs_drop_does_not_delay_it(self):
+    # route 91 90:48-90:51, leaving the freeway at 46 mph with OSM invalid: the nav 45, the dash still 65 for 2.6 s, then 45 too
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 65, 65, None, 47)
+    assert run(v, 2.6, 65, 45, None, 46)[0] == 65
+    assert run(v, BIG_DROP_CAR_HOLD - 2.6 + 0.1, 45, 45, None, 46)[0] == 45
 
 
 def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., closing=True):
@@ -311,6 +361,8 @@ GUARDS = [
   ("offramp_30_at_46_not_before_short_hold", (65, 65, None), 30, 30, None, 46, 2.9, 65),
   # the maps agree
   ("all_three_40_at_55_applies", (65, 65, 65), 40, 40, 40, 55, 1.1, 40),
+  # c0 8:08, the 90 -> 405 connector: the nav's 35 (the dash with it: one source) under OSM's 55 at 67 mph is a ramp snap
+  ("connector_35_under_osm_55_at_67_holds", (55, 55, 55), 35, 35, 55, 67, 2.7, 55),
 ]
 
 

@@ -130,13 +130,13 @@ class TestSteerFeel(unittest.TestCase):
 
     defaults = fill({})
     self.assertEqual((defaults.hyundaiTakeoverTorque, defaults.hyundaiTakeoverReleaseTorque, defaults.hyundaiTakeoverHoldMs,
-                      defaults.hyundaiResumeAngleRateX10), (150, 100, 500, 10))
+                      defaults.hyundaiResumeAngleRateX10), (0, 100, 500, 10))
     self.assertFalse(defaults.flags & HyundaiFlagsSP.CURVE_HOLD)
 
-    custom = fill({"HyundaiTakeoverTorque": "0", "HyundaiTakeoverReleaseTorque": "80", "HyundaiTakeoverHold": "300",
+    custom = fill({"HyundaiTakeoverTorque": "150", "HyundaiTakeoverReleaseTorque": "80", "HyundaiTakeoverHold": "300",
                    "HyundaiResumeAngleRate": "5", "HyundaiCurveHold": "1"})
     self.assertEqual((custom.hyundaiTakeoverTorque, custom.hyundaiTakeoverReleaseTorque, custom.hyundaiTakeoverHoldMs,
-                      custom.hyundaiResumeAngleRateX10), (0, 80, 300, 5))
+                      custom.hyundaiResumeAngleRateX10), (150, 80, 300, 5))
     self.assertTrue(custom.flags & HyundaiFlagsSP.CURVE_HOLD)
 
     other = fill({"HyundaiTakeoverTorque": "99"}, brand="toyota")

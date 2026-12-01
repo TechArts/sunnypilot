@@ -4,6 +4,7 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import dataclasses
 from types import SimpleNamespace
 
 from openpilot.common.constants import CV
@@ -14,15 +15,17 @@ from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (
   OneShotCue, StopCueHelper, stop_sign_not_slowing, brake_now_needed, STOP_SIGN_MIN_SPEED, STOP_SIGN_HOLD_TIME,
   STOP_SIGN_REARM_CLEAR_TIME, BRAKE_NOW_MIN_SPEED, BRAKE_NOW_ACCEL, BRAKE_NOW_HOLD_TIME, BRAKE_NOW_REARM_CLEAR_TIME,
 )
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 V = 12.0
 IDX_N = 33
 
 
-def make_helper():
-  """On the test's own Params (OpenpilotTestCase isolates them), with the cue's param on."""
+def make_helper(**stop_cue):
+  """On the test's own Params (OpenpilotTestCase isolates them), with the cue's param on; stop_cue: profile keys to replace."""
   Params().put_bool("RedLightAlert", True, block=True)
-  return StopCueHelper(True)
+  profile = dataclasses.replace(DEFAULT_PROFILE, stop_cue=dataclasses.replace(DEFAULT_PROFILE.stop_cue, **stop_cue))
+  return StopCueHelper(True, profile)
 
 
 def frames(t):
@@ -170,3 +173,17 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     for _ in range(frames(2.0)):
       helper.update(sm, ev)
     self.assertEqual(ev.names, [])
+
+  def test_profile_timers_reach_the_cues(self):
+    helper = make_helper(stop_sign_hold_s=1.0, stop_sign_rearm_clear_s=2.0)
+    ev = self.events()
+    fired = [helper.update(self.sm(), ev) or helper.stop_sign_alert for _ in range(frames(1.0))]
+    self.assertEqual(fired.index(True), frames(1.0) - 1)
+    for _ in range(frames(2.0)):  # the sign flag off for the profile's 2 s re-arms the cue
+      helper.update(self.sm(sign=False), ev)
+    self.assertTrue(any(helper.update(self.sm(), ev) or helper.stop_sign_alert for _ in range(frames(1.0))))
+
+    helper = make_helper(brake_now_hold_s=0.8)
+    sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
+    fired = [helper.update(sm, ev) or helper.brake_now_alert for _ in range(frames(0.8))]
+    self.assertEqual(fired.index(True), frames(0.8) - 1)

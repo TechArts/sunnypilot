@@ -24,11 +24,10 @@ J_CRUISE_BP = [0., 10.0, 25., 40.]
 A_CRUISE_MIN = -0.5
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 
-# Below this speed the planner's own speed state may not lag the real speed by more than the margin. Under-delivered
-# small decel requests make the car stay faster than the state, so the MPC plans a stop too gently (crawl, short gap).
+# Below this speed the planner's own speed state may not lag the real speed. Under-delivered small decel requests make the car stay
+# faster than the state, so the MPC plans a stop too gently (crawl, short gap).
 # Only with openpilot longitudinal control, where the planner state is not reset to v_ego every step.
 V_DESIRED_BOUND_SPEED = 15.0
-V_DESIRED_BOUND_MARGIN = 0.0
 
 # GV70 early stop: below 1 m/s the car delivers about 0.6 of the small decel asks and the model's stop point moves ahead with the car, so
 # stops crawled 2.4-4 s at 0.4-0.7 m/s (past the line at a red) before should_stop's 0.3 m/s. Enter stopping below EARLY_STOP_SPEED once
@@ -153,17 +152,14 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
-  def _soft_stop_fix(self) -> bool:
-    return self.soft_stop_car
-
   def _bound_v_desired(self, v_ego):
-    if self._soft_stop_fix() and v_ego < V_DESIRED_BOUND_SPEED:
-      self.v_desired_filter.x = max(self.v_desired_filter.x, v_ego - V_DESIRED_BOUND_MARGIN)
+    if self.soft_stop_car and v_ego < V_DESIRED_BOUND_SPEED:
+      self.v_desired_filter.x = max(self.v_desired_filter.x, v_ego)
 
   def _low_speed_decel_gain(self, v_ego):
     # Low-speed decel feed-forward: the car delivers only part of small decel requests, so scale the published decel target by up to
     # DriverProfile.soft_stop.low_speed_decel_gain below low_speed_decel_speed_mps (full gain one m/s below, linear ramp above; 1.0 = off).
-    if not self._soft_stop_fix():
+    if not self.soft_stop_car:
       return 1.0
     frac = np.clip((self.soft_stop.low_speed_decel_speed_mps - v_ego) / 1.0, 0.0, 1.0)
     return 1.0 + (self.soft_stop.low_speed_decel_gain - 1.0) * float(frac)
@@ -242,11 +238,11 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
-    self.early_stop = (self._soft_stop_fix() and not reset_state and
+    self.early_stop = (self.soft_stop_car and not reset_state and
                        early_stop(v_ego, output_a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop))
     should_stop_now = any(should_stop for _, _, should_stop in candidates) or self.early_stop
     held = self.launch_hold
-    self.launch_hold = self.launch.update(self._soft_stop_fix() and not reset_state and self.output_should_stop, should_stop_now, v_ego,
+    self.launch_hold = self.launch.update(self.soft_stop_car and not reset_state and self.output_should_stop, should_stop_now, v_ego,
                                           sm['modelV2'], sm['radarState'].leadOne)
     if self.launch_hold != held:
       cloudlog.info(f"launch hold {'on' if self.launch_hold else 'off'} v_ego {v_ego:.2f}")

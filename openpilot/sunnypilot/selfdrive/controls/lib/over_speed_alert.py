@@ -31,7 +31,9 @@ def over_speed(v_ego: float, speed_limit: float, margin_ms: float) -> bool:
 
 
 class OverSpeedAlert:
-  """Fires once when over speed has held for hold_time, then stays silent until a clear stretch of rearm_time."""
+  """Fires once when over speed has held for hold_time, then stays silent until a clear stretch of rearm_time. A limit change restarts
+  the hold. Only a limit below the one the chime was for re-arms it at once (a new, lower road); a raise, or a flap back to that limit
+  (30 -> 35 -> 30), keeps the latch so it does not chime again within the re-arm time."""
 
   def __init__(self, hold_time: float = OVER_SPEED_HOLD_TIME, rearm_time: float = OVER_SPEED_REARM_CLEAR_TIME, dt: float = DT_MDL):
     self.hold_frames = round(hold_time / dt)
@@ -43,6 +45,7 @@ class OverSpeedAlert:
     self.hold_timer = 0
     self.clear_timer = 0
     self.limit = 0.
+    self.fired_limit = 0.  # the limit the last chime was for
 
   def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool) -> bool:
     """Advance one frame (margin 0 = off). Returns True on the frame the alert fires."""
@@ -51,15 +54,18 @@ class OverSpeedAlert:
       return False
 
     if speed_limit <= 0. or abs(speed_limit - self.limit) > LIMIT_CHANGE_EPS:
-      # the limit was lost or changed (a new road): start over, hold and re-arm latch included
-      self.reset()
+      self.hold_timer = 0
       self.limit = max(speed_limit, 0.)
+      if self.fired and 0. < speed_limit < self.fired_limit - LIMIT_CHANGE_EPS:
+        self.fired = False
+        self.clear_timer = 0
 
     over = over_speed(v_ego, speed_limit, over_speed_margin_ms(margin, is_metric))
     if not self.fired:
       self.hold_timer = self.hold_timer + 1 if over else 0
       if self.hold_timer >= self.hold_frames:
         self.fired = True
+        self.fired_limit = speed_limit
         self.hold_timer = 0
         self.clear_timer = 0
         return True
@@ -70,15 +76,13 @@ class OverSpeedAlert:
     return False
 
 
-FOLLOW_CHIME_GAP = 5  # display units: while speed-limit follow drives, the chime sits at least this far over its offset
-
-
 class OverSpeedAlertHelper:
   def __init__(self, cfg: OverSpeed = DEFAULT_PROFILE.over_speed, speed_limit_cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
     self._params = Params()
     self.frame = -1
     self.alert = OverSpeedAlert(cfg.hold_s, cfg.rearm_clear_s)
     self.freeway_margin = cfg.freeway_margin_mph
+    self.follow_gap = cfg.follow_gap_mph
     self.speed_limit_cfg = speed_limit_cfg
     self.margin = 0
     self.is_metric = False
@@ -92,8 +96,8 @@ class OverSpeedAlertHelper:
 
   def margin_for(self, speed_limit: float, follow_offset: int | None = None) -> int:
     """The param's margin, or the profile's freeway margin over a freeway limit. The param at 0 keeps the chime off everywhere.
-    follow_offset: speed-limit follow's offset in force (display units), None when not following. The chime then sits at least
-    FOLLOW_CHIME_GAP over the set speed the follow chose: never at openpilot's own speed."""
+    follow_offset: speed-limit follow's offset in force (display units), None when not following. The chime then sits at least the
+    profile's follow gap over the set speed the follow chose."""
     if self.margin <= 0:
       return self.margin
     margin = self.margin
@@ -102,7 +106,7 @@ class OverSpeedAlertHelper:
       if limit_u >= freeway_min(self.speed_limit_cfg, self.is_metric):
         margin = self.freeway_margin
     if follow_offset is not None:
-      margin = max(margin, follow_offset + FOLLOW_CHIME_GAP)
+      margin = max(margin, follow_offset + self.follow_gap)
     return margin
 
   def update(self, sm: messaging.SubMaster, speed_limit: float, events_sp: EventsSP, follow_limit: float | None = None) -> None:

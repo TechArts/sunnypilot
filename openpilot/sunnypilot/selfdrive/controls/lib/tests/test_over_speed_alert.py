@@ -117,21 +117,43 @@ class TestOverSpeedAlert(OpenpilotTestCase):
     self.assertFalse(any(out[:HOLD - 1]))
     self.assertTrue(out[HOLD - 1])
 
-  def test_limit_change_after_firing_rearms_with_fresh_hold(self):
+  def test_limit_change_after_firing_keeps_the_latch_until_rearm(self):
     a = OverSpeedAlert()
+    lim36 = 35.5 * CV.MPH_TO_MS
     self.assertTrue(any(run(a, HOLD, 46)))
-    self.assertFalse(any(run(a, HOLD + 5, 46)))  # latched
-    out = run(a, HOLD, 46, limit=35.5 * CV.MPH_TO_MS)  # the limit moves: a new road
-    self.assertFalse(any(out[:HOLD - 1]))
-    self.assertTrue(out[HOLD - 1])
+    self.assertFalse(any(run(a, HOLD + 5, 46, limit=lim36)))  # the limit moves: still latched
+    self.assertFalse(any(run(a, REARM - 1, 40, limit=lim36)))
+    run(a, 1, 40, limit=lim36)  # re-armed by the clear stretch, not by the change
+    self.assertTrue(any(run(a, HOLD, 47, limit=lim36)))
 
-  def test_outage_then_recovery_while_speeding_chimes_again(self):
+  def test_flapping_limit_chimes_once(self):
+    """c3 3:25-3:31 (29a): a lone nav 30 replaced the 35 for 3 s while the car held 44-45 mph; the old latch chimed at 3:27.2 and 3:30.3."""
     a = OverSpeedAlert()
-    self.assertTrue(any(run(a, HOLD, 46)))
-    run(a, 3, 46, limit=0.)  # brief outage
-    out = run(a, HOLD, 46)
+    lim30, lim35 = 30 * CV.MPH_TO_MS, 35 * CV.MPH_TO_MS
+    out = run(a, 50, 44.0, limit=lim35)  # under 35 + 10
+    out += run(a, round(3.0 / DT_MDL), 44.3, limit=lim30)  # 30: over 40, chimes after the hold
+    out += run(a, 2, 44.5, limit=lim35)
+    out += run(a, HOLD + 20, 45.4, limit=lim35)  # over 45 for longer than the hold
+    out += run(a, 10, 44.3, limit=lim30) + run(a, HOLD + 20, 45.4, limit=lim35)  # 30 -> 35 again
+    self.assertEqual(sum(out), 1)
+
+  def test_limit_drop_after_a_chime_chimes_again_after_the_hold(self):
+    a = OverSpeedAlert()
+    lim45, lim35 = 45 * CV.MPH_TO_MS, 35 * CV.MPH_TO_MS
+    self.assertTrue(any(run(a, HOLD, 57, limit=lim45)))
+    self.assertFalse(any(run(a, HOLD + 5, 57, limit=lim45)))  # latched
+    out = run(a, HOLD + 20, 56, limit=lim35)  # a new, lower road while still over its limit + 10
     self.assertFalse(any(out[:HOLD - 1]))
     self.assertTrue(out[HOLD - 1])
+    self.assertEqual(sum(out), 1)
+
+  def test_brief_outage_keeps_the_latch(self):
+    a = OverSpeedAlert()
+    self.assertTrue(any(run(a, HOLD, 46)))
+    run(a, 3, 46, limit=0.)
+    self.assertFalse(any(run(a, HOLD + 5, 46)))
+    run(a, REARM, 46, limit=0.)  # no limit for the re-arm time counts as clear
+    self.assertTrue(any(run(a, HOLD, 46)))
 
   def test_helper_uses_the_limit_in_force_while_a_lower_one_is_ahead(self):
     helper = helper_with(10)
@@ -192,6 +214,12 @@ class TestOverSpeedAlert(OpenpilotTestCase):
     self.assertFalse(chimes(41, True))
     self.assertTrue(chimes(42, True))
     self.assertTrue(chimes(36, False))
+
+  def test_follow_gap_from_the_profile(self):
+    lim25 = 25 * CV.MPH_TO_MS
+    self.assertEqual(helper_with(10, OverSpeed(follow_gap_mph=10)).margin_for(lim25, 11), 21)
+    self.assertEqual(helper_with(10, OverSpeed(follow_gap_mph=0)).margin_for(lim25, 11), 11)  # at the follow's own set speed
+    self.assertEqual(helper_with(10, OverSpeed(follow_gap_mph=0)).margin_for(lim25, 3), 10)  # never below the param
 
 
 if __name__ == "__main__":

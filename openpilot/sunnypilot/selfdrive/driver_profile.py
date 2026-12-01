@@ -76,8 +76,12 @@ class StopCue:
   """Camera stop-sign cue and the BRAKE! cue (also need the RedLightAlert param)."""
   enabled: bool = True
   stop_sign_min_speed_mps: float = _num(4.5, 2.0, 13.5)
+  stop_sign_hold_s: float = _num(0.5, 0.1, 1.0)
+  stop_sign_rearm_clear_s: float = _num(5.0, 1.0, 15.0)  # the sign flag must stay off this long (the camera keeps it on ~4-9 s per sign)
   brake_now_min_speed_mph: float = _num(25.0, 15.0, 50.0)
   brake_now_accel_mps2: float = _num(-2.5, -4.0, -1.5)
+  brake_now_hold_s: float = _num(0.3, 0.1, 1.0)
+  brake_now_rearm_clear_s: float = _num(5.0, 1.0, 15.0)
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,8 @@ class OverSpeed:
   rearm_clear_s: float = _num(5.0, 1.0, 30.0)
   # margin over a freeway limit (at or above speed_limit.freeway_min_mph; km/h display: 90), display units like the param; 0 = the param's margin
   freeway_margin_mph: int = _num(0, 0, 30)
+  # while speed-limit follow drives, the chime sits at least this far over the follow's offset, display units; 0 = at openpilot's own set speed
+  follow_gap_mph: int = _num(5, 0, 15)
 
 
 @dataclass(frozen=True)

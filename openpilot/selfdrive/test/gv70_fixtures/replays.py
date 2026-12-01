@@ -191,7 +191,7 @@ def simulate(name: str, profile=None) -> Output:
   out = Output()
   with _patched_params(values):
     params = FakeParams(values)
-    e2e = E2EAlertsHelper(profile.green_light)
+    e2e = E2EAlertsHelper(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), profile.green_light)
     red = RedLightAlertHelper(True, profile.red_light)
     stop = StopCueHelper(True, profile)
     over = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)

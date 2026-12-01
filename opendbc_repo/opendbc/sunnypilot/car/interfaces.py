@@ -146,7 +146,7 @@ def _initialize_custom_longitudinal_tuning(CI, CP: structs.CarParams, CP_SP: str
       CP_SP.flags |= HyundaiFlagsSP.CURVE_HOLD.value
 
     # GV70 steering takeover filter (integer units: torque, ms, deg per frame x 10); HyundaiTakeoverTorque 0 turns it off
-    CP_SP.hyundaiTakeoverTorque = int(params_dict.get("HyundaiTakeoverTorque", 150))
+    CP_SP.hyundaiTakeoverTorque = int(params_dict.get("HyundaiTakeoverTorque", 0))
     CP_SP.hyundaiTakeoverReleaseTorque = int(params_dict.get("HyundaiTakeoverReleaseTorque", 100))
     CP_SP.hyundaiTakeoverHoldMs = int(params_dict.get("HyundaiTakeoverHold", 500))
     CP_SP.hyundaiResumeAngleRateX10 = int(params_dict.get("HyundaiResumeAngleRate", 10))
