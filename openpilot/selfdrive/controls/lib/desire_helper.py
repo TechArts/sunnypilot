@@ -11,6 +11,11 @@ TurnDirection = custom.ModelDataV2SP.TurnDirection
 LANE_CHANGE_SPEED_MIN = 20 * CV.MPH_TO_MS
 LANE_CHANGE_TIME_MAX = 10.
 LANE_CHANGE_START_TIME = 0.5
+# A blinker that was on below LANE_CHANGE_SPEED_MIN, or while the wheel was turned past TURN_STEER_ANGLE_DEG, signals a turn: it starts no
+# lane change until it goes off. Lateral is not active below the blinker-pause speed, so without this the blinker held through a turn read
+# as a fresh one once the car passed 20 mph, and the driver's hand on the wheel as a nudge (route ce 3:12.4: on at 1.8 mph, wheel at 173 deg,
+# lane change started at 20.1 mph with the wheel still at 42 deg). A lane change at 20 mph or more needs a few degrees of wheel.
+TURN_STEER_ANGLE_DEG = 90.
 
 TURN_DESIRES = {
   TurnDirection.none: log.Desire.none,
@@ -28,6 +33,7 @@ class DesireHelper:
     self.alc = AutoLaneChangeController(self)
     self.lane_turn_controller = LaneTurnController(self)
     self.lane_turn_direction = TurnDirection.none
+    self.turn_signal = False
 
   @staticmethod
   def get_lane_change_direction(CS):
@@ -39,6 +45,7 @@ class DesireHelper:
     v_ego = carstate.vEgo
     one_blinker = carstate.leftBlinker != carstate.rightBlinker
     below_lane_change_speed = v_ego < LANE_CHANGE_SPEED_MIN
+    self.turn_signal = one_blinker and (self.turn_signal or below_lane_change_speed or abs(carstate.steeringAngleDeg) > TURN_STEER_ANGLE_DEG)
 
     # Lane turn controller update
     self.lane_turn_controller.update_lane_turn(blindspot_left=carstate.leftBlindspot, blindspot_right=carstate.rightBlindspot,
@@ -50,7 +57,8 @@ class DesireHelper:
       self.lane_change_direction = LaneChangeDirection.none
       self.lane_change_timer = 0.0
     else:
-      if self.lane_change_state == LaneChangeState.off and one_blinker and not self.prev_one_blinker and not below_lane_change_speed:
+      if (self.lane_change_state == LaneChangeState.off and one_blinker and not self.prev_one_blinker and not below_lane_change_speed and
+          not self.turn_signal):
         self.lane_change_state = LaneChangeState.preLaneChange
         self.lane_change_timer = 0.0
         # Initialize lane change direction to prevent UI alert flicker
@@ -72,7 +80,7 @@ class DesireHelper:
 
         self.alc.update_lane_change(blindspot_detected, edge_detected, carstate.brakePressed, torque_applied)
 
-        if not one_blinker or below_lane_change_speed:
+        if not one_blinker or below_lane_change_speed or self.turn_signal:
           self.lane_change_state = LaneChangeState.off
           self.lane_change_direction = LaneChangeDirection.none
           self.lane_change_timer = 0.0
