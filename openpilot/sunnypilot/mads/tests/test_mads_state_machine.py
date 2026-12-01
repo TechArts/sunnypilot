@@ -62,19 +62,35 @@ class TestMADSStateMachine(OpenpilotTestCase):
         assert State.disabled == self.state_machine.state
         self.clear_events()
 
-  def test_immediate_disable_is_silent_while_paused(self):
-    # the car's ACC fault at ignition off came as "TAKE CONTROL IMMEDIATELY" with MADS paused and nothing steering
+  def _immediate_disable_alerts(self, state, et, extra_events=()):
+    self.mads.selfdrive.enabled = False
+    self.mads.selfdrive.state_machine.current_alert_types = []
+    self.events_sp.add(make_event([et, ET.IMMEDIATE_DISABLE]))
+    for ev in extra_events:
+      self.events_sp.add(ev)
+    self.state_machine.state = state
+    self.state_machine.update()
+    assert State.disabled == self.state_machine.state
+    loud = ET.IMMEDIATE_DISABLE in self.mads.selfdrive.state_machine.current_alert_types
+    self.clear_events()
+    return loud
+
+  def test_immediate_disable_is_loud_while_paused_by_brake(self):
+    # a brake pause resumes by itself on release, so a disable from it must be announced
     for state in ALL_STATES:
+      if state == State.disabled:
+        continue
       for et in MAINTAIN_STATES[state]:
-        self.mads.selfdrive.enabled = False
-        self.mads.selfdrive.state_machine.current_alert_types = []
-        self.events_sp.add(make_event([et, ET.IMMEDIATE_DISABLE]))
-        self.state_machine.state = state
-        self.state_machine.update()
-        assert State.disabled == self.state_machine.state
-        loud = ET.IMMEDIATE_DISABLE in self.mads.selfdrive.state_machine.current_alert_types
-        assert loud == (state in (State.enabled, State.softDisabling, State.overriding)), state
-        self.clear_events()
+        assert self._immediate_disable_alerts(state, et), state
+
+  def test_immediate_disable_is_silent_while_paused_by_gear(self):
+    # the car's ACC fault at ignition off came as "TAKE CONTROL IMMEDIATELY" with MADS paused in P and nothing steering
+    for state in ALL_STATES:
+      if state == State.disabled:
+        continue
+      for et in MAINTAIN_STATES[state]:
+        loud = self._immediate_disable_alerts(state, et, (EventNameSP.silentWrongGear,))
+        assert loud == (state != State.paused), state
 
   def test_user_disable(self):
     for state in ALL_STATES:
