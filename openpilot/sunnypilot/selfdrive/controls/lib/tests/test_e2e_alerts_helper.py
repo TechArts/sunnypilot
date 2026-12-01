@@ -9,11 +9,16 @@ from types import SimpleNamespace
 import pytest
 
 from opendbc.car import structs
+from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.values import CAR
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, BRAKE_GO_LOOKBACK, GO_WAIT, GREEN_LIGHT_X_THRESHOLD
 
-GEAR_DRIVE = structs.CarState.GearShifter.drive
+GearShifter = structs.CarState.GearShifter
+# Hyundai's drivable gears besides drive are sport and manumatic; low raises wrongGear
+FORWARD_GEARS = [GearShifter.drive, GearShifter.sport, GearShifter.manumatic]
+NOT_FORWARD_GEARS = [GearShifter.park, GearShifter.reverse, GearShifter.neutral, GearShifter.unknown, GearShifter.low]
 GO_WAIT_FRAMES = round(GO_WAIT / DT_MDL)
 
 
@@ -36,7 +41,7 @@ class FakeEvents:
 def helper(monkeypatch):
   monkeypatch.setattr(e2e_alerts_helper, "Params", FakeParams)
   FakeParams.values = {}
-  return E2EAlertsHelper()
+  return E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
 
 
 def disable(helper, key):
@@ -46,8 +51,8 @@ def disable(helper, key):
   helper.lead_depart_alert_enabled = FakeParams().get_bool("LeadDepartAlert")
 
 
-def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0):
-  cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=GEAR_DRIVE, gasPressed=gas, brakePressed=brake)
+def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive):
+  cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=gear, gasPressed=gas, brakePressed=brake)
   lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0, vLead=lead_v)
   return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead)}
 
@@ -63,10 +68,10 @@ def run(helper, events, frames, **kw):
   return chimed
 
 
-def stop(helper, events, lead_d=None, brake=False):
+def stop(helper, events, lead_d=None, brake=False, gear=GearShifter.drive):
   """Drive, then stand still long enough for the cue to be allowed (2 s after moving), with a short model path (red light)."""
-  run(helper, events, 20, v_ego=10.0, lead_d=lead_d)
-  assert run(helper, events, round(3.0 / DT_MDL), lead_d=lead_d, brake=brake) == []
+  run(helper, events, 20, v_ego=10.0, lead_d=lead_d, gear=gear)
+  assert run(helper, events, round(3.0 / DT_MDL), lead_d=lead_d, brake=brake, gear=gear) == []
 
 
 def frames(seconds):
@@ -250,3 +255,26 @@ class TestLeadDepartNeedsAMovingLead:
     assert helper.pending_frame is None
     run(helper, events, frames(0.4), lead_d=5.5, lead_v=1.0)
     assert helper.pending_frame is not None
+
+
+class TestForwardGearOnly:
+  """Backing out of a parking spot (a lead moving away, a long path) is not a cue to drive off."""
+  @pytest.mark.parametrize("gear", FORWARD_GEARS)
+  def test_green_chimes_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, gear=gear)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, gear=gear)) == 1
+
+  @pytest.mark.parametrize("gear", FORWARD_GEARS)
+  def test_lead_depart_chimes_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6, gear=gear)
+    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear)) == 1
+
+  @pytest.mark.parametrize("gear", NOT_FORWARD_GEARS)
+  def test_no_chime_when_not_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, gear=gear)
+    assert run(helper, events, frames(5.0), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, gear=gear) == []
+    stop(helper, events, lead_d=1.6, gear=gear)
+    assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear) == []

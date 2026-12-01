@@ -7,6 +7,7 @@ See the LICENSE.md file in the root directory for more details.
 
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
+from opendbc.car.car_helpers import interfaces
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
@@ -23,7 +24,6 @@ GO_WAIT = DEFAULT_PROFILE.green_light.go_wait_s  # s, after a green / lead-depar
 BRAKE_GO_LOOKBACK = DEFAULT_PROFILE.green_light.brake_release_lookback_s  # s, a brake release this long before a trigger (or during its wait): going
 
 GearShifter = structs.CarState.GearShifter
-NOT_DRIVING_GEARS = (GearShifter.park, GearShifter.reverse, GearShifter.neutral, GearShifter.unknown)
 
 
 class E2EStates:
@@ -33,9 +33,11 @@ class E2EStates:
 
 
 class E2EAlertsHelper:
-  def __init__(self, cfg: GreenLight = DEFAULT_PROFILE.green_light):
+  def __init__(self, CP: structs.CarParams, cfg: GreenLight = DEFAULT_PROFILE.green_light):
     self.cfg = cfg
     self._params = Params()
+    # the gears that do not raise wrongGear (selfdrive/car/car_events.py)
+    self.drivable_gears = (GearShifter.drive, *interfaces[CP.carFingerprint].DRIVABLE_GEARS)
     self.frame = -1
     self.green_light_state = E2EStates.INACTIVE
     self.prev_green_light_state = E2EStates.INACTIVE
@@ -94,7 +96,7 @@ class E2EAlertsHelper:
 
     # only while stopped in a forward gear: in park or reverse (parking, backing away from a car) a 'lead departing' or a long model path
     # is not a cue to drive off
-    in_drive = CS.gearShifter not in NOT_DRIVING_GEARS
+    in_drive = CS.gearShifter in self.drivable_gears
     # universal: openpilot cruise on or off (the chime waits for the car to start moving by itself, see update())
     self.allowed = in_drive and not moving and not CS.gasPressed and not recent_moving
     self.moving = moving

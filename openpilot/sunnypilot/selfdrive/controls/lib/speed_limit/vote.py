@@ -6,8 +6,12 @@ See the LICENSE.md file in the root directory for more details.
 
 Speed-limit policy "vote" (Hyundai CCNC, GV70): the car's dash value (the nav map limit, replaced by the camera when it reads a sign), the head
 unit's nav limit and OSM vote, with guards against wrong-low values: a camera reading counts only when OSM confirms it (truck "55" and ramp
-advisories on freeways), the nav snapping to a ramp at speed loses to OSM, a big drop at speed must persist. A school zone's conditional limit
-never applies: only a clock and a school calendar could tell a school day from a holiday, so the street's own limit is used there.
+advisories on freeways), the nav snapping to a ramp at speed loses to OSM, a big drop at speed must persist. A lone source never moves a limit
+two sources agreed on: with OSM missing, the nav alone does not override the camera's reading in force. A school zone's conditional limit is
+not used where the vote recognizes one (a School Crossing sign, or a much higher OSM): only a clock and a school calendar could tell a school
+day from a holiday, so the street's own limit is used there (OSM's, else the camera's reading of it, else the one before the zone). The nav's
+school 25 with neither (no OSM, the sign not seen yet) applies as a plain limit; a sign soon after that drop restores the limit before it, so
+a missed school zone costs a short slow-down, never extra speed on a 25 street.
 
 Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
 openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
@@ -21,6 +25,8 @@ from openpilot.common.constants import CV
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit
 
 SCHOOL_SIGN_MEMORY = 30.  # s a "School Crossing" sign keeps a school-zone candidate alive
+SCHOOL_DROP_MEMORY = 8.  # s after the car's value drops a School Crossing sign restores the limit before the drop (the camera saw the sign
+                         # 0-4.6 s after the nav's 25 at the routes' school zones)
 
 RAISE_HOLD = 2.  # s an increase must persist
 DROP_HOLD = 1.  # s a decrease must persist
@@ -66,9 +72,11 @@ def _units(v: float, u: Units) -> int | None:
   return int(round(v / u.to_ms)) if v > 0. else None
 
 
-def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v_ego: int, u: Units) -> tuple[int | None, bool, bool]:
+def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v_ego: int, u: Units,
+         reading: int | None = None, held: int | None = None) -> tuple[int | None, bool, bool]:
   """One frame's (limit, from_map, school_zone) in display units, before persistence. school_zone: the car's value is a school zone's
-  conditional limit, which the caller replaces with the street's own limit."""
+  conditional limit, which the caller replaces with the street's own limit. reading: the dash value when it is a sign the camera read
+  (SpeedLimitVote.reading), else None; held: the limit in force."""
   car = nav if nav is not None else dash
   if car is None:
     return osm, osm is not None, False
@@ -80,6 +88,8 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
     return car, False, True
   if camera_confirmed:
     return dash, False, False  # the camera's sign, confirmed by OSM
+  if osm is None and reading is not None and held == reading:
+    return reading, False, False  # the nav alone against the camera's reading in force: no OSM to break the tie, so the limit stays
   if osm is None or car == osm:
     return car, False, False
   if car <= osm - u.disagree and v_ego > u.fast:
@@ -98,6 +108,14 @@ class SpeedLimitVote:
     self.pending: int | None = None  # the limit waiting to persist
     self.pending_time = 0.
     self.school_sign_age = SCHOOL_SIGN_MEMORY + 1.
+    self.car_last: int | None = None  # the car's last value (display units)
+    self.car_drop_age = SCHOOL_DROP_MEMORY + 1.  # s since the car's value last fell by Units.disagree or more
+    self.drop_base: tuple[int | None, bool] = (None, False)  # the applied limit (and from_map) when it did
+    self.zone_base: tuple[int | None, bool] | None = None  # drop_base, while the school zone its sign marked lasts
+    self.dash_last: int | None = None
+    # the dash value while it is a sign the camera read: it left the nav's value by itself (the dash changing; the nav changing while the
+    # dash keeps the old value is the dash lagging it, up to 2.6 s) or OSM confirmed it; None while the dash shows the nav's own limit
+    self.reading: int | None = None
     self.ahead_decel = cfg.limit_ahead_decel_mps2
     self.ahead: tuple[int, int] | None = None  # (OSM's lower limit ahead, the limit before it) being slowed for
     self.ahead_distance = 0.  # m to its start, 0 once reached
@@ -152,11 +170,34 @@ class SpeedLimitVote:
     u = KPH if is_metric else self.mph
     self.school_sign_age = 0. if school_sign else self.school_sign_age + self.dt
     d, n, o, v = _units(dash, u), _units(nav, u), _units(osm, u), int(round(v_ego / u.to_ms))
-    cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY, v, u)
-    low = self._limit_ahead(n if n is not None else d, o, _units(ahead, u), ahead_dist, v_ego, u)
+    car = n if n is not None else d
+    dropped = car is not None and self.car_last is not None and self.car_last - car >= u.disagree
+    if dropped:
+      self.car_drop_age, self.drop_base = 0., (self.applied, self.applied_from_map)
+    else:
+      self.car_drop_age += self.dt
+    self.car_last = car if car is not None else self.car_last
+    if d is None or n is None or d == n:
+      self.reading = None
+    elif d != self.dash_last or d == o:
+      self.reading = d
+    self.dash_last = d
+    cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY, v, u, self.reading, self.applied)
+    low = self._limit_ahead(car, o, _units(ahead, u), ahead_dist, v_ego, u)
 
-    if school:  # the street's own limit: OSM's, else the one before the zone
-      cand, from_map = (o, True) if o is not None else (self.applied, self.applied_from_map)
+    if not school:
+      self.zone_base = None
+    else:  # the street's own limit: OSM's, else a sign the camera read above the zone's limit, else the one before the zone
+      if self.zone_base is None and school_sign and self.car_drop_age <= SCHOOL_DROP_MEMORY:
+        self.zone_base = self.drop_base  # the zone's 25 already applied as a plain limit: the one before it
+      if o is not None:
+        cand, from_map = o, True
+      elif self.reading is not None and self.reading > u.school_max:
+        cand, from_map = self.reading, False
+      elif self.zone_base is not None and self.zone_base[0] is not None:
+        cand, from_map = self.zone_base
+      else:
+        cand, from_map = self.applied, self.applied_from_map
 
     if low is not None and cand is not None and cand > low:
       cand, from_map = low, True

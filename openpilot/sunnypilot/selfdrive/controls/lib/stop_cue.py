@@ -20,14 +20,14 @@ _RL = DEFAULT_PROFILE.red_light
 
 # Stop sign cue: the Hyundai camera flags a stop sign (carStateSP.cameraStopSign) and the car is not slowing down for it
 STOP_SIGN_MIN_SPEED = _D.stop_sign_min_speed_mps  # m/s, no cue below this
-STOP_SIGN_HOLD_TIME = 0.5               # s, the car must keep not slowing this long before the cue fires
-STOP_SIGN_REARM_CLEAR_TIME = 5.0        # s, the sign flag must stay off this long to re-arm (the flag stays on ~4-9 s per sign)
+STOP_SIGN_HOLD_TIME = _D.stop_sign_hold_s  # s, the car must keep not slowing this long before the cue fires
+STOP_SIGN_REARM_CLEAR_TIME = _D.stop_sign_rearm_clear_s  # s, the sign flag must stay off this long to re-arm
 
 # Brake now: the model asks for a hard stop that the driver has to start (a late red light)
 BRAKE_NOW_MIN_SPEED = _D.brake_now_min_speed_mph * CV.MPH_TO_MS  # m/s, no cue below this
 BRAKE_NOW_ACCEL = _D.brake_now_accel_mps2  # m/s^2, the model's requested accel must be below this
-BRAKE_NOW_HOLD_TIME = 0.3                # s, condition must hold this long before the cue fires
-BRAKE_NOW_REARM_CLEAR_TIME = 5.0         # s, condition must stay clear this long to re-arm after a cue
+BRAKE_NOW_HOLD_TIME = _D.brake_now_hold_s  # s, condition must hold this long before the cue fires
+BRAKE_NOW_REARM_CLEAR_TIME = _D.brake_now_rearm_clear_s  # s, condition must stay clear this long to re-arm after a cue
 
 
 def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = _D,
@@ -88,8 +88,8 @@ class StopCueHelper:
     self.enabled = self.cfg.enabled and self._params.get_bool("RedLightAlert")
     self.openpilot_longitudinal = openpilot_longitudinal
 
-    self.stop_sign = OneShotCue(STOP_SIGN_HOLD_TIME, STOP_SIGN_REARM_CLEAR_TIME)
-    self.brake_now = OneShotCue(BRAKE_NOW_HOLD_TIME, BRAKE_NOW_REARM_CLEAR_TIME)
+    self.stop_sign = OneShotCue(self.cfg.stop_sign_hold_s, self.cfg.stop_sign_rearm_clear_s)
+    self.brake_now = OneShotCue(self.cfg.brake_now_hold_s, self.cfg.brake_now_rearm_clear_s)
     self.stop_sign_alert = False
     self.brake_now_alert = False
 

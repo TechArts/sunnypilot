@@ -68,10 +68,6 @@ def user_soft_disable_alert(alert_text_2: str) -> AlertCallbackType:
     return UserSoftDisableAlert(alert_text_2)
   return func
 
-def pedal_pressed_disengage_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  # braking is the driver's choice: it still disengages, without the chime. The accelerator (DisengageOnAccelerator) and regen keep theirs
-  return EngagementAlert(AudibleAlert.none if CS.brakePressed else AudibleAlert.disengage)
-
 def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   branch = get_short_branch()  # Ensure get_short_branch is cached to avoid lags on startup
   if "REPLAY" in os.environ:
@@ -343,7 +339,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "Steering Assist Temporarily Unavailable",
       "",
       AlertStatus.userPrompt, AlertSize.small,
-      Priority.LOW, VisualAlert.none, AudibleAlert.none, 1.8),
+      Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8),
   },
 
   EventName.driverDistracted1: {
@@ -537,7 +533,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.pedalPressed: {
-    ET.USER_DISABLE: pedal_pressed_disengage_alert,
+    ET.USER_DISABLE: EngagementAlert(AudibleAlert.disengage),
     ET.NO_ENTRY: NoEntryAlert("Pedal Pressed",
                               visual_alert=VisualAlert.brakePressed),
   },
@@ -912,25 +908,31 @@ if HARDWARE.get_device_type() == 'mici':
     },
   })
 
-# The fork quiets these two alerts (EVENTS above). selfdrived keeps upstream's for other brands and when DriverProfile.alerts turns quieting off.
-UPSTREAM_ALERTS: dict[int, tuple[str, Alert | AlertCallbackType]] = {
+
+def pedal_pressed_disengage_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # braking is the driver's choice: it still disengages, without the chime. The accelerator (DisengageOnAccelerator) and regen keep theirs
+  return EngagementAlert(AudibleAlert.none if CS.brakePressed else AudibleAlert.disengage)
+
+
+# DriverProfile.alerts quiets these two over upstream's EVENTS (selfdrived turns it on for Hyundai only). Kept out of EVENTS so upstream merges don't
+# conflict there.
+QUIET_ALERTS: dict[int, tuple[str, Alert | AlertCallbackType]] = {
   EventName.steerTempUnavailableSilent: (ET.WARNING, Alert(
     "Steering Assist Temporarily Unavailable",
     "",
     AlertStatus.userPrompt, AlertSize.small,
-    Priority.LOW, VisualAlert.steerRequired, AudibleAlert.prompt, 1.8)),
-  EventName.pedalPressed: (ET.USER_DISABLE, EngagementAlert(AudibleAlert.disengage)),
+    Priority.LOW, VisualAlert.none, AudibleAlert.none, 1.8)),
+  EventName.pedalPressed: (ET.USER_DISABLE, pedal_pressed_disengage_alert),
 }
 
 
 def events_mapping(quiet_silent_steer_fault: bool, quiet_brake_disengage: bool) -> dict[int, dict[str, Alert | AlertCallbackType]]:
-  upstream = [e for e, quiet in ((EventName.steerTempUnavailableSilent, quiet_silent_steer_fault), (EventName.pedalPressed, quiet_brake_disengage))
-              if not quiet]
-  if not upstream:
+  quiet = [e for e, on in ((EventName.steerTempUnavailableSilent, quiet_silent_steer_fault), (EventName.pedalPressed, quiet_brake_disengage)) if on]
+  if not quiet:
     return EVENTS
   mapping = dict(EVENTS)
-  for e in upstream:
-    et, alert = UPSTREAM_ALERTS[e]
+  for e in quiet:
+    et, alert = QUIET_ALERTS[e]
     mapping[e] = {**EVENTS[e], et: alert}
   return mapping
 
