@@ -61,66 +61,6 @@ def early_stop(v_ego, a_target, model, lead, active=False) -> bool:
               np.interp(EARLY_STOP_DIST_T, ModelConstants.T_IDXS, model.position.x) < dist)
 
 
-# GV70 launch hold: from a stop, the model's plan can flip to "go" while the light is still red. Two logged cases, no car ahead: route 66
-# 3:36.6 (old build, video: red the whole time) and bf 28:41.7 (2026-11-29, Pop v2: the car rolled, the driver braked at 4 mph). In both
-# the rest of the model's output did not back the plan:
-# - its driver prediction (meta.disengagePredictions gasPressProbs / brakePressProbs index 0: the chance a driver would be pressing the gas /
-#   the brake now): bf stayed at gas 0.11-0.22 / brake 0.55-0.64 until the car had rolled (66 agreed: gas 0.69 / brake 0.13);
-# - its lead hypothesis (leadsV3[0], whatever its prob), the traffic ahead: under 1 m/s in both, where at greens it moves at 2.6-5 m/s.
-# At the 14 logged no-lead starts the driver let run (routes 48-c0, three models) both agreed within 0.24-0.79 s of the plan's go with the
-# car still at a standstill on 13; on c0 28:12.7 the traffic gate never did before the driver's own gas at +0.74 s. So a stop is only left
-# once both agree. A radar lead within LAUNCH_LEAD_DIST pulling away at LAUNCH_LEAD_SPEED is a go of its own (the MPC follows it), but only
-# after LAUNCH_CONFIRM_TIME in a row: at a standstill radard takes the closest radar track without the model's confirmation, and one noisy
-# frame of a stationary target must not end the hold (it never latches again). The model's agreement is not debounced: its margins at the
-# logged reds are wide, and at greens it wavers around the gates while the car pulls away (b2 18:18). The driver's gas press overrides at
-# once (long control off). Study: the driver's notes, tools/analysis/oneoff/launch_confidence.py.
-LAUNCH_SPEED = 0.3
-LAUNCH_GAS_PROB = 0.4
-LAUNCH_BRAKE_PROB = 0.3
-LAUNCH_AHEAD_SPEED = 2.0
-LAUNCH_LEAD_DIST = 15.0
-LAUNCH_LEAD_SPEED = 0.5
-LAUNCH_CONFIRM_TIME = 0.3
-
-
-def model_agrees_to_go(model) -> bool:
-  """The rest of the model backs its plan's start: a driver would be pressing the gas, not the brake, and the traffic ahead moves.
-  A model without these outputs keeps the plain plan."""
-  pred = model.meta.disengagePredictions
-  if not len(pred.gasPressProbs) or not len(pred.brakePressProbs) or not len(model.leadsV3) or not len(model.leadsV3[0].v):
-    return True
-  return bool(pred.gasPressProbs[0] >= LAUNCH_GAS_PROB and pred.brakePressProbs[0] <= LAUNCH_BRAKE_PROB and
-              model.leadsV3[0].v[0] >= LAUNCH_AHEAD_SPEED)
-
-
-def lead_pulling_away(lead) -> bool:
-  return bool(lead.present and lead.dRel < LAUNCH_LEAD_DIST and lead.vLead >= LAUNCH_LEAD_SPEED)
-
-
-def launch_hold(v_ego, model, lead) -> bool:
-  """True while a start from a stop waits for the rest of the model, or a lead pulling away, to back its plan to go (one frame)."""
-  return v_ego < LAUNCH_SPEED and not lead_pulling_away(lead) and not model_agrees_to_go(model)
-
-
-class LaunchHold:
-  """launch_hold() over time: the model's agreement releases at once, a lead pulling away after LAUNCH_CONFIRM_TIME in a row. Only
-  extends a stop that was already held (stopped_before: the previous output shouldStop), so once released it does not latch again."""
-
-  def __init__(self, dt):
-    self.dt = dt
-    self.active = False
-    self.lead_t = 0.0
-
-  def update(self, stopped_before, stop_now, v_ego, model, lead) -> bool:
-    if not stopped_before or stop_now or v_ego >= LAUNCH_SPEED or model_agrees_to_go(model):
-      self.lead_t = 0.0
-      self.active = False
-      return False
-    self.lead_t = self.lead_t + self.dt if lead_pulling_away(lead) else 0.0
-    self.active = self.lead_t < LAUNCH_CONFIRM_TIME - 1e-6
-    return self.active
-
-
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, dt):
   target_accel = np.clip(v_cruise - v_ego, A_CRUISE_MIN, ACCEL_MAX)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
@@ -145,8 +85,6 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.output_a_target = init_a
     self.output_should_stop = False
     self.early_stop = False
-    self.launch = LaunchHold(dt)
-    self.launch_hold = False
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -240,14 +178,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.early_stop = (self.soft_stop_car and not reset_state and
                        early_stop(v_ego, output_a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop))
-    should_stop_now = any(should_stop for _, _, should_stop in candidates) or self.early_stop
-    held = self.launch_hold
-    self.launch_hold = self.launch.update(self.soft_stop_car and not reset_state and self.output_should_stop, should_stop_now, v_ego,
-                                          sm['modelV2'], sm['radarState'].leadOne)
-    if self.launch_hold != held:
-      cloudlog.info(f"launch hold {'on' if self.launch_hold else 'off'} v_ego {v_ego:.2f}")
-    self.output_should_stop = should_stop_now or self.launch_hold
-    self.output_a_target = np.clip(output_a_target, ACCEL_MIN, 0.0 if self.launch_hold else ACCEL_MAX)
+    self.output_should_stop = any(should_stop for _, _, should_stop in candidates) or self.early_stop
+    self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
 
