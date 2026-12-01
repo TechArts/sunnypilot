@@ -3,11 +3,20 @@ from types import SimpleNamespace
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper, LaneChangeState, TURN_STEER_ANGLE_DEG
+from openpilot.sunnypilot.selfdrive.controls.lib.auto_lane_change import AutoLaneChangeMode
 
 
 def cs(mph, left=False, right=False, angle=0.0, torque=0.0):
   return SimpleNamespace(vEgo=mph * CV.MPH_TO_MS, leftBlinker=left, rightBlinker=right, steeringAngleDeg=angle, steeringTorque=torque,
                          steeringPressed=torque != 0.0, leftBlindspot=False, rightBlindspot=False, brakePressed=False)
+
+
+def nudgeless():
+  # the driver's setting: auto lane change after one second, no nudge
+  dh = DesireHelper()
+  dh.alc.update_params = lambda: None
+  dh.alc.lane_change_set_timer = AutoLaneChangeMode.ONE_SECOND
+  return dh
 
 
 def run(dh, states, lateral_active=True):
@@ -46,3 +55,33 @@ class TestTurnSignal(OpenpilotTestCase):
     assert dh.lane_change_state == LaneChangeState.off
     run(dh, [cs(30)] * 2)
     assert run(dh, [cs(30, left=True)] * 2 + [cs(30, left=True, angle=3, torque=250)] * 2) == LaneChangeState.laneChangeStarting
+
+  def test_turn_from_a_stop_nudgeless(self):
+    dh = nudgeless()
+    turn = [cs(2, left=True)] * 20 + [cs(10, left=True, angle=170)] * 20 + [cs(21, left=True, angle=40)] * 40
+    assert run(dh, turn, below_20_paused) == LaneChangeState.off
+
+  def test_nudgeless_lane_change_at_speed(self):
+    dh = nudgeless()
+    run(dh, [cs(35)] * 2)
+    assert run(dh, [cs(35, left=True)] * 25) == LaneChangeState.laneChangeStarting  # after the one-second wait, no nudge
+
+  def test_slowing_below_20_with_the_blinker_on_needs_a_new_blinker(self):
+    # in traffic: blinker held while the car drops below 20 mph and speeds up again: like a turn, it needs the blinker off and on again
+    dh = DesireHelper()
+    run(dh, [cs(25)] * 2)
+    states = [cs(25, left=True)] * 2 + [cs(15, left=True)] * 10 + [cs(25, left=True, angle=3, torque=250)] * 10
+    assert run(dh, states, below_20_paused) == LaneChangeState.off
+    run(dh, [cs(25)] * 2)
+    assert run(dh, [cs(25, left=True)] * 2 + [cs(25, left=True, angle=3, torque=250)] * 2) == LaneChangeState.laneChangeStarting
+
+  def test_wheel_past_the_angle_during_the_lane_change_ends_off(self):
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(30, left=True)] * 2 + [cs(30, left=True, angle=3, torque=250)] * 2)
+    assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+    seen = set()
+    for _ in range(40):
+      dh.update(cs(25, left=True, angle=TURN_STEER_ANGLE_DEG + 20), True, 0.0)
+      seen.add(dh.lane_change_state)
+    assert dh.lane_change_state == LaneChangeState.off
+    assert LaneChangeState.preLaneChange not in seen
