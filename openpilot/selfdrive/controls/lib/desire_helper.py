@@ -13,8 +13,8 @@ LANE_CHANGE_TIME_MAX = 10.
 LANE_CHANGE_START_TIME = 0.5
 # A blinker that was on below LANE_CHANGE_SPEED_MIN, or while the wheel was turned past TURN_STEER_ANGLE_DEG, signals a turn: it starts no
 # lane change until it goes off. Lateral is not active below the blinker-pause speed, so without this the blinker held through a turn read
-# as a fresh one once the car passed 20 mph, and the driver's hand on the wheel as a nudge (route ce 3:12.4: on at 1.8 mph, wheel at 173 deg,
-# lane change started at 20.1 mph with the wheel still at 42 deg). A lane change at 20 mph or more needs a few degrees of wheel.
+# as a fresh one once the car passed 20 mph, and the driver's hand on the wheel as a nudge. A lane change at 20 mph or more needs a few
+# degrees of wheel (90 deg is a ~28 m radius, about the lateral limit at 20 mph).
 TURN_STEER_ANGLE_DEG = 90.
 
 TURN_DESIRES = {
@@ -93,7 +93,7 @@ class DesireHelper:
 
         if lane_change_prob < 0.02 and self.lane_change_timer >= LANE_CHANGE_START_TIME:
           self.lane_change_timer = 0.0
-          if one_blinker:
+          if one_blinker and not self.turn_signal:
             self.lane_change_state = LaneChangeState.preLaneChange
             self.lane_change_direction = self.get_lane_change_direction(carstate)
           else:
