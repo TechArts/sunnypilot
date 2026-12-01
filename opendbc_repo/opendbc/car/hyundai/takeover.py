@@ -60,6 +60,12 @@ OPPOSE_RELEASE = 100  # opposing torque (curve sign) that blocks the release and
 ALONG_BASE = 300  # beyond-push clause: along-turn torque >= ALONG_BASE + ALONG_PER_A * a ...
 ALONG_PER_A = 150
 BEYOND_DEG = 3.0  # ... and the wheel at least this far past the model's angle in the push direction
+# The per-load bar was set on town curves (0.5-2 m/s^2). At speed the load estimate (no slip factor) runs high, so the bar climbs past what a hand
+# steering deeper pushes: at 24 m/s the model asked 25 deg (3.7 m/s^2 by the curvature), the wheel went to 36-44 deg under 1000-1250 along-turn
+# torque, the bar was 1540-1690, the request stayed ACTIVE 11-17 deg behind the wheel and the EPS faulted (AciFltSig_Lv2 2, then the camera's
+# FAULT_*). A wheel this far past the model is the driver steering, whatever the load: the base torque is enough. Once paused that way, the pause holds
+# until the wheel is back within BEYOND_DEG of the model (or the push drops), so it never releases into the same fight.
+BEYOND_FAR_DEG = 8.0
 
 # Route 3a 1:31.3, 1:32.6, 1:35.1, 1:47.1 (6-7 mph, wheel 200-310 deg, hand torque 250-520 along the turn): the curve rule above let ACTIVE frames
 # (gain 0.03, request = wheel) through under a holding hand and the EPS faulted (AciFltSig_Lv2 = 2, then the camera's FAULT_*), 4 of 4 times.
@@ -98,6 +104,7 @@ class TakeoverFilter:
     self.curve_hold = curve_hold and angle_to_lat_accel > 0.0
     self.hold_load = 0.0  # v^2 * |desired| * k, the model's lateral demand (gain floor input)
     self.opposing = False  # in a curve and the hand pulls against the turn by OPPOSE_RELEASE or more
+    self.far = False  # this pause started on a push BEYOND_FAR_DEG past the model: it holds until the wheel is back within BEYOND_DEG
 
   @property
   def enabled(self) -> bool:
@@ -113,14 +120,17 @@ class TakeoverFilter:
   def _reset(self):
     self.paused = False
     self.resuming = False
+    self.far = False
     self.grab_frames = self.release_frames = self.resume_frames = self.bind_frames = self.unsendable_frames = 0
 
   @staticmethod
   def guard_active(angle: float, v_ego: float) -> bool:
     return v_ego < GUARD_SPEED and abs(angle) > GUARD_ANGLE
 
-  def update(self, torque: float, pressed: bool, fault: bool, v_ego: float, angle: float, desired: float, lat_active: bool) -> bool:
-    """Once per frame, with the model's (filtered) desired angle. Returns True while steering is paused."""
+  def update(self, torque: float, pressed: bool, fault: bool, v_ego: float, angle: float, desired: float, lat_active: bool,
+             model: float | None = None) -> bool:
+    """Once per frame, with the model's (filtered) desired angle. model is the unfiltered one: how far the wheel is past it decides a push beyond
+    the model (the controller resets its filter to the wheel while paused, so the filtered angle reads the wheel there). Returns True while paused."""
     if not self.enabled:
       return False
 
@@ -183,11 +193,16 @@ class TakeoverFilter:
     if self.strict or self.step_capped(angle, v_ego):
       turn = 0  # a hand on the wheel in the guard region is never "holding the curve"
 
+    far = False
     if turn == 0:
       grab = abs(torque) >= self.enter_torque
       press = pressed
     else:
-      beyond = along >= ALONG_BASE + ALONG_PER_A * load and (angle - desired) * turn >= BEYOND_DEG
+      # the request follows the filtered angle, so that is what the wheel is past while steering; paused, the controller resets its filter to
+      # the wheel, so the unfiltered model angle is the reference there
+      over = (angle - (model if self.paused and model is not None else desired)) * turn
+      far = along >= ALONG_BASE and over >= (BEYOND_DEG if self.far else BEYOND_FAR_DEG)
+      beyond = far or (along >= ALONG_BASE + ALONG_PER_A * load and over >= BEYOND_DEG)
       grab = along <= -self.enter_torque or beyond
       press = pressed and along < 0  # steeringPressed from along-turn torque is the driver holding the curve
     self.grab_frames = self.grab_frames + 1 if grab else 0
@@ -198,6 +213,7 @@ class TakeoverFilter:
         self.paused = True
         self.resuming = False
         self.release_frames = 0
+        self.far = far and self.grab_frames >= ENTER_FRAMES
     else:
       if turn == 0:
         calm = abs(torque) < self.release_torque and not pressed
@@ -212,6 +228,7 @@ class TakeoverFilter:
         self.paused = False
         self.resuming = True
         self.resume_frames = RESUME_FRAMES
+        self.far = False
 
     if self.resuming:
       self.resume_frames = max(0, self.resume_frames - 1)

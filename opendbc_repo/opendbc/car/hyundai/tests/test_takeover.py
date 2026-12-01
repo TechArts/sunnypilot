@@ -376,6 +376,25 @@ class TestControllerTakeover(unittest.TestCase):
     self.assertFalse(outputs[True][0])
     self.assertGreater(outputs[True][1], 0)
 
+  def test_far_beyond_push_holds_one_pause_in_controller(self):
+    # 10 m/s: the paused controller resets its angle filter to the wheel, so only the unfiltered model angle shows the wheel 12 deg past it.
+    # A steady push is one pause with no ACTIVE frame until the wheel is back near the model, then the resume.
+    cc, cs = _carcontroller(150, curve_hold=True)
+    for _ in range(50):
+      self._update(cc, cs, 0.0, angle_cmd=30.0, angle=30.0)
+    onsets, active, was = 0, 0, False
+    for _ in range(500):
+      act = self._update(cc, cs, 400.0, angle_cmd=30.0, angle=42.0)
+      onsets += cc.takeover.paused and not was
+      was = cc.takeover.paused
+      active += act.torqueOutputCan > 0 and cc.takeover.paused is False
+    self.assertEqual(onsets, 1)
+    self.assertTrue(cc.takeover.paused)
+    self.assertLessEqual(active, ENTER_FRAMES)
+    for _ in range(100):
+      self._update(cc, cs, 400.0, angle_cmd=30.0, angle=31.0)
+    self.assertFalse(cc.takeover.paused)
+
 
 K = 1.0 / (15.2 * 2.875 * 57.2958)  # deg -> m/s^2 per (m/s)^2, as the controller computes it
 
@@ -519,6 +538,52 @@ class TestCurveTakeover(unittest.TestCase):
     self.assertTrue(self.curve(make_curve(), ENTER_FRAMES, 700, angle=20.5, desired=17.0)[-1])
     self.assertTrue(self.curve(make_curve(), ENTER_FRAMES, -700, angle=-20.5, desired=-17.0)[-1])
     self.assertFalse(any(self.curve(make_curve(), 50, 700, angle=13.5, desired=17.0)))  # wheel short of the model, not past it
+
+  def test_far_beyond_push_pauses_whatever_the_load(self):
+    # route c0 8:16: 24 m/s, model 25 deg, wheel 36 deg under 1196 along-turn torque; a = 24^2 * 36 * K = 8.2 -> load bar 1530
+    hi = {"v": 24.0, "desired": 25.0}
+    self.assertTrue(self.curve(make_curve(), ENTER_FRAMES, 1196, angle=36.0, **hi)[-1])
+    self.assertTrue(self.curve(make_curve(), ENTER_FRAMES, -1196, angle=-36.0, v=24.0, desired=-25.0)[-1])
+    self.assertFalse(any(self.curve(make_curve(), 50, 1196, angle=32.0, **hi)))  # 7 deg past: the load bar still applies
+    self.assertFalse(any(self.curve(make_curve(), 50, 250, angle=36.0, **hi)))  # below the base torque: EPS lag, not a push
+    self.assertFalse(any(self.curve(make_curve(), 50, 1196, angle=14.0, **hi)))  # 11 deg short of the model, not past it
+
+  def test_far_beyond_push_blocks_the_release(self):
+    f = make_curve()
+    self.curve(f, 10, -300)
+    self.assertTrue(all(self.curve(f, 200, 400, angle=26.0, desired=17.0)))  # 9 deg past the model at 400 along: below the load bar, still a push
+    self.assertTrue(all(self.curve(f, 5, 400, angle=17.0, desired=17.0)))  # the 9 deg step back reads as a fast wheel for the rate window
+    self.assertFalse(self.curve(f, 50, 400, angle=17.0, desired=17.0)[-1])
+
+  def test_far_beyond_pause_holds_until_the_wheel_is_near_the_model(self):
+    for sign in (1, -1):
+      f = make_curve()
+      kw = {"v": 24.0, "desired": 25.0 * sign}
+      self.assertTrue(self.curve(f, ENTER_FRAMES, 1000 * sign, angle=34.0 * sign, **kw)[-1])  # 9 deg past
+      self.assertTrue(all(self.curve(f, 200, 1000 * sign, angle=32.5 * sign, **kw)))  # 7.5 deg past: still the driver's push
+      self.assertTrue(all(self.curve(f, 10, 1000 * sign, angle=27.5 * sign, **kw)))
+      self.assertFalse(self.curve(f, 60, 1000 * sign, angle=27.5 * sign, **kw)[-1])  # within 3 deg: releases after the hold
+
+  def test_far_beyond_pause_releases_when_the_push_drops(self):
+    f = make_curve()
+    kw = {"v": 24.0, "desired": 25.0}
+    self.curve(f, ENTER_FRAMES, 1000, angle=34.0, **kw)
+    self.assertTrue(f.paused)
+    self.assertFalse(self.curve(f, 60, 250, angle=34.0, **kw)[-1])  # 9 deg past under 250: below the base torque, a resting hand
+
+  def test_only_a_far_pause_holds_to_three_degrees(self):
+    # an opposing grab, then a hand along the turn with the wheel 4 deg past: the load bar (583) is not met, so it releases after the hold time
+    f = make_curve()
+    self.curve(f, 10, -300)
+    self.assertTrue(f.paused)
+    self.assertTrue(all(self.curve(f, 49, 400, angle=21.0, desired=17.0)))
+    self.assertFalse(self.curve(f, 1, 400, angle=21.0, desired=17.0)[-1])
+
+  def test_while_steering_the_wheel_is_measured_against_the_filtered_angle(self):
+    # the request follows the filtered angle; the model running ahead of it (unwinding a curve) is no push by the driver
+    f = make_curve()
+    paused = [f.update(320, False, False, 8.0, 40.0, 40.0, True, 31.0) for _ in range(ENTER_FRAMES)]
+    self.assertFalse(any(paused))
 
   def test_curve_release_while_holding_along_the_turn(self):
     # latched pause at a = 1.75 (v 15, 19.5 deg) with 490 along-turn torque, the hand holds the curve: ends after the hold time, also pressed

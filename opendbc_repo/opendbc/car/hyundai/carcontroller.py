@@ -201,13 +201,13 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     else:
       v_ego_raw = CS.out.vEgoRaw
       self.panda_check.add_speed(v_ego_raw)
-      desired_angle = float(np.clip(actuators.steeringAngleDeg, -self.params.ANGLE_LIMITS.STEER_ANGLE_MAX, self.params.ANGLE_LIMITS.STEER_ANGLE_MAX))
+      model_angle = float(np.clip(actuators.steeringAngleDeg, -self.params.ANGLE_LIMITS.STEER_ANGLE_MAX, self.params.ANGLE_LIMITS.STEER_ANGLE_MAX))
 
       self.angle_filter.update_alpha(float(np.interp(CS.out.vEgo, [5, 10, 20], [0.2, 0.1, 0.0])))
-      desired_angle = self.angle_filter.update(desired_angle)
+      desired_angle = self.angle_filter.update(model_angle)
 
       paused = self.takeover.update(CS.out.steeringTorque, CS.out.steeringPressed, CS.out.steerFaultTemporary, CS.out.vEgo,
-                                    CS.out.steeringAngleDeg, desired_angle, CC.latActive)
+                                    CS.out.steeringAngleDeg, desired_angle, CC.latActive, model_angle)
       lat_active = CC.latActive and not paused
 
       apply_angle = apply_steer_angle_limits_vm(desired_angle, self.apply_angle_last, v_ego_raw, CS.out.steeringAngleDeg, lat_active, self.params, self.VM)
