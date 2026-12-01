@@ -110,6 +110,7 @@ class Plant:
     live_map_data_sp = messaging.new_message('liveMapDataSP')
     gps_data = messaging.new_message('gpsLocation')
     car_control = messaging.new_message('carControl')
+    vehicle_params = messaging.new_message('vehicleParameters')
     a_lead = (v_lead - self.v_lead_prev)/self.ts
     self.v_lead_prev = v_lead
 
@@ -177,7 +178,8 @@ class Plant:
                    'modelV2': model.modelV2,
                    'carStateSP': car_state_sp.carStateSP,
                    'liveMapDataSP': live_map_data_sp.liveMapDataSP,
-                   'gpsLocation': gps_data.gpsLocation})
+                   'gpsLocation': gps_data.gpsLocation,
+                   'vehicleParameters': vehicle_params.vehicleParameters})
     self.planner.update(sm)
     self.requested_acceleration = self.planner.output_a_target
     if self.use_long_control:
