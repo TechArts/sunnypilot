@@ -2,14 +2,12 @@ import numpy as np
 
 from opendbc.car.honda.interface import CarInterface as HondaInterface
 from opendbc.car.honda.values import CAR as HONDA
-from opendbc.car.hyundai.interface import CarInterface as HyundaiInterface
-from opendbc.car.hyundai.values import CAR as HYUNDAI
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster, fill_model_leads
+from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
 
 T = np.array(ModelConstants.T_IDXS)
 
@@ -130,11 +128,9 @@ class TestEarlyStopRule:
 
 def _planner(car):
   if car == 'gv70':
-    CP = HyundaiInterface.get_non_essential_params(HYUNDAI.GENESIS_GV70_2ND_GEN)
-    CP_SP = HyundaiInterface.get_non_essential_params_sp(CP, HYUNDAI.GENESIS_GV70_2ND_GEN)
-  else:
-    CP = HondaInterface.get_non_essential_params(HONDA.HONDA_CIVIC)
-    CP_SP = HondaInterface.get_non_essential_params_sp(CP, HONDA.HONDA_CIVIC)
+    return gv70_planner(init_v=1.0)
+  CP = HondaInterface.get_non_essential_params(HONDA.HONDA_CIVIC)
+  CP_SP = HondaInterface.get_non_essential_params_sp(CP, HONDA.HONDA_CIVIC)
   CP.openpilotLongitudinalControl = True
   return LongitudinalPlanner(CP, CP_SP, init_v=1.0)
 
@@ -149,16 +145,7 @@ def _step(planner, v_ego, model, ld=None, a_ego=-0.2, long_control_state=LongCtr
   cs.vCruise = 50.0
   controls = messaging.new_message('controlsState').controlsState
   controls.longControlState = long_control_state
-  sm = FakeSubMaster({'radarState': radar, 'carState': cs,
-                 'carControl': messaging.new_message('carControl').carControl,
-                 'controlsState': controls,
-                 'selfdriveState': messaging.new_message('selfdriveState').selfdriveState,
-                 'modelV2': model,
-                 'carStateSP': messaging.new_message('carStateSP').carStateSP,
-                 'liveMapDataSP': messaging.new_message('liveMapDataSP').liveMapDataSP,
-                 'gpsLocation': messaging.new_message('gpsLocation').gpsLocation,
-                 'vehicleParameters': messaging.new_message('vehicleParameters').vehicleParameters})
-  planner.update(sm)
+  planner.update(planner_sm(radarState=radar, carState=cs, controlsState=controls, modelV2=model))
   return planner.output_should_stop
 
 
