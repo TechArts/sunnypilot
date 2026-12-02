@@ -11,7 +11,11 @@ One pass per fixture (simulate) drives, like the device does:
   limit ahead at mapd's distance less the travel since it was published.
 - early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
 Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
-driver's saved profile), so a default change shows in the pins."""
+driver's saved profile), so a default change shows in the pins.
+
+A separate pass (planner_frames) runs the whole LongitudinalPlanner per modelV2 on the recorded inputs (the "planner" channel: its aTarget,
+shouldStop and source), with default Params. It replaces the old-log replay_planner_gv70.py (archived in the notes'
+tools/analysis/oneoff/): its windows (stop, red, launch1-3) and study_launch_gv70.py's logged launches are fixtures."""
 import contextlib
 import dataclasses
 from types import SimpleNamespace
@@ -299,6 +303,40 @@ def _sim(name: str) -> Output:
   return _SIM_CACHE[name]
 
 
+def planner_frames(name: str, profile=None):
+  """The full LongitudinalPlanner (the GV70 as card detects it, the profile, default Params) on the recorded inputs, open loop: per modelV2
+  frame with every input seen, (t, carState, planner) after its update. Services a fixture lacks are default messages."""
+  from openpilot.common.prefix import OpenpilotPrefix
+  from openpilot.selfdrive.test.longitudinal_maneuvers.harness import PLANNER_SERVICES, gv70_planner, planner_sm
+  from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
+  need = ("carState", "carControl", "controlsState", "radarState", "selfdriveState", "carStateSP")
+  with OpenpilotPrefix():
+    planner = None
+    latest: dict = {}
+    for t, w, msg in fixtures.events(name):
+      latest[w] = msg
+      if w != "modelV2" or any(k not in latest for k in need):
+        continue
+      cs = latest["carState"]
+      if planner is None:
+        planner = gv70_planner(profile or DEFAULT_PROFILE, init_v=cs.vEgo, init_a=cs.aEgo)
+      planner.update(planner_sm(**{k: latest[k] for k in PLANNER_SERVICES if k in latest}))
+      yield t, cs, planner
+
+
+def planner(name: str) -> list[str]:
+  """A line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"."""
+  from openpilot.cereal import log
+  names = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
+  out, prev = [], None
+  for t, cs, p in planner_frames(name):
+    key = (round(p.output_a_target * 2) / 2 + 0., p.output_should_stop)
+    if key != prev:
+      out.append(f"{fmt(t)} a {key[0]:+.1f}{' stop' if key[1] else ''} {names[int(p.mpc.source)]} v {cs.vEgo:.2f}")
+      prev = key
+  return out
+
+
 def _channel(channel: str):
   def replay(name: str) -> list[str]:
     return list(getattr(_sim(name), channel))
@@ -315,6 +353,7 @@ REPLAYS = {
   "follow": _channel("follow"),
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
+  "planner": planner,
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -334,7 +373,7 @@ def applicable(name: str) -> list[str]:
   if name.startswith(E2E):
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):
-    out.append("early_stop")
+    out += ["early_stop", "planner"]
   if name.startswith(CUES) or name in ("stop", "red"):
     out += ["red_cue", "stop_cue"]
   return out
