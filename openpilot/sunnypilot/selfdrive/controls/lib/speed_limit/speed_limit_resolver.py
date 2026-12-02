@@ -176,14 +176,11 @@ class SpeedLimitResolver:
     map_data = sm['liveMapDataSP']
     elapsed = time.monotonic() - sm.recv_time['liveMapDataSP']
     osm, ahead, ahead_dist = vote_inputs(map_data, self._map_data_age(sm), elapsed, self.v_ego)
-    self.limit_solutions[SpeedLimitSource.map] = osm
-    self.distance_solutions[SpeedLimitSource.map] = 0.
     car_sp = sm['carStateSP']
     alive = sm.alive['carStateSP']
     dash = car_sp.speedLimit if alive else 0.
     nav = car_sp.navSpeedLimit if alive else 0.
-    self.limit_solutions[SpeedLimitSource.car] = dash
-    result = self._vote.update(dash, nav, self.limit_solutions[SpeedLimitSource.map], alive and car_sp.speedLimitSchoolSign,
+    result = self._vote.update(dash, nav, osm, alive and car_sp.speedLimitSchoolSign,
                                self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist)
     self.speed_limit_in_force = result.in_force
     if result.limit <= 0.:

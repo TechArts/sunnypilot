@@ -14,7 +14,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.cereal import custom
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE
 
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver, ALL_SOURCES
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver, ALL_SOURCES, vote_inputs
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy
 from openpilot.common.test import OpenpilotTestCase
 
@@ -189,12 +189,8 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
 
   def test_vote_reads_the_current_osm_limit(self, resolver_class, mocker):
     # the upstream anticipation must not reach the vote as OSM's limit: car and OSM 65, OSM 55 ahead in 50 m
-    resolver = resolver_class()
-    resolver.policy = Policy.vote
-    sm_mock = self._ahead_sm(mocker, 65, 55, 50.)
-    sm_mock['carStateSP'].speedLimit = sm_mock['carStateSP'].navSpeedLimit = 65 * CV.MPH_TO_MS
-    resolver.update(73 * CV.MPH_TO_MS, sm_mock)
-    assert resolver.limit_solutions[SpeedLimitSource.map] == 65 * CV.MPH_TO_MS
+    osm, ahead, _ = vote_inputs(self._ahead_sm(mocker, 65, 55, 50.)['liveMapDataSP'], 0., 0., 73 * CV.MPH_TO_MS)
+    assert (osm, ahead) == (65 * CV.MPH_TO_MS, 55 * CV.MPH_TO_MS)
 
   def _vote_ahead(self, mocker, distance, map_age=0.5, seconds=1.2):
     """Route 91 Pearblossom Hwy: dash, nav and OSM 55, OSM 50 ahead, the car at 79 mph; the vote's frames for `seconds`."""
@@ -218,7 +214,8 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
 
   def test_vote_ignores_a_stale_or_unplaced_limit_ahead(self, resolver_class, mocker):
     resolver = self._vote_ahead(mocker, 600., map_age=2 * LIMIT_MAX_MAP_DATA_AGE)
-    assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55 and resolver.limit_solutions[SpeedLimitSource.map] == 0.
+    assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55
+    assert vote_inputs(self._ahead_sm(mocker, 55, 50, 600.)['liveMapDataSP'], 2 * LIMIT_MAX_MAP_DATA_AGE, 0., 79 * CV.MPH_TO_MS) == (0., 0., 0.)
     resolver = self._vote_ahead(mocker, 0.)  # mapd sends 0 m when the limit ahead has no coordinates
     assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55
 
