@@ -9,7 +9,9 @@ lower limit ahead on routes 83-a8 (research/speed-limit-ahead-2026-11-27.md).
 """
 import dataclasses
 
-import pytest
+import unittest
+
+from openpilot.common.parameterized import parameterized
 
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
@@ -30,7 +32,7 @@ def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False):
   return round(r.limit * CV.MS_TO_MPH), r.from_map
 
 
-class TestVoteFrame:
+class TestVoteFrame(unittest.TestCase):
   def test_truck_sign_on_a_freeway_is_ignored(self):
     # route 79, San Diego Fwy: the camera's 55 (TRUCKS 55), nav and OSM 65, car at 72
     assert vote(55, 65, 65, False, 72, MPH)[0] == 65
@@ -73,7 +75,7 @@ class TestVoteFrame:
     assert vote(25, 25, 50, False, 40, MPH)[2]
 
 
-class TestVotePersistence:
+class TestVotePersistence(unittest.TestCase):
   def test_first_limit_applies_at_once(self):
     assert run(SpeedLimitVote(DT_MDL), DT_MDL, 45, 45, 45, 40) == (45, False)
 
@@ -208,7 +210,7 @@ def first_at(frames, limit):
   return next((f for f in frames if f[0] == limit), None)
 
 
-class TestLimitAhead:
+class TestLimitAhead(unittest.TestCase):
   """OSM's lower limit ahead (research/speed-limit-ahead-2026-11-27.md): route 91 Pearblossom Hwy 55 -> 50 at 79 mph, the car's nav 112 m late."""
   START_79 = ms(79) * LIMIT_AHEAD_LAG + (ms(79) ** 2 - ms(50) ** 2) / (2 * DEFAULT_PROFILE.speed_limit.limit_ahead_decel_mps2)  # 819 m
 
@@ -366,8 +368,9 @@ GUARDS = [
 ]
 
 
-@pytest.mark.parametrize("name,prior,dash,nav,osm,mph,hold_s,expected", GUARDS, ids=[g[0] for g in GUARDS])
-def test_one_source_and_big_drop_guards(name, prior, dash, nav, osm, mph, hold_s, expected):
-  v = SpeedLimitVote(DT_MDL)
-  run(v, 1., *prior, mph)
-  assert run(v, hold_s, dash, nav, osm, mph)[0] == expected
+class TestOneSourceAndBigDropGuards(unittest.TestCase):
+  @parameterized.expand(GUARDS, ids=lambda name, *_: name)
+  def test_one_source_and_big_drop_guards(self, name, prior, dash, nav, osm, mph, hold_s, expected):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., *prior, mph)
+    assert run(v, hold_s, dash, nav, osm, mph)[0] == expected

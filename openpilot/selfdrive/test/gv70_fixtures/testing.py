@@ -1,9 +1,9 @@
-"""Helpers for the tests that assert behaviour on the fixtures (next to their synthetic tests): the skip mark and the line parsers."""
-import pytest
+"""Helpers for the tests that assert behaviour on the fixtures (next to their synthetic tests): the skip decorator and the line parsers."""
+import unittest
 
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
 
-needs_fixtures = pytest.mark.skipif(fixtures.root() is None, reason=f"${fixtures.ENV} not set (the GV70 fixtures are not in the repo)")
+needs_fixtures = unittest.skipIf(fixtures.root() is None, f"${fixtures.ENV} not set (the GV70 fixtures are not in the repo)")
 
 
 def seconds(mmss: str) -> float:
