@@ -47,7 +47,7 @@ def _choice(default: str, *choices: str):
 class WheelButton:
   """The programmable steering-wheel button (GV70 only: SWRC_01 Audio_CustomSw3Sta)."""
   long_press: str = _choice("genesis_mode", "none", "genesis_mode")
-  hold_s: float = _num(1.0, 0.5, 3.0)
+  hold_s: float = _num(1.0, 0.5, 3.0)  # a short press keeps the button's own function
 
 
 @dataclass(frozen=True)
@@ -87,8 +87,8 @@ class StopCue:
 @dataclass(frozen=True)
 class GreenLight:
   """Green-light / lead-depart chime (GreenLightAlert, LeadDepartAlert params)."""
-  go_wait_s: float = _num(1.0, 0.0, 3.0)
-  brake_release_lookback_s: float = _num(1.0, 0.0, 3.0)
+  go_wait_s: float = _num(1.0, 0.0, 3.0)  # after a green / lead-depart trigger the chime waits this long for the car to start moving by itself
+  brake_release_lookback_s: float = _num(1.0, 0.0, 3.0)  # a brake release this long before a trigger (or during its wait): going
 
 
 @dataclass(frozen=True)

@@ -2,10 +2,11 @@ from types import SimpleNamespace
 
 from opendbc.car import structs
 from openpilot.common.realtime import DT_CTRL
-from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton, HOLD_TIME, RELEASE_TIME
+from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton, RELEASE_TIME
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 GearShifter = structs.CarState.GearShifter
-HOLD_FRAMES = round(HOLD_TIME / DT_CTRL)
+HOLD_FRAMES = round(DEFAULT_PROFILE.wheel_button.hold_s / DT_CTRL)
 RELEASE_FRAMES = round(RELEASE_TIME / DT_CTRL)
 GV70 = SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN")
 

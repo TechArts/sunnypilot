@@ -30,7 +30,7 @@ from openpilot.sunnypilot.selfdrive import driver_profile as dp
 from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
 from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import steer_fault_alert_window
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
-from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, gas_resume, over_speed_alert, red_light_alert, stop_cue
+from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue
 from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
@@ -63,20 +63,6 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
-
-  def test_module_names_keep_their_old_values(self):
-    assert red_light_alert.MIN_SPEED == 10 * CV.MPH_TO_MS
-    assert (red_light_alert.MIN_ACCEL, red_light_alert.STOP_DIST_MAX, red_light_alert.LEAD_STOP_MARGIN) == (-0.5, 80.0, 10.0)
-    assert (red_light_alert.HOLD_TIME, red_light_alert.REARM_CLEAR_TIME, red_light_alert.BRAKE_RECENT_TIME) == (0.3, 5.0, 3.0)
-    assert (red_light_alert.GAS_LIFT_TIME, red_light_alert.LATE_DECEL, red_light_alert.REACTION_TIME) == (6.0, 2.0, 1.3)
-    assert (stop_cue.STOP_SIGN_MIN_SPEED, stop_cue.BRAKE_NOW_MIN_SPEED, stop_cue.BRAKE_NOW_ACCEL) == (4.5, 25 * CV.MPH_TO_MS, -2.5)
-    assert (stop_cue.STOP_SIGN_HOLD_TIME, stop_cue.STOP_SIGN_REARM_CLEAR_TIME, stop_cue.BRAKE_NOW_HOLD_TIME, stop_cue.BRAKE_NOW_REARM_CLEAR_TIME) == \
-      (0.5, 5.0, 0.3, 5.0)
-    assert (e2e_alerts_helper.GO_WAIT, e2e_alerts_helper.BRAKE_GO_LOOKBACK) == (1.0, 1.0)
-    assert (over_speed_alert.OVER_SPEED_HOLD_TIME, over_speed_alert.OVER_SPEED_REARM_CLEAR_TIME) == (2.0, 5.0)
-    assert (gas_resume.GAS_RESUME_HOLD, gas_resume.GAS_RESUME_DECEL_TIME, gas_resume.GAS_RESUME_MAX_DECEL) == (0.5, 2.0, -0.5)
-    assert (gas_resume.LEAD_EASE_TIME, gas_resume.LEAD_EASE_MAX_DECEL) == (2.5, -0.8)
-    assert (vote.MPH.school_max, vote.MPH.school_base_min) == (25, 35)
 
   def test_every_default_is_inside_its_range(self):
     for name, cls in dp.SECTIONS.items():

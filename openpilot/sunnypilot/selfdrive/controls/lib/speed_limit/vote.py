@@ -55,8 +55,8 @@ class Units:
                 # would end every school zone under OSM 40)
 
 
-SL = DEFAULT_PROFILE.speed_limit
-MPH = Units(CV.MPH_TO_MS, 10, 45, 15, SL.school_zone_max_mph, SL.school_street_min_mph, 25, 55)
+# school_max / school_base_min / school_min: the profile's (SpeedLimitVote); MPH holds its defaults
+MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph, 25, 55)
 KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thresholds do not apply to a km/h display
 
 

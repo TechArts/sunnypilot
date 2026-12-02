@@ -11,15 +11,14 @@ import pytest
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import red_light_alert
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import (
-  RedLightAlertHelper, RedLightStates, model_plans_stop, red_ahead_not_slowing, HOLD_TIME, REARM_CLEAR_TIME, MIN_SPEED, BRAKE_RECENT_TIME,
-  GAS_LIFT_TIME,
-)
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, RedLightStates, model_plans_stop, red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
+CFG = DEFAULT_PROFILE.red_light
 IDX_N = 33
 V_CRUISING = 20.0
-FRAMES_HOLD = round(HOLD_TIME / DT_MDL)
-FRAMES_REARM = round(REARM_CLEAR_TIME / DT_MDL)
+FRAMES_HOLD = round(CFG.hold_s / DT_MDL)
+FRAMES_REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
 class FakeParams:
@@ -71,7 +70,7 @@ class TestModelPlansStop:
 
 
 STOP_FAR = 70.0   # m, the model's stop point
-V_CITY = 12.0     # m/s (27 mph): v^2 / 2d = 1.03 m/s^2 needed at 70 m, below LATE_DECEL
+V_CITY = 12.0     # m/s (27 mph): v^2 / 2d = 1.03 m/s^2 needed at 70 m, below late_decel_mps2
 
 
 class TestRedAheadNotSlowing:
@@ -79,7 +78,7 @@ class TestRedAheadNotSlowing:
     assert red_ahead_not_slowing(V_CITY, 0.0, False, STOP_FAR)
 
   def test_each_gate(self):
-    assert not red_ahead_not_slowing(MIN_SPEED - 0.1, 0.0, False, STOP_FAR)  # too slow
+    assert not red_ahead_not_slowing(CFG.min_speed_mph * CV.MPH_TO_MS - 0.1, 0.0, False, STOP_FAR)  # too slow
     assert not red_ahead_not_slowing(V_CITY, -0.6, False, STOP_FAR)          # already decelerating
     assert not red_ahead_not_slowing(V_CITY, 0.0, True, STOP_FAR)            # braking
     assert not red_ahead_not_slowing(V_CITY, 0.0, False, None)               # no stop planned
@@ -90,11 +89,11 @@ class TestRedAheadNotSlowing:
 
   def test_silent_while_easing_in(self):
     # driver 2026-11-25 (a3 9:32.8, a4 5:19.4): cued while already stopping by brake taps or a coast after lifting the gas
-    assert not red_ahead_not_slowing(V_CITY, -0.3, False, STOP_FAR, since_brake=BRAKE_RECENT_TIME - 0.5)
-    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=GAS_LIFT_TIME - 2.0)
+    assert not red_ahead_not_slowing(V_CITY, -0.3, False, STOP_FAR, since_brake=CFG.brake_recent_s - 0.5)
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s - 2.0)
 
   def test_coasting_long_after_the_gas_still_cues(self):
-    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=GAS_LIFT_TIME + 1.0)
+    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s + 1.0)
 
   def test_gas_lift_with_car_not_slowing_still_cues(self):
     # gas just lifted but the car not decelerating (a6 1:21.4 pattern: on the gas toward the light): still cued
@@ -198,7 +197,7 @@ class TestUpdateReadsRealRadarSchema:
     none = SimpleNamespace(present=False, dRel=0.0)
     helper.read_condition(self.sm(none, brake=True))
     assert not helper.read_condition(self.sm(none))  # released, but tapped 0.05 s ago
-    for _ in range(round(BRAKE_RECENT_TIME / DT_MDL)):
+    for _ in range(round(CFG.brake_recent_s / DT_MDL)):
       helper.read_condition(self.sm(none))
     assert helper.read_condition(self.sm(none))
 
@@ -211,7 +210,7 @@ class TestUpdateReadsRealRadarSchema:
     assert len(events.names) == 1
 
   def test_same_light_cues_once_while_coasting(self, helper):
-    # R1 2: cue, then gas released and coasting past GAS_LIFT_TIME with the same stop still ahead: one cue, not two
+    # R1 2: cue, then gas released and coasting past CFG.gas_lift_s with the same stop still ahead: one cue, not two
     events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
     none = SimpleNamespace(present=False, dRel=0.0)
     for _ in range(FRAMES_HOLD):
@@ -219,7 +218,7 @@ class TestUpdateReadsRealRadarSchema:
     helper.update(self.sm(none, gas=True), events)
     coast = self.sm(none)
     coast['carState'].aEgo = -0.15
-    for _ in range(round((GAS_LIFT_TIME + 1.0) / DT_MDL)):
+    for _ in range(round((CFG.gas_lift_s + 1.0) / DT_MDL)):
       helper.update(coast, events)
     assert len(events.names) == 1
 
