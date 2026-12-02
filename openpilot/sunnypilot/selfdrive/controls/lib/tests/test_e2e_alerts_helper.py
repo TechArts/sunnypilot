@@ -11,8 +11,9 @@ import pytest
 from opendbc.car import structs
 from opendbc.car.hyundai.interface import CarInterface
 from opendbc.car.hyundai.values import CAR
+from openpilot.common.params import Params
+from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
@@ -25,13 +26,6 @@ NOT_FORWARD_GEARS = [GearShifter.park, GearShifter.reverse, GearShifter.neutral,
 GO_WAIT_FRAMES = round(CFG.go_wait_s / DT_MDL)
 
 
-class FakeParams:
-  values: dict[str, bool] = {}
-
-  def get_bool(self, key):
-    return self.values.get(key, True)
-
-
 class FakeEvents:
   def __init__(self):
     self.count = 0
@@ -41,17 +35,19 @@ class FakeEvents:
 
 
 @pytest.fixture
-def helper(monkeypatch):
-  monkeypatch.setattr(e2e_alerts_helper, "Params", FakeParams)
-  FakeParams.values = {}
-  return E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
+def helper():
+  with OpenpilotPrefix():
+    p = Params()
+    p.put_bool("GreenLightAlert", True, block=True)
+    p.put_bool("LeadDepartAlert", True, block=True)
+    yield E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
 
 
 def disable(helper, key):
   """Turn an alert off in the settings, as the next params refresh would."""
-  FakeParams.values[key] = False
-  helper.green_light_alert_enabled = FakeParams().get_bool("GreenLightAlert")
-  helper.lead_depart_alert_enabled = FakeParams().get_bool("LeadDepartAlert")
+  Params().put_bool(key, False, block=True)
+  helper.green_light_alert_enabled = helper._params.get_bool("GreenLightAlert")
+  helper.lead_depart_alert_enabled = helper._params.get_bool("LeadDepartAlert")
 
 
 def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive):
