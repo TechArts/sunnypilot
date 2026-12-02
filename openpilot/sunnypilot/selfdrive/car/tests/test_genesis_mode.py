@@ -1,7 +1,9 @@
 from types import SimpleNamespace
 
 from opendbc.car import structs
+from openpilot.common.params import Params
 from openpilot.common.realtime import DT_CTRL
+from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton, RELEASE_TIME
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
@@ -9,20 +11,6 @@ GearShifter = structs.CarState.GearShifter
 HOLD_FRAMES = round(DEFAULT_PROFILE.wheel_button.hold_s / DT_CTRL)
 RELEASE_FRAMES = round(RELEASE_TIME / DT_CTRL)
 GV70 = SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN")
-
-
-class FakeParams:
-  def __init__(self, enabled=True):
-    self.store = {"OpenpilotEnabledToggle": enabled, "OnroadCycleRequested": False, "ControlsReady": True}
-
-  def get_bool(self, k):
-    return self.store[k]
-
-  def put_bool(self, k, v, block=False):
-    self.store[k] = v
-
-  def remove(self, k):
-    self.store.pop(k, None)
 
 
 def cs(gear=GearShifter.park, v=0.0):
@@ -44,28 +32,33 @@ def armed(params, CP=GV70):
   return btn
 
 
-class TestGenesisModeButton:
+class TestGenesisModeButton(OpenpilotTestCase):
   def setup_method(self):
-    self.params = FakeParams()
+    self.params = Params()
+    self.params.put_bool("OpenpilotEnabledToggle", True, block=True)
+    self.params.put_bool("ControlsReady", True, block=True)
     self.btn = armed(self.params)
+
+  def state(self):
+    return self.params.get_bool("OpenpilotEnabledToggle"), self.params.get_bool("OnroadCycleRequested"), self.params.get("ControlsReady")
 
   def test_long_press_in_park_switches_once(self):
     res = hold(self.btn, HOLD_FRAMES + 200)
     assert res.count(True) == 1 and res.index(True) == HOLD_FRAMES - 1
     # ControlsReady removed so pandad cannot re-apply the old CarParams (relay closed) after the onroad cycle
-    assert self.params.store == {"OpenpilotEnabledToggle": False, "OnroadCycleRequested": True}
+    assert self.state() == (False, True, None)
 
   def test_short_press_does_nothing(self):
     hold(self.btn, HOLD_FRAMES - 2)
     release(self.btn)
     hold(self.btn, HOLD_FRAMES - 2)
-    assert self.params.store["OpenpilotEnabledToggle"] and not self.params.store["OnroadCycleRequested"]
+    assert self.state()[:2] == (True, False)
 
   def test_second_hold_switches_back(self):
     hold(self.btn, HOLD_FRAMES)
     release(self.btn)
     hold(self.btn, HOLD_FRAMES)
-    assert self.params.store["OpenpilotEnabledToggle"]
+    assert self.params.get_bool("OpenpilotEnabledToggle")
 
   def test_held_through_restart_does_not_switch_back(self):
     """A new card (after the onroad cycle) must not count a button still held from the switch."""
@@ -80,7 +73,7 @@ class TestGenesisModeButton:
     for state, engaged in ((cs(GearShifter.drive), False), (cs(v=0.5), False), (cs(), True)):
       btn = armed(self.params)
       assert not any(hold(btn, HOLD_FRAMES * 2, state, engaged))
-    assert self.params.store["OpenpilotEnabledToggle"]
+    assert self.params.get_bool("OpenpilotEnabledToggle")
 
   def test_leaving_park_during_hold_blocks_until_release(self):
     hold(self.btn, HOLD_FRAMES // 2)
