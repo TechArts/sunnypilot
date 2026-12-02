@@ -89,7 +89,7 @@ def _int_param(raw: bytes | None, default: int) -> int:
 
 
 class Card:
-  """card.py's set-speed path: VCruiseHelper.update_v_cruise / initialize_v_cruise, then SpeedLimitFollow.update / publish.
+  """card.py's set-speed path: SpeedLimitFollow.card_step / publish.
   Until the replay has seen a MAIN press of its own, a recorded follow is adopted (the long MAIN that started it came before the window):
   following, its saved offset for the limit's class from the recorded offset (builds before the low-limit cap published the saved one)."""
 
@@ -128,10 +128,7 @@ class Card:
     self.saw_main_press |= any(getattr(b.type, "raw", b.type) == ButtonType.mainCruise and b.pressed for b in cs.buttonEvents)
     if not self.saw_main_press and cs_sp.speedLimitFollow and enabled and not self.follow.follow:
       self._adopt(cs, cs_sp, resolver)
-    self.vch.update_v_cruise(cs, enabled, False)
-    if enabled and not self.enabled_prev:
-      self.vch.initialize_v_cruise(self.cs_prev, self.initial_speed, False)
-    self.follow.update(cs, cs_sp, enabled, resolver, self.vch, False)
+    self.follow.card_step(cs, cs_sp, enabled, self.enabled_prev, self.cs_prev, self.initial_speed, resolver, self.vch, False)
     self.follow.publish(self.out)
     self.cs_prev, self.enabled_prev = cs, enabled
 

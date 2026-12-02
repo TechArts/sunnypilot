@@ -223,13 +223,9 @@ class Car:
       self.can_log_mono_time = messaging.log_from_bytes(can_strs[0]).logMonoTime
 
     self.v_cruise_helper.update_speed_limit_assist(self.is_metric, self.sm['longitudinalPlanSP'])
-    self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
-    if self.sm['carControl'].enabled and not self.CC_prev.enabled:
-      # Use CarState w/ buttons from the step selfdrived enables on
-      self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed, self.is_metric)
-    # Genesis: a long MAIN from cruise off follows the speed limit (sets the speed over the helper's)
-    self.speed_limit_follow.update(CS, CS_SP, self.sm['carControl'].enabled, self.sm['longitudinalPlanSP'].speedLimit.resolver,
-                                   self.v_cruise_helper, self.is_metric)
+    # Genesis: update_v_cruise / initialize_v_cruise, then a long MAIN from cruise off follows the speed limit (sets the speed over the helper's)
+    self.speed_limit_follow.card_step(CS, CS_SP, self.sm['carControl'].enabled, self.CC_prev.enabled, self.CS_prev, self.initial_cruise_speed,
+                                      self.sm['longitudinalPlanSP'].speedLimit.resolver, self.v_cruise_helper, self.is_metric)
     self.speed_limit_follow.publish(CS_SP)
 
     # TODO: mirror the carState.cruiseState struct?

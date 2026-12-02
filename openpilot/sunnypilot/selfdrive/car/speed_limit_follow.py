@@ -157,6 +157,15 @@ class SpeedLimitFollow:
     v_cruise_helper.v_cruise_kph = v_cruise_helper.v_cruise_cluster_kph = target_kph
     self.applied_kph = target_kph
 
+  def card_step(self, CS: car.CarState, CS_SP: structs.CarStateSP, enabled: bool, enabled_prev: bool, CS_prev, initial_cruise_speed: float,
+                resolver, v_cruise_helper, is_metric: bool) -> None:
+    """card's set-speed step: VCruiseHelper.update_v_cruise (+ initialize_v_cruise on the enable edge), then update()."""
+    v_cruise_helper.update_v_cruise(CS, enabled, is_metric)
+    if enabled and not enabled_prev:
+      # Use CarState w/ buttons from the step selfdrived enables on
+      v_cruise_helper.initialize_v_cruise(CS_prev, initial_cruise_speed, is_metric)
+    self.update(CS, CS_SP, enabled, resolver, v_cruise_helper, is_metric)
+
   def publish(self, cs_sp) -> None:
     """Fill the card-owned carStateSP fields (custom.capnp CarStateSP)."""
     cs_sp.speedLimitFollow = self.follow
