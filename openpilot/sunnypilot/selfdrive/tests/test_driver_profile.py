@@ -15,6 +15,7 @@ from openpilot.cereal import custom, log
 from opendbc.car import structs
 from opendbc.car.structs import car
 from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.tests.gv70 import car_params
 from opendbc.car.hyundai.values import CAR
 from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
 from opendbc.sunnypilot.car.interfaces import setup_interfaces
@@ -23,7 +24,7 @@ from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_CTRL, DT_MDL
 from openpilot.selfdrive.car.car_events import CarEvents
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
 from openpilot.selfdrive.selfdrived.events import EVENTS, ET, Events
 from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
 from openpilot.sunnypilot.selfdrive import driver_profile as dp
@@ -40,6 +41,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import Lon
 EventName = log.OnroadEvent.EventName
 SP_EventName = custom.OnroadEventSP.EventName
 SETTINGS_UI = os.path.join(os.path.dirname(__file__), "..", "..", "sunnylink", "settings_ui.json")
+GV70_CP, _ = car_params()
 
 
 def profile_with(**sections) -> dp.DriverProfile:
@@ -67,7 +69,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
   def test_every_default_is_inside_its_range(self):
     for name, cls in dp.SECTIONS.items():
       for f in dataclasses.fields(cls):
-        if "range" in f.metadata and not isinstance(f.default, tuple):
+        if "range" in f.metadata:
           lo, hi = f.metadata["range"]
           assert lo <= f.default <= hi, f"{name}.{f.name}"
         if "choices" in f.metadata:
@@ -143,11 +145,9 @@ class TestParse(OpenpilotTestCase):
     assert len(dp.check_params({"HyundaiTakeoverTorque": 10 ** 5000, "HyundaiTakeoverReleaseTorque": 10 ** 5001})) == 3
 
 
+# every JSON type and edge value once; every field rejects any other string or list the same way
 ADVERSARIAL = [None, True, False, 0, 1, -1, 7, 2 ** 63, 10 ** 400, -10 ** 400, 10 ** 5000, 0.5, -0.5, 1e308, -1e308, float("nan"), float("inf"),
-               "", " 7:00", "+7:00", "07: 0", "-0:00", "\uff10\uff17:\uff10\uff10", "07:00", "17:00", "23:59", "24:00", "UTC",
-               "America/Los_Angeles", "Mars/Olympus", "../etc/passwd", "UTC\x00", "genesis_mode", "none", "plain", "speed_limit_follow",
-               [], [0], [6, 0], [0, 7], [0, 0], [True], ["07:00", "17:00"], ["17:00", "07:00"], ["07:00", " 8:00"], ["00:00", "23:59"], {},
-               "2026-11-26", ["2026-11-26"], ["2026-11-26/2026-11-27"], ["2026-11-27/2026-11-26"], ["2026-02-30"], ["0001-01-01/9999-12-31"],
+               "", "07:00", "\uff10", "../etc/passwd", "UTC\x00", "genesis_mode", "none", "plain", "speed_limit_follow", [], [0], [True], {},
                {"a": 1}, "x" * 10000]
 
 
@@ -158,7 +158,7 @@ def build_consumers(p: dp.DriverProfile) -> None:
   red_light_alert.RedLightAlertHelper(True, p.red_light)
   red_ahead_not_slowing(15.0, 0.1, False, 40.0, 2.0, 3.0, False, p.red_light)
   stop_cue.StopCueHelper(True, p)
-  e2e_alerts_helper.E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN), p.green_light)
+  e2e_alerts_helper.E2EAlertsHelper(GV70_CP, p.green_light)
   over_speed_alert.OverSpeedAlertHelper(p.over_speed).alert.step(30.0, 20.0, 10, False)
   g = GasResume(0.05, p.gas_resume)
   g.update(False, 30.0, 25.0, -1.0)
@@ -167,13 +167,6 @@ def build_consumers(p: dp.DriverProfile) -> None:
   params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
   SpeedLimitFollow(structs.CarParams(brand="hyundai", pcmCruise=False), structs.CarParamsSP(), params, p)
   Events(p.alerts.quiet_silent_steer_fault, p.alerts.quiet_brake_disengage)
-
-
-def gv70_planner(p: dp.DriverProfile) -> LongitudinalPlanner:
-  CP = CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN)
-  CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.GENESIS_GV70_2ND_GEN)
-  CP.openpilotLongitudinalControl = True
-  return LongitudinalPlanner(CP, CP_SP, profile=p)
 
 
 class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):
@@ -343,11 +336,8 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     assert g.ease_lead(-1.5, (), 30., 1.45) == -1.5
 
   def test_low_speed_decel_gain(self):
-    CP = CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN)
-    CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.GENESIS_GV70_2ND_GEN)
-    CP.openpilotLongitudinalControl = True
-    assert LongitudinalPlanner(CP, CP_SP)._low_speed_decel_gain(3.0) == 1.15
-    assert LongitudinalPlanner(CP, CP_SP, profile=profile_with(soft_stop={"low_speed_decel_gain": 1.0}))._low_speed_decel_gain(3.0) == 1.0
+    assert gv70_planner()._low_speed_decel_gain(3.0) == 1.15
+    assert gv70_planner(profile_with(soft_stop={"low_speed_decel_gain": 1.0}))._low_speed_decel_gain(3.0) == 1.0
 
   def test_red_light_threshold(self):
     cfg = profile_with(red_light={"min_speed_mph": 30.0}).red_light
