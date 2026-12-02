@@ -9,8 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
+from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import red_light_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, model_stop_distance, red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
@@ -21,14 +22,16 @@ FRAMES_HOLD = round(CFG.hold_s / DT_MDL)
 FRAMES_REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
-class FakeParams:
-  def get_bool(self, key):
-    return True
+@pytest.fixture(autouse=True)
+def params():
+  with OpenpilotPrefix():
+    p = Params()
+    p.put_bool("RedLightAlert", True, block=True)
+    yield p
 
 
 @pytest.fixture
-def helper(monkeypatch):
-  monkeypatch.setattr(red_light_alert, "Params", FakeParams)
+def helper():
   return RedLightAlertHelper(openpilot_longitudinal=True)
 
 
@@ -222,8 +225,7 @@ class TestUpdateReadsRealRadarSchema:
       helper.update(coast, events)
     assert len(events.names) == 1
 
-  def test_stock_scc_does_not_silence_it(self, monkeypatch):
+  def test_stock_scc_does_not_silence_it(self):
     # R1 3: longActive is also true while stock SCC drives (ICBM, no openpilot longitudinal); SCC does not stop for lights
-    monkeypatch.setattr(red_light_alert, "Params", FakeParams)
     stock = RedLightAlertHelper(openpilot_longitudinal=False)
     assert stock.read_condition(self.sm(SimpleNamespace(present=False, dRel=0.0), long_active=True))
