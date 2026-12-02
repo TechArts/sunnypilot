@@ -102,7 +102,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     # DriverProfile.soft_stop.low_speed_decel_gain below low_speed_decel_speed_mps (full gain one m/s below, linear ramp above; 1.0 = off).
     if not self.soft_stop_car:
       return 1.0
-    frac = np.clip((self.soft_stop.low_speed_decel_speed_mps - v_ego) / 1.0, 0.0, 1.0)
+    frac = np.clip(self.soft_stop.low_speed_decel_speed_mps - v_ego, 0.0, 1.0)
     return 1.0 + (self.soft_stop.low_speed_decel_gain - 1.0) * float(frac)
 
   def update(self, sm):

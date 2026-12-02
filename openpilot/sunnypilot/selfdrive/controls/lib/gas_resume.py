@@ -4,12 +4,12 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, GasResume as GasResumeProfile
 
 # The tunable times and decels are DriverProfile.gas_resume (driver_profile.py). Lead braking right after a gas override (routes 84-95: 21 of
 # 50 releases braked harder than -0.5 m/s^2 within 3 s, down to -2.5, most of them for the car being passed or a car 1-2 s ahead closing
-# slowly) is eased for lead_ease_s to lead_max_decel_mps2. Hard limits, not in the profile:
-LEAD_EASE_STOP_DISTANCE = 6.0  # m, the MPC's STOP_DISTANCE: the follow distance is v_ego * T_FOLLOW + this
+# slowly) is eased for lead_ease_s to lead_max_decel_mps2. Hard limit, not in the profile:
 LEAD_URGENT_DECEL = -2.0  # m/s^2, the lead itself brakes this hard: full braking
 
 
@@ -43,7 +43,7 @@ class GasResume:
       a_lead = min(a_lead, min(model_lead.a))
     if a_lead < LEAD_URGENT_DECEL:
       return True
-    margin = lead.dRel - (v_ego * t_follow + LEAD_EASE_STOP_DISTANCE)
+    margin = lead.dRel - (v_ego * t_follow + STOP_DISTANCE)  # the MPC's follow distance
     if margin <= 0.0:
       return True
     closing = -lead.vRel
@@ -55,8 +55,9 @@ class GasResume:
     brakes for (radarState leadOne and leadTwo, the model's car expected ahead, e.g. a cut-in) and decel is not forced. model_leads pairs
     with leads (modelV2.leadsV3[0], [1]). The model candidate (stops, lights) is never eased. Call after update() in the same frame."""
     cfg = self.cfg
+    if not cfg.enabled or self.since_gas >= cfg.lead_ease_s or suppress:
+      return a_mpc
     paired = [(lead, model_leads[i] if i < len(model_leads) else None) for i, lead in enumerate(leads)]
-    if (cfg.enabled and self.since_gas < cfg.lead_ease_s and not suppress and
-        not any(self.lead_needs_more(lead, v_ego, t_follow, cfg.lead_max_decel_mps2, model_lead) for lead, model_lead in paired)):
-      return max(a_mpc, cfg.lead_max_decel_mps2)
-    return a_mpc
+    if any(self.lead_needs_more(lead, v_ego, t_follow, cfg.lead_max_decel_mps2, model_lead) for lead, model_lead in paired):
+      return a_mpc
+    return max(a_mpc, cfg.lead_max_decel_mps2)
