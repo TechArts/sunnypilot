@@ -220,7 +220,7 @@ class TestProcessWiring(OpenpilotTestCase):
     lp = gv70_planner(NON_DEFAULT)
     p = NON_DEFAULT
     assert lp.red_light_alert_helper.cfg is p.red_light
-    assert lp.stop_cue_helper.cfg is p.stop_cue and lp.stop_cue_helper.red_light is p.red_light and not lp.stop_cue_helper.enabled
+    assert lp.stop_cue_helper.cfg is p.stop_cue and lp.stop_cue_helper.red_light is p.red_light
     assert lp.e2e_alerts_helper.cfg is p.green_light
     assert (lp.stop_cue_helper.stop_sign.hold_frames, lp.stop_cue_helper.stop_sign.rearm_frames) == (round(0.8 / DT_MDL), round(9.0 / DT_MDL))
     assert (lp.stop_cue_helper.brake_now.hold_frames, lp.stop_cue_helper.brake_now.rearm_frames) == (round(0.6 / DT_MDL), round(7.0 / DT_MDL))

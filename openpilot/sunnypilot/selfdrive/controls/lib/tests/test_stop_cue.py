@@ -8,22 +8,20 @@ import dataclasses
 from types import SimpleNamespace
 
 from openpilot.common.constants import CV
-from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import OneShotCue, StopCueHelper, stop_sign_not_slowing, brake_now_needed
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper, stop_sign_not_slowing, brake_now_needed
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.stop_cue
 BRAKE_NOW_MIN_SPEED_MS = CFG.brake_now_min_speed_mph * CV.MPH_TO_MS
 
 V = 12.0
-IDX_N = 33
 
 
 def make_helper(**stop_cue):
-  """On the test's own Params (OpenpilotTestCase isolates them), with the cue's param on; stop_cue: profile keys to replace."""
-  Params().put_bool("RedLightAlert", True, block=True)
+  """stop_cue: profile keys to replace."""
   profile = dataclasses.replace(DEFAULT_PROFILE, stop_cue=dataclasses.replace(DEFAULT_PROFILE.stop_cue, **stop_cue))
   return StopCueHelper(True, profile)
 
@@ -115,16 +113,11 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
 
 class TestUpdateReadsRealSchema(OpenpilotTestCase):
   @staticmethod
-  def sm(sign=True, accel=0.0, long_enabled=True, desired=0.0, should_stop=False, v_ego=V, stop_dist=None):
-    x = [0.0] * IDX_N if stop_dist is None else [stop_dist * i / (IDX_N - 1) for i in range(IDX_N)]
-    v = [v_ego] * IDX_N if stop_dist is None else [v_ego * (1 - i / (IDX_N - 1)) for i in range(IDX_N)]
-    model = SimpleNamespace(position=SimpleNamespace(x=x), velocity=SimpleNamespace(x=v),
-                            action=SimpleNamespace(desiredAcceleration=desired, shouldStop=should_stop))
+  def sm(sign=True, accel=0.0, long_enabled=True, desired=0.0, should_stop=False, v_ego=V):
     return {'carState': SimpleNamespace(vEgo=v_ego, aEgo=accel, brakePressed=False),
             'carControl': SimpleNamespace(enabled=long_enabled),
             'carStateSP': SimpleNamespace(cameraStopSign=sign),
-            'modelV2': model,
-            'radarState': SimpleNamespace(leadOne=SimpleNamespace(present=False, dRel=0.0))}
+            'modelV2': SimpleNamespace(action=SimpleNamespace(desiredAcceleration=desired, shouldStop=should_stop))}
 
   @staticmethod
   def events():
@@ -137,7 +130,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm()
     for _ in range(frames(CFG.stop_sign_hold_s) * 10):
-      helper.update(sm, ev)
+      helper.update(sm, ev, False, True)
     self.assertEqual(len(ev.names), 1)
 
   def test_no_cue_when_openpilot_longitudinal_off(self):
@@ -145,7 +138,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(long_enabled=False)
     for _ in range(frames(2.0)):
-      helper.update(sm, ev)
+      helper.update(sm, ev, False, True)
     self.assertEqual(ev.names, [])
 
   def test_brake_now_fires_for_model_stop(self):
@@ -153,7 +146,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
     for _ in range(frames(CFG.brake_now_hold_s)):
-      helper.update(sm, ev)
+      helper.update(sm, ev, False, True)
     self.assertTrue(helper.brake_now_alert)
     self.assertEqual(len(ev.names), 1)
 
@@ -162,19 +155,35 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(sign=False, desired=-3.4, should_stop=False, v_ego=18.0)
     for _ in range(frames(2.0)):
-      helper.update(sm, ev)
+      helper.update(sm, ev, False, True)
+    self.assertEqual(ev.names, [])
+
+  def test_brake_now_fires_for_the_red_light_helpers_stop(self):
+    helper = make_helper()
+    ev = self.events()
+    sm = self.sm(sign=False, desired=-3.4, should_stop=False, v_ego=18.0)
+    for _ in range(frames(CFG.brake_now_hold_s)):
+      helper.update(sm, ev, True, True)
+    self.assertTrue(helper.brake_now_alert)
+
+  def test_red_light_alert_param_off_silences_both(self):
+    helper = make_helper()
+    ev = self.events()
+    for _ in range(frames(2.0)):
+      helper.update(self.sm(), ev, False, False)
+      helper.update(self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0), ev, False, False)
     self.assertEqual(ev.names, [])
 
   def test_profile_timers_reach_the_cues(self):
     helper = make_helper(stop_sign_hold_s=1.0, stop_sign_rearm_clear_s=2.0)
     ev = self.events()
-    fired = [helper.update(self.sm(), ev) or helper.stop_sign_alert for _ in range(frames(1.0))]
+    fired = [helper.update(self.sm(), ev, False, True) or helper.stop_sign_alert for _ in range(frames(1.0))]
     self.assertEqual(fired.index(True), frames(1.0) - 1)
     for _ in range(frames(2.0)):  # the sign flag off for the profile's 2 s re-arms the cue
-      helper.update(self.sm(sign=False), ev)
-    self.assertTrue(any(helper.update(self.sm(), ev) or helper.stop_sign_alert for _ in range(frames(1.0))))
+      helper.update(self.sm(sign=False), ev, False, True)
+    self.assertTrue(any(helper.update(self.sm(), ev, False, True) or helper.stop_sign_alert for _ in range(frames(1.0))))
 
     helper = make_helper(brake_now_hold_s=0.8)
     sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
-    fired = [helper.update(sm, ev) or helper.brake_now_alert for _ in range(frames(0.8))]
+    fired = [helper.update(sm, ev, False, True) or helper.brake_now_alert for _ in range(frames(0.8))]
     self.assertEqual(fired.index(True), frames(0.8) - 1)

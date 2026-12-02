@@ -21,9 +21,36 @@ STOP_SPEED_RATIO = 0.25                 # ... and it must also be well below the
 STOPPED_SPEED = 0.5                     # m/s, the car being below this re-arms the cue
 
 
-class RedLightStates:
-  ARMED = 0
-  FIRED = 1
+class OneShotCue:
+  """Fires once when the condition has held for hold_time, then stays silent until `present` was off for rearm_time or the car stopped."""
+
+  def __init__(self, hold_time: float, rearm_time: float):
+    self.hold_frames = round(hold_time / DT_MDL)
+    self.rearm_frames = round(rearm_time / DT_MDL)
+    self.fired = False
+    self.hold_timer = 0
+    self.clear_timer = 0
+
+  def reset(self) -> None:
+    self.fired = False
+    self.hold_timer = 0
+    self.clear_timer = 0
+
+  def step(self, condition: bool, present: bool, v_ego: float) -> bool:
+    """Advance one model frame. Returns True on the frame the cue fires."""
+    if not self.fired:
+      self.hold_timer = self.hold_timer + 1 if condition else 0
+      if self.hold_timer >= self.hold_frames:
+        self.fired = True
+        self.hold_timer = 0
+        self.clear_timer = 0
+        return True
+    else:
+      self.clear_timer = 0 if present else self.clear_timer + 1
+      if v_ego < STOPPED_SPEED or self.clear_timer >= self.rearm_frames:
+        self.reset()
+
+    return False
 
 
 def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_ego: float, lead_status: bool, lead_d_rel: float,
@@ -38,11 +65,6 @@ def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_eg
     return None
 
   return None if lead_status and lead_d_rel < stop_dist + cfg.lead_stop_margin_m else stop_dist
-
-
-def model_plans_stop(model_x: Sequence[float], model_v: Sequence[float], v_ego: float, lead_status: bool, lead_d_rel: float,
-                     cfg: RedLight = DEFAULT_PROFILE.red_light) -> bool:
-  return model_stop_distance(model_x, model_v, v_ego, lead_status, lead_d_rel, cfg) is not None
 
 
 # "Already stopping" (most logged cues came while the driver was easing in): a brake press in the last brake_recent_s with no gas since, the
@@ -70,43 +92,24 @@ class RedLightAlertHelper:
     self.frame = -1
     self.enabled = self._params.get_bool("RedLightAlert")
 
-    self.state = RedLightStates.ARMED
-    self.hold_timer = 0
-    self.clear_timer = 0
+    self.cue = OneShotCue(cfg.hold_s, cfg.rearm_clear_s)
     self.red_light_alert = False
     self.since_brake = 1e3  # s
     self.since_gas = 1e3  # s
-    self.stop_ahead = False
+    self.stop_ahead = False  # the model plans a stop no lead explains (also the BRAKE! cue's stop source, stop_cue.py)
 
   def _read_params(self) -> None:
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
       self.enabled = self._params.get_bool("RedLightAlert")
 
   def step(self, condition: bool, v_ego: float, present: bool | None = None) -> bool:
-    """Advance the debounce / one-shot state machine one model frame. Returns True on the frame the cue fires. present: a stop is still
+    """Advance the debounce / one-shot cue one model frame. Returns True on the frame the cue fires. present: a stop is still
     ahead (default: the condition); after a cue only its absence for rearm_clear_s re-arms, so a gate that silences the condition while
     the same light is ahead cannot re-arm it."""
     if not self.enabled:
-      self.state = RedLightStates.ARMED
-      self.hold_timer = 0
-      self.clear_timer = 0
+      self.cue.reset()
       return False
-
-    if self.state == RedLightStates.ARMED:
-      self.hold_timer = self.hold_timer + 1 if condition else 0
-      if self.hold_timer * DT_MDL >= self.cfg.hold_s:
-        self.state = RedLightStates.FIRED
-        self.hold_timer = 0
-        self.clear_timer = 0
-        return True
-    else:
-      self.clear_timer = 0 if (condition if present is None else present) else self.clear_timer + 1
-      if v_ego < STOPPED_SPEED or self.clear_timer * DT_MDL >= self.cfg.rearm_clear_s:
-        self.state = RedLightStates.ARMED
-        self.hold_timer = 0
-        self.clear_timer = 0
-
-    return False
+    return self.cue.step(condition, condition if present is None else present, v_ego)
 
   def read_condition(self, sm: messaging.SubMaster) -> bool:
     CS = sm['carState']

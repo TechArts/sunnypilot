@@ -11,7 +11,7 @@ import pytest
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import red_light_alert
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, RedLightStates, model_plans_stop, red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, model_stop_distance, red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.red_light
@@ -46,27 +46,27 @@ def run(helper, condition, frames, v_ego=V_CRUISING):
 class TestModelPlansStop:
   def test_stop_ahead(self):
     x, v = path(stop_dist=60.0)
-    assert model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is not None
 
   def test_cruising_model(self):
     x, v = path()
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_stop_too_far(self):
     x, v = path(stop_dist=150.0)
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_model_not_stopping_fully(self):
     x, v = path(stop_dist=60.0, v_end=6.0)
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_lead_explains_stop(self):
     x, v = path(stop_dist=60.0)
-    assert not model_plans_stop(x, v, V_CRUISING, True, 55.0)
-    assert model_plans_stop(x, v, V_CRUISING, True, 120.0)
+    assert model_stop_distance(x, v, V_CRUISING, True, 55.0) is None
+    assert model_stop_distance(x, v, V_CRUISING, True, 120.0) is not None
 
   def test_empty_model(self):
-    assert not model_plans_stop([], [], V_CRUISING, False, 0.0)
+    assert model_stop_distance([], [], V_CRUISING, False, 0.0) is None
 
 
 STOP_FAR = 70.0   # m, the model's stop point
@@ -137,12 +137,12 @@ class TestRedLightDebounce:
 
   def test_one_alert_per_stop_event(self, helper):
     assert sum(run(helper, True, FRAMES_HOLD * 20)) == 1
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
 
   def test_brief_clear_does_not_rearm(self, helper):
     run(helper, True, FRAMES_HOLD)
     run(helper, False, FRAMES_REARM - 1)
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
     assert not any(run(helper, True, FRAMES_HOLD * 2))
 
   def test_clear_resets_rearm_timer(self, helper):
@@ -150,24 +150,24 @@ class TestRedLightDebounce:
     run(helper, False, FRAMES_REARM - 1)
     run(helper, True, 1)
     run(helper, False, FRAMES_REARM - 1)
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
 
   def test_rearms_after_condition_clears_for_5s(self, helper):
     run(helper, True, FRAMES_HOLD)
     run(helper, False, FRAMES_REARM)
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
     assert sum(run(helper, True, FRAMES_HOLD)) == 1
 
   def test_rearms_when_car_stops(self, helper):
     run(helper, True, FRAMES_HOLD)
     helper.step(True, 0.0)
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
     assert sum(run(helper, True, FRAMES_HOLD)) == 1
 
   def test_disabled_never_fires(self, helper):
     helper.enabled = False
     assert not any(run(helper, True, FRAMES_HOLD * 5))
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
 
 
 class TestUpdateReadsRealRadarSchema:

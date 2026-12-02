@@ -70,9 +70,9 @@ class _Override:
 @contextlib.contextmanager
 def _patched_params(values):
   from openpilot.sunnypilot.selfdrive.car import cruise_ext
-  from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue
+  from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert
   with contextlib.ExitStack() as stack:
-    for mod in (cruise_ext, e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue):
+    for mod in (cruise_ext, e2e_alerts_helper, over_speed_alert, red_light_alert):
       stack.enter_context(mock.patch.object(mod, "Params", lambda: FakeParams(values)))
     yield
 
@@ -250,7 +250,7 @@ def simulate(name: str, profile=None) -> Output:
         ev = Events()
         e2e.update(sm, ev)
         red.update(sm, ev)
-        stop.update(sm, ev)
+        stop.update(sm, ev, red.stop_ahead, red.enabled)
         over.update(sm, planner.in_force, ev, planner.speed_limit_last)
         if follow_alert is None:
           active = card.out.speedLimitFollow and sm["carControl"].enabled

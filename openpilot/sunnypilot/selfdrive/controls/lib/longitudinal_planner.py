@@ -97,8 +97,9 @@ class LongitudinalPlannerSP:
 
     self.events_sp.clear()
     self.e2e_alerts_helper.update(sm, self.events_sp)
-    self.red_light_alert_helper.update(sm, self.events_sp)
-    self.stop_cue_helper.update(sm, self.events_sp)
+    red = self.red_light_alert_helper
+    red.update(sm, self.events_sp)
+    self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
