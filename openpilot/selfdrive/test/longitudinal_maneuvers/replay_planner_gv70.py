@@ -24,7 +24,7 @@ ROUTES = os.path.expanduser("~/workspace/comma/routes")
 # The installed-build schema and the port schema cannot be loaded into one process (duplicate capnp ids), so logs are
 # extracted to plain dicts by a subprocess run with the old-schema interpreter and cached as pickles.
 OLD_PY = os.path.expanduser("~/workspace/comma/opendbc/.venv/bin/python")
-CACHE = "/tmp/replay_planner_gv70"
+CACHE = "/tmp/replay_planner_gv70_leads"  # holds the model's leads, which the MPC reads since the 2026-12 upstream merge
 if "--extract" in sys.argv:
   if ANALYSIS_ENV not in os.environ:
     raise SystemExit(f"--extract needs ${ANALYSIS_ENV}: the directory with xseg.py and its cereal/ schema")
@@ -38,6 +38,7 @@ else:
   from opendbc.car.hyundai.interface import CarInterface  # noqa: E402
   from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner  # noqa: E402
   from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
+  from openpilot.selfdrive.modeld.constants import ModelConstants  # noqa: E402
 
 MPH = 2.23694
 SEG_LEN = 60.0
@@ -96,9 +97,10 @@ def extract(w, e):
     return dict(leadOne=lead_dict(r.leadOne), leadTwo=lead_dict(r.leadTwo))
   if w == "modelV2":
     m = e.modelV2
+    leads = [dict(prob=ld.prob, probTime=ld.probTime, t=list(ld.t), x=list(ld.x), v=list(ld.v), a=list(ld.a)) for ld in m.leadsV3]
     return dict(px=list(m.position.x), py=list(m.position.y), pz=list(m.position.z), vx=list(m.velocity.x),
                 ax=list(m.acceleration.x), orz=list(m.orientationRate.z), des_a=m.action.desiredAcceleration,
-                should_stop=m.action.shouldStop, des_curv=m.action.desiredCurvature)
+                should_stop=m.action.shouldStop, des_curv=m.action.desiredCurvature, leads=leads)
   if w == "longitudinalPlan":
     p = e.longitudinalPlan
     return dict(aTarget=p.aTarget, source=str(p.longitudinalPlanSource), shouldStop=p.shouldStop, allowThrottle=p.allowThrottle,
@@ -183,13 +185,17 @@ def build_msgs(st):
   mv = messaging.new_message("modelV2").modelV2
   g = st["modelV2"]
   mv.position.x, mv.position.y, mv.position.z = g["px"], g["py"], g["pz"]
+  mv.position.t = ModelConstants.T_IDXS[:len(g["px"])]  # AccelBoost reads x[-1] / t[-1]
   mv.velocity.x = g["vx"]
   mv.acceleration.x = g["ax"]
   mv.orientationRate.z = g["orz"]
   mv.action.desiredAcceleration = g["des_a"]
   mv.action.shouldStop = g["should_stop"]
   mv.action.desiredCurvature = g["des_curv"]
+  for dst, src in zip(mv.init("leadsV3", len(g["leads"])), g["leads"], strict=True):
+    dst.prob, dst.probTime, dst.t, dst.x, dst.v, dst.a = src["prob"], src["probTime"], src["t"], src["x"], src["v"], src["a"]
   m["modelV2"] = mv
+  m["vehicleParameters"] = messaging.new_message("vehicleParameters").vehicleParameters
 
   m["liveMapDataSP"] = messaging.new_message("liveMapDataSP").liveMapDataSP
   m["gpsLocation"] = messaging.new_message("gpsLocation").gpsLocation

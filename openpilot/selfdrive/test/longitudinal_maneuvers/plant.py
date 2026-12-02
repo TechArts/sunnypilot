@@ -29,6 +29,20 @@ class FakeSubMaster(dict):
     return True
 
 
+def fill_model_leads(model, prob=0.0, d_rel=0.0, v_lead=0.0, a_lead=0.0):
+  """The model's lead predictions, which the MPC reads (leadsV3[0] / [1]) when the radar lead's modelProb > 0.5: a lead d_rel ahead,
+  moving at v_lead with constant a_lead, at every lead prediction time."""
+  t = np.asarray(ModelConstants.LEAD_T_IDXS)
+  v = np.maximum(v_lead + a_lead * t, 0.0)
+  for j, lead in enumerate(model.init('leadsV3', len(ModelConstants.LEAD_T_OFFSETS))):
+    lead.prob = float(prob)
+    lead.probTime = ModelConstants.LEAD_T_OFFSETS[j]
+    lead.t = t.tolist()
+    lead.x = (d_rel + v_lead * t + 0.5 * a_lead * t ** 2).tolist()
+    lead.v = v.tolist()
+    lead.a = [float(a_lead)] * len(t)
+
+
 class Plant:
   messaging_initialized = False
 
@@ -150,6 +164,7 @@ class Plant:
     # does not predict slowdown
     position = log.XYZTData.new_message()
     position.x = [float(x) for x in (self.speed + 0.5) * np.array(ModelConstants.T_IDXS)]
+    position.t = [float(t) for t in ModelConstants.T_IDXS]  # AccelBoost reads the plan's average speed x[-1] / t[-1]
     model.modelV2.position = position
     model.modelV2.action.desiredAcceleration = float(self.acceleration + 0.5)
     velocity = log.XYZTData.new_message()
@@ -159,6 +174,8 @@ class Plant:
     acceleration = log.XYZTData.new_message()
     acceleration.x = [float(x) for x in np.zeros_like(ModelConstants.T_IDXS)]
     model.modelV2.acceleration = acceleration
+    # the model sees the same lead (constant speed) when the radar lead is one it is confident in
+    fill_model_leads(model.modelV2, prob_lead if status else 0.0, d_rel, v_lead)
 
     control.controlsState.longControlState = LongCtrlState.pid if self.enabled else LongCtrlState.off
     ss.selfdriveState.personality = self.personality

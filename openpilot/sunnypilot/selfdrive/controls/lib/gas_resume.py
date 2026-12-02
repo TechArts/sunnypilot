@@ -38,13 +38,18 @@ class GasResume:
     return a_cruise
 
   @staticmethod
-  def lead_needs_more(lead, v_ego: float, t_follow: float, max_decel: float = LEAD_EASE_MAX_DECEL) -> bool:
+  def lead_needs_more(lead, v_ego: float, t_follow: float, max_decel: float = LEAD_EASE_MAX_DECEL, model_lead=None) -> bool:
     """True when max_decel would not match the lead's speed before the follow distance (or the lead brakes hard). Route 91 seg 28,
     83 mph: at the release a car 68 m ahead closing 4.5 m/s needed 0.56 m/s^2 (eased); 1.4 s later a cut-in 43 m ahead closing 7.3 m/s was
-    already inside the follow distance (full braking at once: a time-to-collision test called it 6 s away and held the braking back)."""
+    already inside the follow distance (full braking at once: a time-to-collision test called it 6 s away and held the braking back).
+    With model_lead (modelV2.leadsV3 entry for this lead): the MPC plans with the model's predicted lead accel when the radar lead's
+    modelProb > 0.5, so "brakes hard" also counts the model's hardest predicted decel."""
     if not lead.present:
       return False
-    if lead.aLeadK < LEAD_URGENT_DECEL:
+    a_lead = lead.aLeadK
+    if model_lead is not None and lead.modelProb > 0.5 and len(model_lead.a):
+      a_lead = min(a_lead, min(model_lead.a))
+    if a_lead < LEAD_URGENT_DECEL:
       return True
     margin = lead.dRel - (v_ego * t_follow + LEAD_EASE_STOP_DISTANCE)
     if margin <= 0.0:
@@ -52,13 +57,14 @@ class GasResume:
     closing = -lead.vRel
     return closing > 0.0 and closing ** 2 / (2.0 * margin) > -max_decel
 
-  def ease_lead(self, a_mpc: float, leads, v_ego: float, t_follow: float, suppress: bool = False) -> float:
+  def ease_lead(self, a_mpc: float, leads, v_ego: float, t_follow: float, suppress: bool = False, model_leads=()) -> float:
     """The MPC (lead) candidate right after a gas override: its braking is limited to lead_max_decel_mps2 for lead_ease_s, so the car does
     not brake hard the moment the driver lifts off after passing or closing in, but only while that limit is enough for every lead the MPC
-    brakes for (radarState leadOne and leadTwo, the model's car expected ahead, e.g. a cut-in) and decel is not forced. The model candidate
-    (stops, lights) is never eased. Call after update() in the same frame."""
+    brakes for (radarState leadOne and leadTwo, the model's car expected ahead, e.g. a cut-in) and decel is not forced. model_leads pairs
+    with leads (modelV2.leadsV3[0], [1]). The model candidate (stops, lights) is never eased. Call after update() in the same frame."""
     cfg = self.cfg
+    paired = [(lead, model_leads[i] if i < len(model_leads) else None) for i, lead in enumerate(leads)]
     if (cfg.enabled and self.since_gas < cfg.lead_ease_s and not suppress and
-        not any(self.lead_needs_more(lead, v_ego, t_follow, cfg.lead_max_decel_mps2) for lead in leads)):
+        not any(self.lead_needs_more(lead, v_ego, t_follow, cfg.lead_max_decel_mps2, model_lead) for lead, model_lead in paired)):
       return max(a_mpc, cfg.lead_max_decel_mps2)
     return a_mpc

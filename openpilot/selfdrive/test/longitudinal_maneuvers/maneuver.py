@@ -8,6 +8,7 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
 from openpilot.selfdrive.controls.radard import KalmanParams, RADAR_TO_CAMERA, Track
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -108,7 +109,7 @@ class Maneuver:
     }
 
   def _step(self, i):
-    self.planner.update(self._make_messages(i))
+    self.planner.update(FakeSubMaster(self._make_messages(i)))
     a_ego = self.planner.output_a_target
     if self.planner.output_should_stop:
       a_ego = min(-0.5, a_ego)

@@ -101,6 +101,16 @@ class TestLeadEase(OpenpilotTestCase):
     assert g.ease_lead(-2.5, leads(lead(80., -1.0, -3.0)), self.V, self.T) == -2.5  # lead braking hard
     assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, 1.75) == -2.5      # relaxed: follow distance 67 m
 
+  def test_model_predicted_hard_braking_brakes_fully(self):
+    # the radar lead looks easy (route 91 release), but the MPC plans with the model's lead, which it predicts braking at -3 m/s^2
+    g = self.released()
+    radar = SimpleNamespace(present=True, dRel=68., vRel=-4.5, aLeadK=0.0, modelProb=0.9)
+    braking = SimpleNamespace(a=[0.0, -1.0, -3.0, -3.0, -2.0, -1.0])
+    assert g.ease_lead(-2.5, leads(radar), self.V, self.T, model_leads=(braking,)) == -2.5
+    # the same prediction is ignored when the MPC does not use it (radar lead not confirmed by the model)
+    unconfirmed = SimpleNamespace(present=True, dRel=68., vRel=-4.5, aLeadK=0.0, modelProb=0.3)
+    assert g.ease_lead(-2.5, leads(unconfirmed), self.V, self.T, model_leads=(braking,)) == LEAD_EASE_MAX_DECEL
+
   def test_forced_decel_is_not_eased(self):
     g = self.released()
     assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T, suppress=True) == -2.5

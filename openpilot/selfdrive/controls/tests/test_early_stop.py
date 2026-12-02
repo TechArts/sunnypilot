@@ -9,7 +9,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster
+from openpilot.selfdrive.test.longitudinal_maneuvers.plant import FakeSubMaster, fill_model_leads
 
 T = np.array(ModelConstants.T_IDXS)
 
@@ -39,9 +39,11 @@ def gate_plan(v_2s, x_4s, desired_accel=-0.3, v0=0.8, v_4s=None):
 def _model(x, v, desired_accel):
   model = messaging.new_message('modelV2').modelV2
   model.position.x = [float(p) for p in x]
+  model.position.t = [float(t) for t in T]
   model.velocity.x = [float(p) for p in v]
   model.acceleration.x = [0.0] * len(T)
   model.action.desiredAcceleration = float(desired_accel)
+  fill_model_leads(model)
   return model
 
 
@@ -154,7 +156,8 @@ def _step(planner, v_ego, model, ld=None, a_ego=-0.2, long_control_state=LongCtr
                  'modelV2': model,
                  'carStateSP': messaging.new_message('carStateSP').carStateSP,
                  'liveMapDataSP': messaging.new_message('liveMapDataSP').liveMapDataSP,
-                 'gpsLocation': messaging.new_message('gpsLocation').gpsLocation})
+                 'gpsLocation': messaging.new_message('gpsLocation').gpsLocation,
+                 'vehicleParameters': messaging.new_message('vehicleParameters').vehicleParameters})
   planner.update(sm)
   return planner.output_should_stop
 

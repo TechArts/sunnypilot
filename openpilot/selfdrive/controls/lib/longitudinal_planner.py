@@ -177,8 +177,10 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
     # urgent (gas_resume.py); the model candidate (stops, lights) is never eased
     cruise_a_target = self.gas_resume.update(sm['carState'].gasPressed, v_ego, v_cruise, self.a_cruise, sm['controlsState'].forceDecel)
+    model_leads = sm['modelV2'].leadsV3 if self.CP.openpilotLongitudinalControl else ()  # what the MPC planned with (mpc.update above)
     output_a_target_mpc = self.gas_resume.ease_lead(output_a_target_mpc, (sm['radarState'].leadOne, sm['radarState'].leadTwo), v_ego,
-                                                    get_T_FOLLOW(sm['selfdriveState'].personality), sm['controlsState'].forceDecel)
+                                                    get_T_FOLLOW(sm['selfdriveState'].personality), sm['controlsState'].forceDecel,
+                                                    model_leads)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (cruise_a_target, LongitudinalPlanSource.cruise, cruise_should_stop),
