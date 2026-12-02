@@ -21,6 +21,19 @@ STOP_SPEED_RATIO = 0.25                 # ... and it must also be well below the
 STOPPED_SPEED = 0.5                     # m/s, the car being below this re-arms the cue
 
 
+def fired_e2e_alert(sm: messaging.SubMaster) -> custom.CarControlSP.ClusterAlert:
+  """The e2e alert the newest longitudinalPlanSP raised, as the cluster shows it: red (red light) wins over green (green light, lead depart).
+  One-shot: the planner raises each alert for a single message (the car controller latches it), so a stale message is none."""
+  if not sm.updated['longitudinalPlanSP']:
+    return custom.CarControlSP.ClusterAlert.none
+  e2e_alerts = sm['longitudinalPlanSP'].e2eAlerts
+  if e2e_alerts.redLightAlert:
+    return custom.CarControlSP.ClusterAlert.red
+  if e2e_alerts.greenLightAlert or e2e_alerts.leadDepartAlert:
+    return custom.CarControlSP.ClusterAlert.green
+  return custom.CarControlSP.ClusterAlert.none
+
+
 class OneShotCue:
   """Fires once when the condition has held for hold_time, then stays silent until `present` was off for rearm_time or the car stopped."""
 

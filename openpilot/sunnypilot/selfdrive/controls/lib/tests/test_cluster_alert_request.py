@@ -7,12 +7,13 @@ See the LICENSE.md file in the root directory for more details.
 from types import SimpleNamespace
 
 from openpilot.cereal import custom
-from openpilot.sunnypilot.selfdrive.controls.controlsd_ext import ControlsExt
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import fired_e2e_alert
 
 ClusterAlert = custom.CarControlSP.ClusterAlert
 
 
 class FakeSM:
+  """The longitudinalPlanSP e2eAlerts fired_e2e_alert reads (also the UI's alert-bookmark test)."""
   def __init__(self, updated=True, red=False, green=False, lead_depart=False):
     self.updated = {'longitudinalPlanSP': updated}
     self._plan = SimpleNamespace(e2eAlerts=SimpleNamespace(redLightAlert=red, greenLightAlert=green, leadDepartAlert=lead_depart))
@@ -23,17 +24,17 @@ class FakeSM:
 
 class TestClusterAlertRequest:
   def test_red(self):
-    assert ControlsExt.get_cluster_alert(FakeSM(red=True)) == ClusterAlert.red
+    assert fired_e2e_alert(FakeSM(red=True)) == ClusterAlert.red
 
   def test_green_from_either_e2e_alert(self):
-    assert ControlsExt.get_cluster_alert(FakeSM(green=True)) == ClusterAlert.green
-    assert ControlsExt.get_cluster_alert(FakeSM(lead_depart=True)) == ClusterAlert.green
+    assert fired_e2e_alert(FakeSM(green=True)) == ClusterAlert.green
+    assert fired_e2e_alert(FakeSM(lead_depart=True)) == ClusterAlert.green
 
   def test_none(self):
-    assert ControlsExt.get_cluster_alert(FakeSM()) == ClusterAlert.none
+    assert fired_e2e_alert(FakeSM()) == ClusterAlert.none
 
   def test_one_shot_only_on_new_plan_message(self):
-    assert ControlsExt.get_cluster_alert(FakeSM(updated=False, red=True)) == ClusterAlert.none
+    assert fired_e2e_alert(FakeSM(updated=False, red=True)) == ClusterAlert.none
 
   def test_red_wins_over_green(self):
-    assert ControlsExt.get_cluster_alert(FakeSM(red=True, green=True)) == ClusterAlert.red
+    assert fired_e2e_alert(FakeSM(red=True, green=True)) == ClusterAlert.red

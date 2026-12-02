@@ -17,6 +17,7 @@ from openpilot.sunnypilot.livedelay.helpers import get_lat_delay
 from openpilot.sunnypilot.modeld_v2.modeld_base import ModelStateBase
 from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import fired_e2e_alert
 
 
 class ControlsExt(ModelStateBase):
@@ -104,22 +105,9 @@ class ControlsExt(ModelStateBase):
     CC_SP.intelligentCruiseButtonManagement.sendButton = icbm_src.sendButton
     CC_SP.intelligentCruiseButtonManagement.vTarget = icbm_src.vTarget
 
-    CC_SP.clusterAlert = self.get_cluster_alert(sm)
+    CC_SP.clusterAlert = fired_e2e_alert(sm)
 
     return CC_SP
-
-  @staticmethod
-  def get_cluster_alert(sm: messaging.SubMaster) -> custom.CarControlSP.ClusterAlert:
-    # one-shot: the planner raises each alert for a single longitudinalPlanSP message, the car controller latches it
-    if not sm.updated['longitudinalPlanSP']:
-      return custom.CarControlSP.ClusterAlert.none
-
-    e2e_alerts = sm['longitudinalPlanSP'].e2eAlerts
-    if e2e_alerts.redLightAlert:
-      return custom.CarControlSP.ClusterAlert.red
-    if e2e_alerts.greenLightAlert or e2e_alerts.leadDepartAlert:
-      return custom.CarControlSP.ClusterAlert.green
-    return custom.CarControlSP.ClusterAlert.none
 
   @staticmethod
   def publish_ext(CC_SP: custom.CarControlSP, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
