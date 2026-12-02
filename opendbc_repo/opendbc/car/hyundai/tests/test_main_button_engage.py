@@ -2,7 +2,7 @@ import unittest
 
 from opendbc.can import CANPacker
 from opendbc.car import Bus, structs
-from opendbc.car.hyundai.carstate import CarState, MAIN_PRESS_FRAMES
+from opendbc.car.hyundai.carstate import CarState, MAIN_PAIR_FRAMES
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.tests.gv70 import car_params
 from opendbc.car.hyundai.values import CAR, DBC
@@ -151,18 +151,18 @@ class TestCameraMain(unittest.TestCase):
 
   def test_camera_ignores_press(self):
     self._step(False, pressed=True)
-    self.assertFalse(self._step(False, frames=5 * MAIN_PRESS_FRAMES))
+    self.assertFalse(self._step(False, frames=5 * MAIN_PAIR_FRAMES))
     self.assertFalse(self.cs.camera_main)
 
   def test_camera_main_without_press_does_not_engage(self):
     self.assertFalse(self._step(True, frames=5))
     self.assertTrue(self.cs.camera_main)
-    self._step(True, frames=MAIN_PRESS_FRAMES + 5)
+    self._step(True, frames=MAIN_PAIR_FRAMES + 5)
     self.assertFalse(self._step(True, pressed=True))  # a press long after the rise has nothing to pair with
 
   def test_stale_press_does_not_engage(self):
     self._step(False, pressed=True)
-    self._step(False, frames=MAIN_PRESS_FRAMES + 5)
+    self._step(False, frames=MAIN_PAIR_FRAMES + 5)
     self.assertFalse(self._step(True))
 
   def test_falling_edge_is_available_false_and_no_engage(self):

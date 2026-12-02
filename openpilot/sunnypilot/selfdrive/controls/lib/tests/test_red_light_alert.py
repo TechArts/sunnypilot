@@ -9,27 +9,29 @@ from types import SimpleNamespace
 import pytest
 
 from openpilot.common.constants import CV
+from openpilot.common.params import Params
+from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import red_light_alert
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import (
-  RedLightAlertHelper, RedLightStates, model_plans_stop, red_ahead_not_slowing, HOLD_TIME, REARM_CLEAR_TIME, MIN_SPEED, BRAKE_RECENT_TIME,
-  GAS_LIFT_TIME,
-)
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, model_stop_distance, red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
+CFG = DEFAULT_PROFILE.red_light
 IDX_N = 33
 V_CRUISING = 20.0
-FRAMES_HOLD = round(HOLD_TIME / DT_MDL)
-FRAMES_REARM = round(REARM_CLEAR_TIME / DT_MDL)
+FRAMES_HOLD = round(CFG.hold_s / DT_MDL)
+FRAMES_REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
-class FakeParams:
-  def get_bool(self, key):
-    return True
+@pytest.fixture(autouse=True)
+def params():
+  with OpenpilotPrefix():
+    p = Params()
+    p.put_bool("RedLightAlert", True, block=True)
+    yield p
 
 
 @pytest.fixture
-def helper(monkeypatch):
-  monkeypatch.setattr(red_light_alert, "Params", FakeParams)
+def helper():
   return RedLightAlertHelper(openpilot_longitudinal=True)
 
 
@@ -47,31 +49,31 @@ def run(helper, condition, frames, v_ego=V_CRUISING):
 class TestModelPlansStop:
   def test_stop_ahead(self):
     x, v = path(stop_dist=60.0)
-    assert model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is not None
 
   def test_cruising_model(self):
     x, v = path()
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_stop_too_far(self):
     x, v = path(stop_dist=150.0)
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_model_not_stopping_fully(self):
     x, v = path(stop_dist=60.0, v_end=6.0)
-    assert not model_plans_stop(x, v, V_CRUISING, False, 0.0)
+    assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is None
 
   def test_lead_explains_stop(self):
     x, v = path(stop_dist=60.0)
-    assert not model_plans_stop(x, v, V_CRUISING, True, 55.0)
-    assert model_plans_stop(x, v, V_CRUISING, True, 120.0)
+    assert model_stop_distance(x, v, V_CRUISING, True, 55.0) is None
+    assert model_stop_distance(x, v, V_CRUISING, True, 120.0) is not None
 
   def test_empty_model(self):
-    assert not model_plans_stop([], [], V_CRUISING, False, 0.0)
+    assert model_stop_distance([], [], V_CRUISING, False, 0.0) is None
 
 
 STOP_FAR = 70.0   # m, the model's stop point
-V_CITY = 12.0     # m/s (27 mph): v^2 / 2d = 1.03 m/s^2 needed at 70 m, below LATE_DECEL
+V_CITY = 12.0     # m/s (27 mph): v^2 / 2d = 1.03 m/s^2 needed at 70 m, below late_decel_mps2
 
 
 class TestRedAheadNotSlowing:
@@ -79,7 +81,7 @@ class TestRedAheadNotSlowing:
     assert red_ahead_not_slowing(V_CITY, 0.0, False, STOP_FAR)
 
   def test_each_gate(self):
-    assert not red_ahead_not_slowing(MIN_SPEED - 0.1, 0.0, False, STOP_FAR)  # too slow
+    assert not red_ahead_not_slowing(CFG.min_speed_mph * CV.MPH_TO_MS - 0.1, 0.0, False, STOP_FAR)  # too slow
     assert not red_ahead_not_slowing(V_CITY, -0.6, False, STOP_FAR)          # already decelerating
     assert not red_ahead_not_slowing(V_CITY, 0.0, True, STOP_FAR)            # braking
     assert not red_ahead_not_slowing(V_CITY, 0.0, False, None)               # no stop planned
@@ -90,11 +92,11 @@ class TestRedAheadNotSlowing:
 
   def test_silent_while_easing_in(self):
     # driver 2026-11-25 (a3 9:32.8, a4 5:19.4): cued while already stopping by brake taps or a coast after lifting the gas
-    assert not red_ahead_not_slowing(V_CITY, -0.3, False, STOP_FAR, since_brake=BRAKE_RECENT_TIME - 0.5)
-    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=GAS_LIFT_TIME - 2.0)
+    assert not red_ahead_not_slowing(V_CITY, -0.3, False, STOP_FAR, since_brake=CFG.brake_recent_s - 0.5)
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s - 2.0)
 
   def test_coasting_long_after_the_gas_still_cues(self):
-    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=GAS_LIFT_TIME + 1.0)
+    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s + 1.0)
 
   def test_gas_lift_with_car_not_slowing_still_cues(self):
     # gas just lifted but the car not decelerating (a6 1:21.4 pattern: on the gas toward the light): still cued
@@ -138,12 +140,12 @@ class TestRedLightDebounce:
 
   def test_one_alert_per_stop_event(self, helper):
     assert sum(run(helper, True, FRAMES_HOLD * 20)) == 1
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
 
   def test_brief_clear_does_not_rearm(self, helper):
     run(helper, True, FRAMES_HOLD)
     run(helper, False, FRAMES_REARM - 1)
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
     assert not any(run(helper, True, FRAMES_HOLD * 2))
 
   def test_clear_resets_rearm_timer(self, helper):
@@ -151,24 +153,24 @@ class TestRedLightDebounce:
     run(helper, False, FRAMES_REARM - 1)
     run(helper, True, 1)
     run(helper, False, FRAMES_REARM - 1)
-    assert helper.state == RedLightStates.FIRED
+    assert helper.cue.fired
 
   def test_rearms_after_condition_clears_for_5s(self, helper):
     run(helper, True, FRAMES_HOLD)
     run(helper, False, FRAMES_REARM)
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
     assert sum(run(helper, True, FRAMES_HOLD)) == 1
 
   def test_rearms_when_car_stops(self, helper):
     run(helper, True, FRAMES_HOLD)
     helper.step(True, 0.0)
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
     assert sum(run(helper, True, FRAMES_HOLD)) == 1
 
   def test_disabled_never_fires(self, helper):
     helper.enabled = False
     assert not any(run(helper, True, FRAMES_HOLD * 5))
-    assert helper.state == RedLightStates.ARMED
+    assert not helper.cue.fired
 
 
 class TestUpdateReadsRealRadarSchema:
@@ -198,7 +200,7 @@ class TestUpdateReadsRealRadarSchema:
     none = SimpleNamespace(present=False, dRel=0.0)
     helper.read_condition(self.sm(none, brake=True))
     assert not helper.read_condition(self.sm(none))  # released, but tapped 0.05 s ago
-    for _ in range(round(BRAKE_RECENT_TIME / DT_MDL)):
+    for _ in range(round(CFG.brake_recent_s / DT_MDL)):
       helper.read_condition(self.sm(none))
     assert helper.read_condition(self.sm(none))
 
@@ -211,7 +213,7 @@ class TestUpdateReadsRealRadarSchema:
     assert len(events.names) == 1
 
   def test_same_light_cues_once_while_coasting(self, helper):
-    # R1 2: cue, then gas released and coasting past GAS_LIFT_TIME with the same stop still ahead: one cue, not two
+    # R1 2: cue, then gas released and coasting past CFG.gas_lift_s with the same stop still ahead: one cue, not two
     events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
     none = SimpleNamespace(present=False, dRel=0.0)
     for _ in range(FRAMES_HOLD):
@@ -219,12 +221,11 @@ class TestUpdateReadsRealRadarSchema:
     helper.update(self.sm(none, gas=True), events)
     coast = self.sm(none)
     coast['carState'].aEgo = -0.15
-    for _ in range(round((GAS_LIFT_TIME + 1.0) / DT_MDL)):
+    for _ in range(round((CFG.gas_lift_s + 1.0) / DT_MDL)):
       helper.update(coast, events)
     assert len(events.names) == 1
 
-  def test_stock_scc_does_not_silence_it(self, monkeypatch):
+  def test_stock_scc_does_not_silence_it(self):
     # R1 3: longActive is also true while stock SCC drives (ICBM, no openpilot longitudinal); SCC does not stop for lights
-    monkeypatch.setattr(red_light_alert, "Params", FakeParams)
     stock = RedLightAlertHelper(openpilot_longitudinal=False)
     assert stock.read_condition(self.sm(SimpleNamespace(present=False, dRel=0.0), long_active=True))

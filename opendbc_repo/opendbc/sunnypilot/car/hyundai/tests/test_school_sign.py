@@ -4,24 +4,12 @@ from types import SimpleNamespace
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.carstate_ext import CarStateExt, CAMERA_STALE_FRAMES, ISLA_SIGN_SCHOOL_CROSSING
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
-
-
-class FakeCam:
-  """Stands in for the camera-bus CANParser: one FR_CMR_02_100ms message with a receive time."""
-  def __init__(self):
-    self.vl = {"FR_CMR_02_100ms": {"ISLA_AddtnlSign": 0}}
-    self.ts_nanos = {"FR_CMR_02_100ms": {"ISLA_AddtnlSign": 0}}
-    self._t = 0
-
-  def send(self, sign):
-    self._t += 100_000_000
-    self.vl["FR_CMR_02_100ms"] = {"ISLA_AddtnlSign": sign}
-    self.ts_nanos["FR_CMR_02_100ms"]["ISLA_AddtnlSign"] = self._t
+from opendbc.sunnypilot.car.hyundai.tests.fake_parser import FakeParser
 
 
 def make(flags_sp=HyundaiFlagsSP.CCNC | HyundaiFlagsSP.SPEED_LIMIT_AVAILABLE):
   CP = SimpleNamespace(flags=HyundaiFlags.CANFD)
-  return CarStateExt(CP, SimpleNamespace(flags=flags_sp)), FakeCam()
+  return CarStateExt(CP, SimpleNamespace(flags=flags_sp)), FakeParser("FR_CMR_02_100ms", 100_000_000, ISLA_AddtnlSign=0)
 
 
 class TestSchoolSign(unittest.TestCase):

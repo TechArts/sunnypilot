@@ -6,25 +6,29 @@ See the LICENSE.md file in the root directory for more details.
 """
 
 import numpy as np
+from opendbc.can import CANPacker
 from opendbc.car import DT_CTRL, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.common.filter_simple import FirstOrderFilter
 from opendbc.car.crc import CRC8J1850, mk_crc8_fun
+from opendbc.car.hyundai.carstate import MAIN_PAIR_FRAMES
+from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons
 from opendbc.sunnypilot.car.hyundai.carstate_ext import ccnc_lfa_steering
 from opendbc.sunnypilot.car.hyundai.lfa_alt import mdps_aci_lv2_for_camera
+from opendbc.sunnypilot.car.hyundai.mads import MadsDataSP
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP
 
 cruise_buttons_checksum = mk_crc8_fun(CRC8J1850, init_crc=0x97, xor_out=0x97)  # mk_crc8_fun xors init with xor_out: register starts at 0
 
 CANCEL_BUTTON_DELAY_FRAMES = 10  # 100 ms
-MAIN_PRESS_FRAMES = 12  # 120 ms
+MAIN_PRESS_FRAMES = 12  # 120 ms: the short MAIN pulse (not carstate's MAIN_PAIR_FRAMES engage window)
 LONG_MAIN_LIMITER_WAIT_FRAMES = 15  # 150 ms: the engine's limiter shows 50 ms after a long MAIN; none by then: no limiter comes
-LONG_MAIN_TIMEOUT_FRAMES = 35  # 350 ms: the camera's main must still rise inside the 0.5 s main-press engage window (carstate, panda)
+LONG_MAIN_TIMEOUT_FRAMES = MAIN_PAIR_FRAMES - 15  # 350 ms: the camera's main must still rise inside the main-press engage window (carstate, panda)
 LONG_MAIN_SHOW_FRAMES = 20  # after the camera's short MAIN starts, the car is shown main on until the camera's own main rises, at most this long
 LONG_MAIN_LIMITER_OFF_FRAMES = 2  # 20 ms: a short MAIN 6 ms after the limiter's first off frame was dropped, 10-19 ms after worked
 LONG_MAIN_RETRY_FRAMES = 18  # camera's main still off this long after the short MAIN (it answered in 14-43 ms over 35 presses): one more
-LONG_MAIN_RETRY_LAST_FRAME = 40  # no retry starting later: the camera's main must still rise inside the 0.5 s main-press engage window
+LONG_MAIN_RETRY_LAST_FRAME = MAIN_PAIR_FRAMES - 10  # no retry starting later: the camera's main must still rise inside the main-press engage window
 OVERRIDE_BLINK_FRAMES = 100
 OVERRIDE_BLINK_ON_FRAMES = 60
 STOP_DISTANCE_BP = [0.0, 5.0]  # m/s
@@ -152,7 +156,7 @@ def create_ccnc_mdps(packer, CAN, mdps, lfa_alt=None):
 
 def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, long_enabled, main_cruise_enabled, gas_override,
                       hud_control, set_speed, v_ego, lead_visible, show_distance_bars, cluster_alert=None, passthrough_lat=False, camera_lfa_on=False,
-                      out=None, msg_1b5=None, cc=None):
+                      *, out, cc, msg_1b5=None):
   """passthrough_lat: openpilot does not own the lateral axis this frame (the car's own lane-keeping nudge steers), so the camera's own dash fields for it
   are kept as received. camera_lfa_on: the car's own LFA is on but cannot steer (openpilot steering is off and the panda blocks its lane centering): its
   icon is shown grey, never green, while openpilot's lateral state is off. out: CarState (blind spots, speed, steering angle) and cc: CarControl
@@ -161,8 +165,7 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
 
   if not passthrough_lat:
     if lat_active or paused:
-      values.update(lateral_dash(lat_active, hud_control, out if out is not None else structs.CarState(), msg_1b5,
-                                 cc if cc is not None else structs.CarControl()))
+      values.update(lateral_dash(lat_active, hud_control, out, msg_1b5, cc))
     else:
       values.update({"LKA_ICON": 3, "LFA_ICON": 1 if camera_lfa_on else 0, "LANELINE_LEFT": LANELINE_GRAY, "LANELINE_RIGHT": LANELINE_GRAY,
                      "CENTERLINE": 0, "LCA_LEFT_ICON": LCA_HIDDEN, "LCA_RIGHT_ICON": LCA_HIDDEN})
@@ -231,6 +234,7 @@ def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_e
 
 
 def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn):
+  """CRUISE_BUTTONS to the camera with ADAPTIVE_CRUISE_MAIN_BTN = main_btn. The car's long MAIN (NORMAL_CRUISE_MAIN_BTN) never reaches the camera."""
   values = cruise_buttons_msg.copy()
 
   values.update({
@@ -238,19 +242,6 @@ def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn):
     "NORMAL_CRUISE_MAIN_BTN": 0,
   })
 
-  dat = packer.make_can_msg("CRUISE_BUTTONS", CAN.CAM, values)[1]
-  values["_CHECKSUM"] = cruise_buttons_checksum(dat[1:])
-
-  return packer.make_can_msg("CRUISE_BUTTONS", CAN.CAM, values)
-
-
-def create_ccnc_buttons_genuine(packer, CAN, cruise_buttons_msg, short_main=False):
-  """The driver's own CRUISE_BUTTONS frame (the physical one is blocked by the panda), so the camera sees the real MAIN press and reacts to it.
-  The car's long MAIN (NORMAL_CRUISE_MAIN_BTN) never reaches the camera; short_main: a short MAIN in its place (see LongMain)."""
-  values = dict(cruise_buttons_msg)
-  values["NORMAL_CRUISE_MAIN_BTN"] = 0
-  if short_main:
-    values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
   dat = packer.make_can_msg("CRUISE_BUTTONS", CAN.CAM, values)[1]
   values["_CHECKSUM"] = cruise_buttons_checksum(dat[1:])
 
@@ -340,6 +331,16 @@ class LongMain:
 
 
 class CcncCarController:
+  CP: structs.CarParams
+  CAN: CanBus
+  packer: CANPacker
+  frame: int
+  mads: MadsDataSP
+  lead_one: structs.LeadData
+  lead_distance: float
+  lead_visible: bool
+  cancel_counter: int
+
   def __init__(self, CP, CP_SP):
     self.handback = None  # CameraHandback on the GV70 (CAMERA_HANDBACK), set by the car controller
     self.send_lat = True  # openpilot sends the lateral frames (0xCB, MDPS copy) this frame, False while the camera's nudge steers
@@ -384,7 +385,7 @@ class CcncCarController:
     """The cruise main state openpilot shows the car (SCC_CONTROL MainMode_ACC, dash): the camera's, or on during a long MAIN (LongMain)."""
     return bool(CS.main_cruise_enabled or self.long_main.show_main)
 
-  def update(self, CS, CC):
+  def update_ccnc(self, CS, CC):
     can_sends = []
 
     if self.ccnc_lka_alt_buttons:
@@ -410,7 +411,9 @@ class CcncCarController:
                               CS.speed_limiter_on)
       if self.frame % 2 == 0 and self.CP.flags & HyundaiFlags.CANFD_CAMERA_SCC:
         if self.main_button_engage:
-          can_sends.append(create_ccnc_buttons_genuine(self.packer, self.CAN, CS.cruise_buttons_msg, self.long_main.short_main))
+          # the driver's own frame (the physical one is blocked by the panda), with a short MAIN in place of a long one (see LongMain)
+          main_btn = bool(CS.cruise_buttons_msg.get("ADAPTIVE_CRUISE_MAIN_BTN")) or self.long_main.short_main
+          can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, main_btn))
         else:
           press_main = CS.cruise_info["MainMode_ACC"] and self.frame % (2 * MAIN_PRESS_FRAMES) < MAIN_PRESS_FRAMES
           can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, press_main))
@@ -433,8 +436,7 @@ class CcncCarController:
                                          self.CP.openpilotLongitudinalControl, self.main_shown(CS), CC.cruiseControl.override,
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
                                          self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, self.cluster_alert,
-                                         passthrough_lat, camera_lfa_on,
-                                         CS.out, CS.msg_1b5, CC))
+                                         passthrough_lat, camera_lfa_on, out=CS.out, cc=CC, msg_1b5=CS.msg_1b5))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
                                          self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,
                                          self.lead_distance_filter.x, CS.msg_161, self.cluster_alert))

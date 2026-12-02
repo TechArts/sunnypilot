@@ -9,7 +9,7 @@ from opendbc.car.hyundai.carstate import CarState
 from opendbc.car.hyundai.radar_interface import RadarInterface
 
 from opendbc.sunnypilot.car.hyundai.escc import ESCC_MSG
-from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_MSG, lfa_alt_steering
+from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_MSG, gv70_lfa_alt, lfa_alt_steering
 from opendbc.sunnypilot.car.hyundai.longitudinal.helpers import get_longitudinal_tune
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP, ANGLE_STEERING_MODEL_BY_CAR, encode_angle_model_id
 
@@ -223,9 +223,6 @@ class CarInterface(CarInterfaceBase):
       if 0x53E in fingerprint[2]:
         ret.flags |= HyundaiFlagsSP.HAS_LKAS12.value
 
-    if candidate == CAR.GENESIS_GV70_2ND_GEN:
-      ret.flags |= HyundaiFlagsSP.SOFT_STOP.value
-
     if ret.flags & HyundaiFlagsSP.CCNC and not lka_steering:
       ret.safetyParam |= HyundaiSafetyFlagsSP.CCNC
 
@@ -233,12 +230,14 @@ class CarInterface(CarInterfaceBase):
       ret.flags |= HyundaiFlagsSP.CANFD_LFA_ALT_STEER.value
       ret.safetyParam |= HyundaiSafetyFlagsSP.CANFD_LFA_ALT_STEER
 
-      # CCNC LFA_ALT camera SCC with openpilot longitudinal: the camera's main state engages openpilot cruise (same conditions as the panda)
-      if stock_cp.openpilotLongitudinalControl and not stock_cp.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
-        ret.safetyParam |= HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE
+    if gv70_lfa_alt(stock_cp, ret):
+      ret.flags |= HyundaiFlagsSP.SOFT_STOP.value
 
-      # GV70: the car's own lane-keeping nudge passes while openpilot is not steering (panda CAMERA_HANDBACK); the camera's 0xCB / MDPS are otherwise blocked
-      if candidate == CAR.GENESIS_GV70_2ND_GEN and not stock_cp.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
+      if not stock_cp.flags & HyundaiFlags.CANFD_ALT_BUTTONS:
+        # camera SCC with openpilot longitudinal: the camera's main state engages openpilot cruise (same conditions as the panda)
+        if stock_cp.openpilotLongitudinalControl:
+          ret.safetyParam |= HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE
+        # the car's own lane-keeping nudge passes while openpilot is not steering (panda CAMERA_HANDBACK); the camera's 0xCB / MDPS are otherwise blocked
         ret.safetyParam |= HyundaiSafetyFlagsSP.CAMERA_HANDBACK
 
     if ret.flags & HyundaiFlagsSP.CCNC and lka_steering:

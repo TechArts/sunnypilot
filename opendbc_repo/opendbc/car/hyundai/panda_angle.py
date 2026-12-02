@@ -2,14 +2,14 @@
 model from hyundai_canfd_angle_models.h): speed = min of the recent samples - 1 m/s (at least 1), integer 0.1 deg units, +1 count tolerance.
 Used by the controller to send inactive at the measured angle instead of a frame the panda would reject.
 
-The model is the platform's own (slip factor of the vehicle model, steer ratio, wheelbase: the values the panda table is generated from), so the mirror
-follows the panda for every platform; test_takeover.TestPandaAngleCheck compares it with the compiled panda and with the header's table."""
+The model is the platform's own vehicle model (slip factor, steer ratio, wheelbase: the values the panda table is generated from), so the mirror
+follows the panda for every platform; test_takeover.TestPandaAngleCheck compares it with the compiled panda."""
 import math
 from collections import deque
 
 from opendbc.car.lateral import MAX_LATERAL_ACCEL, MAX_LATERAL_JERK
+from opendbc.car.vehicle_model import VehicleModel
 
-RAD_TO_DEG = 57.29577951308232
 DEG_TO_CAN = 10
 FREQUENCY = 100
 SPEED_SAMPLES = 6  # MAX_SAMPLE_VALS
@@ -27,15 +27,12 @@ def _to_can(angle: float) -> int:
 
 
 class PandaAngleCheck:
-  def __init__(self, slip_factor: float, steer_ratio: float, wheelbase: float):
-    self.slip_factor = slip_factor
-    self.steer_ratio = steer_ratio
-    self.wheelbase = wheelbase
+  def __init__(self, VM: VehicleModel):
+    self.VM = VM
     self.speeds: deque[float] = deque(maxlen=SPEED_SAMPLES)
 
   def _angle_from_curvature(self, curvature: float, speed: float) -> float:
-    curvature_factor = 1.0 / (1.0 - self.slip_factor * speed * speed) / self.wheelbase
-    return curvature * self.steer_ratio / curvature_factor * RAD_TO_DEG
+    return math.degrees(self.VM.get_steer_from_curvature(curvature, speed, 0))
 
   def limits_can(self, speed_min: float) -> tuple[int, int]:
     """(max step per frame, max |angle|) in CAN units for the minimum of the recent speed samples (m/s)."""

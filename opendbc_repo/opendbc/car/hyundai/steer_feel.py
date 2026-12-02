@@ -10,7 +10,7 @@ a = v^2 * |desired| * k.
 """
 import numpy as np
 
-from opendbc.car.hyundai.values import CAR, HyundaiFlags
+from opendbc.sunnypilot.car.hyundai.lfa_alt import gv70_lfa_alt
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
 
 LFA_ALT_GAIN_TORQUE_BP = [25, 75, 125, 175, 250, 400]
@@ -23,7 +23,7 @@ CURVE_HOLD_FLOOR = [0.0, 0.30, 0.55]
 
 def steer_feel_blend(CP, CP_SP) -> tuple[float, bool]:
   """Returns (weight of the stock curve, whether it applies at every speed)."""
-  if CP.carFingerprint != CAR.GENESIS_GV70_2ND_GEN or not CP.flags & HyundaiFlags.SEND_LFA:
+  if not gv70_lfa_alt(CP, CP_SP):
     return 0.0, False
   all_speeds = bool(CP_SP.flags & HyundaiFlagsSP.STEER_FEEL_ALL_SPEEDS)
   if CP_SP.flags & HyundaiFlagsSP.STEER_FEEL_STOCK:

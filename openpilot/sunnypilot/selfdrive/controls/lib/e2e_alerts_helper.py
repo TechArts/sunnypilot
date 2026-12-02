@@ -19,9 +19,6 @@ GREEN_LIGHT_X_THRESHOLD = 30
 LEAD_DEPART_DIST_THRESHOLD = 1.0
 LEAD_DEPART_MIN_SPEED = 0.5  # m/s the lead's own speed (radar vLead) while its distance grows: a stopped lead's radar distance jumps ~1 m (b4)
 TRIGGER_TIMER_THRESHOLD = 0.3
-# DriverProfile.green_light (driver_profile.py); the names below are its defaults
-GO_WAIT = DEFAULT_PROFILE.green_light.go_wait_s  # s, after a green / lead-depart trigger the chime waits this long for the car to start moving by itself
-BRAKE_GO_LOOKBACK = DEFAULT_PROFILE.green_light.brake_release_lookback_s  # s, a brake release this long before a trigger (or during its wait): going
 
 GearShifter = structs.CarState.GearShifter
 

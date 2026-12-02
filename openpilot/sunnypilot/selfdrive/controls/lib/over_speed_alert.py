@@ -14,10 +14,8 @@ from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverS
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 # Audible over-speed alert: one chime when the car is faster than the resolved speed limit plus a margin.
-# Independent of cruise state; alert only. The timings are DriverProfile.over_speed (driver_profile.py); the names below are its defaults.
-OVER_SPEED_HOLD_TIME = DEFAULT_PROFILE.over_speed.hold_s  # s, the car must stay over limit + margin this long before the chime
+# Independent of cruise state; alert only. The timings are DriverProfile.over_speed (driver_profile.py).
 LIMIT_CHANGE_EPS = 0.05  # m/s, a different limit
-OVER_SPEED_REARM_CLEAR_TIME = DEFAULT_PROFILE.over_speed.rearm_clear_s  # s, it must stay at or below limit + margin this long to re-arm
 
 
 def over_speed_margin_ms(margin: int, is_metric: bool) -> float:
@@ -35,7 +33,8 @@ class OverSpeedAlert:
   the hold. Only a limit below the one the chime was for re-arms it at once (a new, lower road); a raise, or a flap back to that limit
   (30 -> 35 -> 30), keeps the latch so it does not chime again within the re-arm time."""
 
-  def __init__(self, hold_time: float = OVER_SPEED_HOLD_TIME, rearm_time: float = OVER_SPEED_REARM_CLEAR_TIME, dt: float = DT_MDL):
+  def __init__(self, hold_time: float = DEFAULT_PROFILE.over_speed.hold_s, rearm_time: float = DEFAULT_PROFILE.over_speed.rearm_clear_s,
+               dt: float = DT_MDL):
     self.hold_frames = round(hold_time / dt)
     self.rearm_frames = round(rearm_time / dt)
     self.reset()

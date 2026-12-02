@@ -123,6 +123,7 @@ class Car:
       # continue onto next fingerprinting step in pandad
       self.params.put_bool("FirmwareQueryDone", True, block=True)
     else:
+      assert RI is not None
       self.CI, self.CP, self.CP_SP = CI, CI.CP, CI.CP_SP
       self.RI = RI
 
@@ -181,7 +182,7 @@ class Car:
 
     self.v_cruise_helper = VCruiseHelper(self.CP, self.CP_SP)
     self.pause_resume = PauseResumeKey(self.CP, self.CP_SP)
-    profile = driver_profile.load(self.params)
+    profile = driver_profile.load(self.params)  # the one process that logs the profile's problems and sets the offroad alert
     self.genesis_mode = GenesisModeButton(self.CP, self.params, profile.wheel_button)
     self.speed_limit_follow = SpeedLimitFollow(self.CP, self.CP_SP, self.params, profile)
 
@@ -222,13 +223,9 @@ class Car:
       self.can_log_mono_time = messaging.log_from_bytes(can_strs[0]).logMonoTime
 
     self.v_cruise_helper.update_speed_limit_assist(self.is_metric, self.sm['longitudinalPlanSP'])
-    self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
-    if self.sm['carControl'].enabled and not self.CC_prev.enabled:
-      # Use CarState w/ buttons from the step selfdrived enables on
-      self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed, self.is_metric)
-    # Genesis: a long MAIN from cruise off follows the speed limit (sets the speed over the helper's)
-    self.speed_limit_follow.update(CS, CS_SP, self.sm['carControl'].enabled, self.sm['longitudinalPlanSP'].speedLimit.resolver,
-                                   self.v_cruise_helper, self.is_metric)
+    # Genesis: update_v_cruise / initialize_v_cruise, then a long MAIN from cruise off follows the speed limit (sets the speed over the helper's)
+    self.speed_limit_follow.card_step(CS, CS_SP, self.sm['carControl'].enabled, self.CC_prev.enabled, self.CS_prev, self.initial_cruise_speed,
+                                      self.sm['longitudinalPlanSP'].speedLimit.resolver, self.v_cruise_helper, self.is_metric)
     self.speed_limit_follow.publish(CS_SP)
 
     # TODO: mirror the carState.cruiseState struct?
@@ -263,7 +260,8 @@ class Car:
 
     if RD is not None:
       tracks_msg = messaging.new_message('radarTracks')
-      tracks_msg.valid = not any(RD.errors.to_dict().values())
+      # only CAN errors are invalid like carState, selfdrived handles the radar's own errors
+      tracks_msg.valid = not RD.errors.canError
       tracks_msg.radarTracks = RD
       self.pm.send('radarTracks', tracks_msg)
 

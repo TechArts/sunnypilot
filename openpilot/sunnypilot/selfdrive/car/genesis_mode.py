@@ -10,7 +10,6 @@ from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, Wheel
 
 GearShifter = structs.CarState.GearShifter
 
-HOLD_TIME = DEFAULT_PROFILE.wheel_button.hold_s  # s, default hold (DriverProfile.wheel_button.hold_s); a short press keeps the button's own function
 RELEASE_TIME = 0.5  # s released before a hold counts: > 2 SWRC_01 periods (~5 Hz), so a button held through card's restart never re-arms
 STANDSTILL_SPEED = 0.1  # m/s
 GENESIS_MODE_CARS = ("GENESIS_GV70_2ND_GEN",)  # the button meaning (SWRC_01 Audio_CustomSw3Sta) is only verified on this car

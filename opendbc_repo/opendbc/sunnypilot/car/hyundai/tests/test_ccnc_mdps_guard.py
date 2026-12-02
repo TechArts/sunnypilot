@@ -28,7 +28,7 @@ class FakeCar(CcncCarController):
 class TestCcncMdpsGuard(unittest.TestCase):
   def _mdps_sends(self, mdps):
     CS = SimpleNamespace(mdps=mdps, lfa_alt={}, msg_161={}, msg_162={})
-    sends = FakeCar().update(CS, structs.CarControl())
+    sends = FakeCar().update_ccnc(CS, structs.CarControl())
     return [s for s in sends if s[0] == "MDPS"]
 
   def test_no_copy_before_a_real_mdps_frame(self):

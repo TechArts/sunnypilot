@@ -51,8 +51,7 @@ class CS:
 class TestLongitudinalTuningController(unittest.TestCase):
   def setUp(self):
     self.CP = CP(flags=0)
-    self.CP_SP = CP(flags=0)
-    self.CP_SP.flags = HyundaiFlagsSP.LONG_TUNING_PREDICTIVE
+    self.CP_SP = structs.CarParamsSP(flags=HyundaiFlagsSP.LONG_TUNING_PREDICTIVE)
     self.CS = CS()
     self.CC = CC()
     self.controller = LongitudinalController(self.CP, self.CP_SP)
@@ -147,14 +146,14 @@ class TestLongitudinalTuningController(unittest.TestCase):
         self.CS.out.vEgo, self.CS.out.standstill = 0.5, False
         controller.long_control_state_last = LongCtrlState.pid
         for _ in range(25):  # 20 Hz: > 1 s in stopping
-          controller.update(self.CC, self.CS)
+          controller.update_longitudinal(self.CC, self.CS)
         self.assertTrue(controller.tuning.stopping)
         self.assertEqual(controller.desired_accel, rolling_accel)
         if rolling_accel < 0:
           self.assertLess(controller.actual_accel, -0.5)
 
         self.CS.out.vEgo, self.CS.out.standstill = 0.0, True
-        controller.update(self.CC, self.CS)
+        controller.update_longitudinal(self.CC, self.CS)
         self.assertEqual(controller.desired_accel, 0.0)
 
   def test_soft_stop_only_on_gv70(self):
@@ -194,7 +193,7 @@ class TestLongitudinalTuningController(unittest.TestCase):
     self.CS.out.aEgo = 2.0
     self.CS.out.vEgo = 5.0
 
-    self.controller.update(self.CC, self.CS)
+    self.controller.update_longitudinal(self.CC, self.CS)
     self.assertEqual(self.controller.jerk_lower, 0.5)
     self.assertEqual(self.controller.jerk_upper, 3.0)
     self.assertEqual(self.controller.comfort_band_lower, 0.0)

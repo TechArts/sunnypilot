@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume, GAS_RESUME_HOLD, GAS_RESUME_DECEL_TIME, GAS_RESUME_MAX_DECEL, \
-  LEAD_EASE_TIME, LEAD_EASE_MAX_DECEL
+from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
+
+CFG = DEFAULT_PROFILE.gas_resume
 
 DT = 0.05
 
@@ -15,12 +17,11 @@ def run(g, seconds, gas=False, v_ego=30., v_cruise=25., suppress=False, a_cruise
 
 
 class TestGasResume(OpenpilotTestCase):
-  def test_no_braking_during_the_hold_then_gentle_decel_then_normal(self):
+  def test_no_braking_during_the_hold_then_normal(self):
     g = GasResume(DT)
     run(g, 1., gas=True)
-    assert run(g, GAS_RESUME_HOLD - 2 * DT) == 0.0
-    assert run(g, 2 * DT + DT) == GAS_RESUME_MAX_DECEL  # past the hold
-    assert run(g, GAS_RESUME_DECEL_TIME) == -2.0  # past the decel window
+    assert run(g, CFG.hold_s - 2 * DT) == 0.0
+    assert run(g, 2 * DT + DT) == -2.0  # past the hold
 
   def test_gas_pressed_itself_is_not_limited_below_zero(self):
     g = GasResume(DT)
@@ -80,7 +81,7 @@ class TestLeadEase(OpenpilotTestCase):
   def test_route_91_release_is_eased(self):
     # route 91 seg 28 at the release: lead 68 m closing 4.5 m/s needs 0.56 m/s^2 before the follow distance; the planner asked -2.5
     g = self.released()
-    assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T) == LEAD_EASE_MAX_DECEL
+    assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T) == CFG.lead_max_decel_mps2
 
   def test_route_91_cut_in_brakes_fully(self):
     # 1.4 s later a cut-in 43 m ahead closing 7.3 m/s: inside the follow distance, no easing (a time-to-collision rule held it back to -0.8
@@ -101,12 +102,22 @@ class TestLeadEase(OpenpilotTestCase):
     assert g.ease_lead(-2.5, leads(lead(80., -1.0, -3.0)), self.V, self.T) == -2.5  # lead braking hard
     assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, 1.75) == -2.5      # relaxed: follow distance 67 m
 
+  def test_model_predicted_hard_braking_brakes_fully(self):
+    # the radar lead looks easy (route 91 release), but the MPC plans with the model's lead, which it predicts braking at -3 m/s^2
+    g = self.released()
+    radar = SimpleNamespace(present=True, dRel=68., vRel=-4.5, aLeadK=0.0, modelProb=0.9)
+    braking = SimpleNamespace(a=[0.0, -1.0, -3.0, -3.0, -2.0, -1.0])
+    assert g.ease_lead(-2.5, leads(radar), self.V, self.T, model_leads=(braking,)) == -2.5
+    # the same prediction is ignored when the MPC does not use it (radar lead not confirmed by the model)
+    unconfirmed = SimpleNamespace(present=True, dRel=68., vRel=-4.5, aLeadK=0.0, modelProb=0.3)
+    assert g.ease_lead(-2.5, leads(unconfirmed), self.V, self.T, model_leads=(braking,)) == CFG.lead_max_decel_mps2
+
   def test_forced_decel_is_not_eased(self):
     g = self.released()
     assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T, suppress=True) == -2.5
 
   def test_only_right_after_the_gas(self):
-    g = self.released(LEAD_EASE_TIME + DT)
+    g = self.released(CFG.lead_ease_s + DT)
     assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T) == -2.5
     assert GasResume(DT).ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T) == -2.5  # never pressed
 

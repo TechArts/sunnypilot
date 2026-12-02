@@ -33,7 +33,8 @@ def stock_frames(**overrides):
 
 def run_ccnc(msg_161, msg_162, cluster_alert, long_control=False):
   out_161 = ccnc.create_ccnc_0x161(FakePacker(), FakeCAN(), 0, msg_161, False, False, False, long_control, False, False,
-                                   structs.CarControl.HUDControl(), 0, 0.0, False, False, cluster_alert)[1]
+                                   structs.CarControl.HUDControl(), 0, 0.0, False, False, cluster_alert,
+                                   out=structs.CarState(), cc=structs.CarControl())[1]
   out_162 = ccnc.create_ccnc_0x162(FakePacker(), FakeCAN(), msg_162, False, long_control, False, False, False, 0.0, msg_161, cluster_alert)[1]
   return out_161, out_162
 

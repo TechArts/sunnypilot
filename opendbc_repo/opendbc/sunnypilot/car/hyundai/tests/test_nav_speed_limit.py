@@ -9,25 +9,13 @@ from opendbc.car.hyundai.interface import CarInterface
 from opendbc.car.hyundai.values import HyundaiFlags, CAR
 from opendbc.sunnypilot.car.hyundai.carstate_ext import CarStateExt, NAV_STALE_FRAMES
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
-
-
-class FakeParser:
-  """Stands in for the CANParser: one HU_Navi_ISLW_PE message with a receive time."""
-  def __init__(self):
-    self.vl = {"HU_Navi_ISLW_PE": {"Navi_ISLW_SpdLimit": 0, "Navi_ISLW_SpdUnit": 0}}
-    self.ts_nanos = {"HU_Navi_ISLW_PE": {"Navi_ISLW_SpdLimit": 0}}
-    self._t = 0
-
-  def send(self, limit, unit):
-    self._t += 10_000_000
-    self.vl["HU_Navi_ISLW_PE"] = {"Navi_ISLW_SpdLimit": limit, "Navi_ISLW_SpdUnit": unit}
-    self.ts_nanos["HU_Navi_ISLW_PE"]["Navi_ISLW_SpdLimit"] = self._t
+from opendbc.sunnypilot.car.hyundai.tests.fake_parser import FakeParser
 
 
 def make(ccnc=True, lka_steer_msg=False):
   CP = SimpleNamespace(flags=HyundaiFlags.CANFD | (HyundaiFlags.CANFD_LKA_STEER_MSG if lka_steer_msg else 0))
   CP_SP = SimpleNamespace(flags=HyundaiFlagsSP.CCNC if ccnc else 0)
-  return CarStateExt(CP, CP_SP), FakeParser()
+  return CarStateExt(CP, CP_SP), FakeParser("HU_Navi_ISLW_PE", 10_000_000, Navi_ISLW_SpdLimit=0, Navi_ISLW_SpdUnit=0)
 
 
 class TestNavSpeedLimit(unittest.TestCase):

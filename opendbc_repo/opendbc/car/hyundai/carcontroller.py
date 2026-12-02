@@ -1,7 +1,7 @@
 import math
 
 import numpy as np
-from opendbc.car.vehicle_model import VehicleModel, calc_slip_factor
+from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.common.filter_simple import FirstOrderFilter
 
 from opendbc.can import CANPacker
@@ -21,7 +21,7 @@ from opendbc.sunnypilot.car.hyundai.ccnc import CcncCarController
 from opendbc.sunnypilot.car.hyundai.cluster_alert import ClusterAlertCarController
 from opendbc.sunnypilot.car.hyundai.escc import EsccCarController
 from opendbc.sunnypilot.car.hyundai.icbm import IntelligentCruiseButtonManagementInterface
-from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_ANGLE_LIMITS, create_lfa_alt
+from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_ANGLE_LIMITS, create_lfa_alt, gv70_lfa_alt
 from opendbc.sunnypilot.car.hyundai.longitudinal.controller import LongitudinalController
 from opendbc.sunnypilot.car.hyundai.lead_data_ext import LeadDataCarController
 from opendbc.sunnypilot.car.hyundai.mads import MadsCarController
@@ -58,7 +58,8 @@ def get_baseline_safety_cp():
   return CarInterface.get_non_essential_params(ANGLE_SAFETY_BASELINE_MODEL)
 
 
-def compute_torque_reduction_gain(steering_torque, v_ego, lat_active, last_gain, stock_blend=0.0, all_speeds=False, curve_hold=None):
+def compute_torque_reduction_gain(steering_torque, v_ego, lat_active, last_gain, stock_blend=0.0, all_speeds=False, curve_hold=None,
+                                  hands_off_rise=GAIN_RISE_HANDS_OFF):
   """stock_blend, all_speeds, curve_hold: GV70 steer feel and curve hold, see steer_feel.py."""
   if lat_active:
     ceiling = np.interp(v_ego, [0.5, 1.5], [1.0, 0.85])
@@ -73,7 +74,7 @@ def compute_torque_reduction_gain(steering_torque, v_ego, lat_active, last_gain,
 
   else:
     target = 0.0
-  rise = GAIN_RISE_HANDS_OFF if abs(steering_torque) < GAIN_HANDS_OFF_TORQUE else GAIN_RISE
+  rise = hands_off_rise if abs(steering_torque) < GAIN_HANDS_OFF_TORQUE else GAIN_RISE
   gain = rate_limit(target, last_gain, -0.014, rise)
   return round(gain / 0.004) * 0.004
 
@@ -141,16 +142,16 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     self.BASELINE_VM = VehicleModel(get_baseline_safety_cp())
     self.apply_angle_last = 0
     self.lat_unsent = False  # latActive, but no ACTIVE 0xCB goes out this cycle (gain 0, driver takeover, or a request the panda would reject)
-    self.lat_sent = True  # the last cycle sent our 0xCB (False while the camera's lane-keeping nudge owns the slot)
     self.lat_resync = False  # this cycle's 0xCB is the inactive re-sync frame after an unsent cycle (T24)
 
     # camera hand-back (GV70 CCNC LFA_ALT): openpilot sends the lateral frames except while the car's own lane-keeping nudge steers, see handback.py
     self.handback = CameraHandback() if CP_SP.safetyParam & HyundaiSafetyFlagsSP.CAMERA_HANDBACK else None
-    self.panda_check = PandaAngleCheck(calc_slip_factor(self.VM), CP.steerRatio, CP.wheelbase)
+    self.panda_check = PandaAngleCheck(self.VM)
 
     # GV70 steering takeover (HyundaiTakeover*), steer feel (HyundaiSteerFeel) and curve hold (HyundaiCurveHold)
     self.steer_feel_blend, self.steer_feel_all_speeds = steer_feel_blend(CP, CP_SP)
-    gv70_angle = CP.carFingerprint == CAR.GENESIS_GV70_2ND_GEN and self.lfa_alt_steering
+    gv70_angle = gv70_lfa_alt(CP, CP_SP)
+    self.gain_hands_off_rise = GAIN_RISE_HANDS_OFF if gv70_angle else GAIN_RISE  # GV70 only, upstream ramps at GAIN_RISE
     self.takeover = TakeoverFilter(CP_SP.hyundaiTakeoverTorque if gv70_angle else 0, CP_SP.hyundaiTakeoverReleaseTorque,
                                    CP_SP.hyundaiTakeoverHoldMs, CP_SP.hyundaiResumeAngleRateX10,
                                    1.0 / (CP.steerRatio * CP.wheelbase * 180.0 / math.pi), bool(CP_SP.flags & HyundaiFlagsSP.CURVE_HOLD),
@@ -178,12 +179,12 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     return max(lo, panda[0]), min(hi, panda[1])
 
   def update(self, CC, CC_SP, CS, now_nanos):
-    EsccCarController.update(self, CS)
-    LeadDataCarController.update(self, CC_SP)
+    EsccCarController.update_escc(self, CS)
+    LeadDataCarController.update_lead_data(self, CC_SP)
     self.update_cluster_alert(CC_SP, self.frame)
-    MadsCarController.update(self, self.CP, CC, CC_SP, self.frame)
+    MadsCarController.update_mads(self, self.CP, CC, CC_SP, self.frame)
     if self.frame % 5 == 0:
-      LongitudinalController.update(self, CC, CS)
+      LongitudinalController.update_longitudinal(self, CC, CS)
 
     actuators = CC.actuators
     hud_control = CC.hudControl
@@ -200,7 +201,8 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     # angle control
     else:
       v_ego_raw = CS.out.vEgoRaw
-      self.panda_check.add_speed(v_ego_raw)
+      if self.takeover.enabled:
+        self.panda_check.add_speed(v_ego_raw)  # only the takeover's request window reads it
       model_angle = float(np.clip(actuators.steeringAngleDeg, -self.params.ANGLE_LIMITS.STEER_ANGLE_MAX, self.params.ANGLE_LIMITS.STEER_ANGLE_MAX))
 
       self.angle_filter.update_alpha(float(np.interp(CS.out.vEgo, [5, 10, 20], [0.2, 0.1, 0.0])))
@@ -222,19 +224,20 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
       in_region = self.takeover.enabled and self.takeover.step_capped(CS.out.steeringAngleDeg, CS.out.vEgo)
       if lat_active and apply_angle is None:
         self.takeover.latch_empty(CS.out.steeringAngleDeg, CS.out.vEgo)  # the vehicle model leaves no request: a resume near the guard region pauses
-      if lat_active and apply_angle is not None:
+      if lat_active and apply_angle is not None and self.takeover.enabled:  # takeover.limit returns the request unchanged when it is off
         apply_angle = self.takeover.limit(apply_angle, self.apply_angle_last, CS.out.steeringAngleDeg, CS.out.vEgo,
                                           self.request_window(v_ego_raw, self.apply_angle_last, in_region))
       self.takeover.note_unsendable(lat_active and apply_angle is None and in_region)
 
       apply_torque = compute_torque_reduction_gain(CS.out.steeringTorque, v_ego_raw, lat_active, self.apply_torque_last,
-                                                   self.steer_feel_blend, self.steer_feel_all_speeds, self.takeover.hold_state)
+                                                   self.steer_feel_blend, self.steer_feel_all_speeds, self.takeover.hold_state,
+                                                   self.gain_hands_off_rise)
       apply_steer_req = lat_active and apply_torque != 0 and apply_angle is not None
       # After a cycle without our 0xCB the panda steps from the last frame we sent, not from apply_angle_last: an ACTIVE frame now is replaced by
       # one inactive frame at the measured angle, which puts both on the wheel (a 0.21 s gap once got 87 ACTIVE frames rejected,
       # 0.54 s without 0xCB). The hand-back counts it as a steering request, so it is sent: the panda's angle check runs on it even while the
       # camera still owns the slot.
-      self.lat_resync = bool(apply_steer_req) and not self.lat_sent
+      self.lat_resync = bool(apply_steer_req) and not self.send_lat  # send_lat still holds the last cycle's decision
       if self.lat_resync:
         apply_angle = None
 
@@ -290,7 +293,7 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     if self.CP.flags & HyundaiFlags.CANFD:
       can_sends.extend(self.create_canfd_msgs(apply_steer_req, apply_torque, set_speed_in_units, accel,
                                               stopping, hud_control, CS, CC))
-      can_sends.extend(CcncCarController.update(self, CS, CC))
+      can_sends.extend(CcncCarController.update_ccnc(self, CS, CC))
     else:
       # Hold torque with induced temporary fault when cutting the actuation bit
       # FIXME: we don't use this with CAN FD?
@@ -300,7 +303,7 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
                                             stopping, hud_control, actuators, CS, CC))
 
     # Intelligent Cruise Button Management
-    can_sends.extend(IntelligentCruiseButtonManagementInterface.update(self, CS, CC_SP, self.packer, self.frame, self.last_button_frame, self.CAN))
+    can_sends.extend(IntelligentCruiseButtonManagementInterface.update_icbm(self, CS, CC_SP, self.packer, self.frame, self.last_button_frame, self.CAN))
 
     new_actuators = actuators.as_builder()
     new_actuators.torque = apply_torque / self.params.STEER_MAX
@@ -370,7 +373,6 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
     if self.handback:
       send_lat = self.handback.update(CS, self.frame, steer_req=bool(apply_steer_req) or self.lat_resync)
     self.send_lat = send_lat
-    self.lat_sent = send_lat
     if self.lfa_alt_steering:
       if send_lat:
         lfa_alt_counter = self.handback.lfa_alt_counter.next(CS.lfa_alt.get("COUNTER")) if self.handback else None
@@ -398,7 +400,7 @@ class CarController(CarControllerBase, CcncCarController, EsccCarController, Lea
       elif not self.ccnc_lfa_steering:
         can_sends.extend(hyundaicanfd.create_fca_warning_light(self.packer, self.CAN, self.frame))
       if self.frame % 2 == 0:
-        # main_shown uses LongMain.show_main of the previous frame (CcncCarController.update runs after this): the car sees it 10 ms late
+        # main_shown uses LongMain.show_main of the previous frame (CcncCarController.update_ccnc runs after this): the car sees it 10 ms late
         can_sends.append(hyundaicanfd.create_acc_control(self.packer, self.CAN, CC.enabled, self.accel_last, accel, stopping, CC.cruiseControl.override,
                                                          set_speed_in_units, hud_control, self.lead_data, self.main_shown(CS), self.tuning))
         self.accel_last = accel

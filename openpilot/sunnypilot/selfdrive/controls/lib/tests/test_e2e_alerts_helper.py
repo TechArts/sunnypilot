@@ -11,22 +11,19 @@ import pytest
 from opendbc.car import structs
 from opendbc.car.hyundai.interface import CarInterface
 from opendbc.car.hyundai.values import CAR
+from openpilot.common.params import Params
+from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
-from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, BRAKE_GO_LOOKBACK, GO_WAIT, GREEN_LIGHT_X_THRESHOLD
+from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
+
+CFG = DEFAULT_PROFILE.green_light
 
 GearShifter = structs.CarState.GearShifter
 # Hyundai's drivable gears besides drive are sport and manumatic; low raises wrongGear
 FORWARD_GEARS = [GearShifter.drive, GearShifter.sport, GearShifter.manumatic]
 NOT_FORWARD_GEARS = [GearShifter.park, GearShifter.reverse, GearShifter.neutral, GearShifter.unknown, GearShifter.low]
-GO_WAIT_FRAMES = round(GO_WAIT / DT_MDL)
-
-
-class FakeParams:
-  values: dict[str, bool] = {}
-
-  def get_bool(self, key):
-    return self.values.get(key, True)
+GO_WAIT_FRAMES = round(CFG.go_wait_s / DT_MDL)
 
 
 class FakeEvents:
@@ -38,17 +35,19 @@ class FakeEvents:
 
 
 @pytest.fixture
-def helper(monkeypatch):
-  monkeypatch.setattr(e2e_alerts_helper, "Params", FakeParams)
-  FakeParams.values = {}
-  return E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
+def helper():
+  with OpenpilotPrefix():
+    p = Params()
+    p.put_bool("GreenLightAlert", True, block=True)
+    p.put_bool("LeadDepartAlert", True, block=True)
+    yield E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
 
 
 def disable(helper, key):
   """Turn an alert off in the settings, as the next params refresh would."""
-  FakeParams.values[key] = False
-  helper.green_light_alert_enabled = FakeParams().get_bool("GreenLightAlert")
-  helper.lead_depart_alert_enabled = FakeParams().get_bool("LeadDepartAlert")
+  Params().put_bool(key, False, block=True)
+  helper.green_light_alert_enabled = helper._params.get_bool("GreenLightAlert")
+  helper.lead_depart_alert_enabled = helper._params.get_bool("LeadDepartAlert")
 
 
 def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive):
@@ -93,7 +92,7 @@ class TestGreenChimeUniversal:
     stop(helper, events)
     chimed = run(helper, events, round(5.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0)
     assert len(chimed) == 1
-    assert chimed[0] >= GO_WAIT_FRAMES  # not before the wait (trigger 0.3 s + GO_WAIT)
+    assert chimed[0] >= GO_WAIT_FRAMES  # not before the wait (trigger 0.3 s + CFG.go_wait_s)
 
   def test_no_chime_when_the_car_starts_moving_by_itself(self, helper):
     """Cruise (openpilot or the car's) or the driver pulls away within the wait: no cue."""
@@ -174,7 +173,7 @@ class TestBrakeReleaseIsGoing:
     events = FakeEvents()
     stop(helper, events, brake=True)
     green_until_trigger(helper, events)
-    assert len(run(helper, events, frames(GO_WAIT + 0.2), path_end=self.GREEN, brake=True)) == 1
+    assert len(run(helper, events, frames(CFG.go_wait_s + 0.2), path_end=self.GREEN, brake=True)) == 1
     assert run(helper, events, frames(3.0), path_end=self.GREEN) == []
 
   def test_brake_held_through_the_wait_chimes(self, helper):
@@ -187,14 +186,14 @@ class TestBrakeReleaseIsGoing:
     """The driver saw the green before the model's path cleared."""
     events = FakeEvents()
     stop(helper, events, brake=True)
-    run(helper, events, frames(BRAKE_GO_LOOKBACK / 2), brake=False)
+    run(helper, events, frames(CFG.brake_release_lookback_s / 2), brake=False)
     assert run(helper, events, frames(5.0), path_end=self.GREEN) == []
 
   def test_foot_off_long_before_the_green_chimes(self, helper):
     """The car holds the stop (Auto Hold, openpilot cruise): no release near the green, so the chime stays."""
     events = FakeEvents()
     stop(helper, events, brake=True)
-    run(helper, events, frames(BRAKE_GO_LOOKBACK + 2.0), brake=False)
+    run(helper, events, frames(CFG.brake_release_lookback_s + 2.0), brake=False)
     assert len(run(helper, events, frames(5.0), path_end=self.GREEN)) == 1
 
   def test_no_brake_at_all_chimes(self, helper):

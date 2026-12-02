@@ -3,9 +3,10 @@ import unittest
 from opendbc.car import structs
 from opendbc.car.hyundai.carcontroller import compute_torque_reduction_gain
 from opendbc.car.hyundai.steer_feel import steer_feel_blend
+from opendbc.car.hyundai.tests.gv70 import car_params
 from opendbc.car.hyundai.values import CAR, HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
-from opendbc.sunnypilot.car.interfaces import _initialize_custom_longitudinal_tuning
+from opendbc.sunnypilot.car.interfaces import _initialize_hyundai_steering
 
 
 def settle(torque, v_ego, blend, all_speeds=False, curve_hold=None):
@@ -15,33 +16,23 @@ def settle(torque, v_ego, blend, all_speeds=False, curve_hold=None):
   return gain
 
 
-class _CI:
-  @staticmethod
-  def get_longitudinal_tuning_sp(CP, CP_SP):
-    return CP_SP
-
-
 class TestSteerFeel(unittest.TestCase):
-  def _cp(self, fingerprint, flags):
-    CP = structs.CarParams(brand="hyundai", carFingerprint=fingerprint, flags=int(flags))
-    return CP
-
-  def _cp_sp(self, setting):
-    CP_SP = structs.CarParamsSP()
-    _initialize_custom_longitudinal_tuning(_CI, self._cp(CAR.GENESIS_GV70_2ND_GEN, HyundaiFlags.SEND_LFA), CP_SP,
-                                           {"HyundaiSteerFeel": str(setting)})
-    return CP_SP
+  # the real CarParams from the fingerprint, so the gate sees the flags the car gets (the CAN FD GV70 has no SEND_LFA)
+  def _params(self, setting, candidate=CAR.GENESIS_GV70_2ND_GEN, lfa_alt=True, curve_hold=False):
+    CP, CP_SP = car_params(candidate, lfa_alt=lfa_alt)
+    _initialize_hyundai_steering(CP, CP_SP, {"HyundaiSteerFeel": str(setting), "HyundaiCurveHold": str(int(curve_hold))})
+    return CP, CP_SP
 
   def test_param_selects_blend(self):
-    CP = self._cp(CAR.GENESIS_GV70_2ND_GEN, HyundaiFlags.SEND_LFA)
-    self.assertEqual([steer_feel_blend(CP, self._cp_sp(s)) for s in (0, 1, 2, 3, 7)],
+    self.assertEqual([steer_feel_blend(*self._params(s)) for s in (0, 1, 2, 3, 7)],
                      [(0.0, False), (0.5, False), (1.0, False), (1.0, True), (0.0, False)])
 
   def test_only_gv70_lfa_alt(self):
-    stock = self._cp_sp(2)
-    self.assertEqual(steer_feel_blend(self._cp(CAR.GENESIS_GV70_2ND_GEN, 0), stock), (0.0, False))
-    self.assertEqual(steer_feel_blend(self._cp(CAR.KIA_SPORTAGE_HEV_2026, HyundaiFlags.SEND_LFA), self._cp_sp(3)), (0.0, False))
+    CP, stock = self._params(2)
+    self.assertFalse(CP.flags & HyundaiFlags.SEND_LFA)
     self.assertTrue(stock.flags & HyundaiFlagsSP.STEER_FEEL_STOCK)
+    self.assertEqual(steer_feel_blend(*self._params(2, lfa_alt=False)), (0.0, False))
+    self.assertEqual(steer_feel_blend(*self._params(3, CAR.KIA_SPORTAGE_HEV_2026)), (0.0, False))
 
   def test_softer_against_driver_only_above_low_speed(self):
     for torque in (175, 250, 400):
@@ -78,11 +69,8 @@ class TestSteerFeel(unittest.TestCase):
     self.assertEqual(compute_torque_reduction_gain(300, 15.0, False, 0.0, 1.0), 0.0)
 
   def test_curve_hold_param(self):
-    self.assertFalse(self._cp_sp(3).flags & HyundaiFlagsSP.CURVE_HOLD)
-    CP_SP = structs.CarParamsSP()
-    _initialize_custom_longitudinal_tuning(_CI, self._cp(CAR.GENESIS_GV70_2ND_GEN, HyundaiFlags.SEND_LFA), CP_SP,
-                                           {"HyundaiSteerFeel": "3", "HyundaiCurveHold": "1"})
-    self.assertTrue(CP_SP.flags & HyundaiFlagsSP.CURVE_HOLD)
+    self.assertFalse(self._params(3)[1].flags & HyundaiFlagsSP.CURVE_HOLD)
+    self.assertTrue(self._params(3, curve_hold=True)[1].flags & HyundaiFlagsSP.CURVE_HOLD)
 
   def test_curve_hold_floor_interpolates_with_lateral_demand(self):
     # v 16, 250 torque: stock curve 0.10, generic 0.60
@@ -125,7 +113,7 @@ class TestSteerFeel(unittest.TestCase):
     def fill(params, brand="hyundai"):
       CP_SP = structs.CarParamsSP()
       CP = structs.CarParams(brand=brand, carFingerprint=CAR.GENESIS_GV70_2ND_GEN, flags=int(HyundaiFlags.SEND_LFA))
-      _initialize_custom_longitudinal_tuning(_CI, CP, CP_SP, params)
+      _initialize_hyundai_steering(CP, CP_SP, params)
       return CP_SP
 
     defaults = fill({})

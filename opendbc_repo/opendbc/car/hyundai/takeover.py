@@ -144,7 +144,8 @@ class TakeoverFilter:
     # the strict latch lives across inactive frames (controlsd drops latActive on the fault itself, test_fault_guard): set by a fault in the guard
     # region; while set, steering is paused (below) whatever `paused` did across inactive frames, and it clears only with lateral active and the hand
     # off (|torque| < release, not pressed) for the full hold time with the fault gone
-    if fault and self.step_capped(angle, v_ego):
+    in_region = self.step_capped(angle, v_ego)
+    if fault and in_region:
       self.strict = True
     if not lat_active:
       self._reset()
@@ -154,7 +155,6 @@ class TakeoverFilter:
     self.strict_calm_frames = self.strict_calm_frames + 1 if abs(torque) < self.release_torque and not pressed else 0
     if self.strict and self.strict_calm_frames >= self.hold_frames and self.fault_frames == 0:
       self.strict = False
-    in_region = self.step_capped(angle, v_ego)
     started = not self.lat_active_last
     if started:
       # lateral just came back (engage, blinker pause, MADS pause, fault): blend in like after a takeover, never snap to the model. Inside the guard
@@ -190,7 +190,7 @@ class TakeoverFilter:
         turn = int(math.copysign(1, desired))
     along = torque * turn  # > 0: along the requested turn (assisting), < 0: opposing
     self.opposing = turn != 0 and along <= -OPPOSE_RELEASE
-    if self.strict or self.step_capped(angle, v_ego):
+    if self.strict or in_region:
       turn = 0  # a hand on the wheel in the guard region is never "holding the curve"
 
     far = False

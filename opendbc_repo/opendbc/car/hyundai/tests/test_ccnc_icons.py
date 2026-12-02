@@ -38,7 +38,7 @@ class TestDashStates(unittest.TestCase):
     self.cs.out.accFaulted = acc_fault
     self.cs.main_cruise_enabled = main
     self.cs.out.leftBlinker = driver_blinker
-    msgs = CcncCarController.update(self.cc, self.cs, cc)
+    msgs = CcncCarController.update_ccnc(self.cc, self.cs, cc)
     parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
     dat = next(m for m in msgs if m[0] == 0x161)
     parser.update([(0, [dat])])
@@ -85,7 +85,8 @@ def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lf
   can = CanBus(None, fingerprint)
   hud = hud or structs.CarControl.HUDControl(leadDistanceBars=2, leftLaneVisible=True, rightLaneVisible=True)
   msg = create_ccnc_0x161(CANPacker(DBC_NAME), can, 5, msg_161 if msg_161 is not None else _defaults("CCNC_0x161"), False, lat_active, paused, True,
-                          True, False, hud, 62, 20.0, False, False, None, passthrough_lat, camera_lfa_on, out, msg_1b5, cc)
+                          True, False, hud, 62, 20.0, False, False, None, passthrough_lat, camera_lfa_on,
+                          out=out if out is not None else structs.CarState(), cc=cc if cc is not None else structs.CarControl(), msg_1b5=msg_1b5)
   parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], msg[2])
   parser.update([(0, [msg])])
   return parser.vl["CCNC_0x161"]
@@ -232,7 +233,7 @@ class TestPassthrough(unittest.TestCase):
 
 
 class TestDistancePopup(unittest.TestCase):
-  """CcncCarController.update frame by frame: the "Distance N" pop-up (ALERTS_3 7..10) and the DISTANCE icon always show the same level,
+  """CcncCarController.update_ccnc frame by frame: the "Distance N" pop-up (ALERTS_3 7..10) and the DISTANCE icon always show the same level,
   openpilot's personality (leadDistanceBars 1..3), never the camera's own 4-level gap (route b3 segment 3, 2026-11-28: the camera stepped
   3 -> 2 -> 1 -> 4 and its pop-up reached the dash as "Distance 4" next to a 1-bar icon)."""
 
@@ -257,7 +258,7 @@ class TestDistancePopup(unittest.TestCase):
     out = []
     for _ in range(frames):
       self.cc.frame = self.frame
-      for m in CcncCarController.update(self.cc, self.cs, cc):
+      for m in CcncCarController.update_ccnc(self.cc, self.cs, cc):
         if m[0] == 0x161:
           parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], m[2])
           parser.update([(0, [m])])
@@ -297,14 +298,14 @@ class TestDistancePopup(unittest.TestCase):
     cc = structs.CarControl(enabled=True)
     cc.hudControl.leadDistanceBars = 2
     self.cc.frame = self.frame + (5 - self.frame % 5) % 5
-    m = next(m for m in CcncCarController.update(self.cc, self.cs, cc) if m[0] == 0x161)
+    m = next(m for m in CcncCarController.update_ccnc(self.cc, self.cs, cc) if m[0] == 0x161)
     parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], m[2])
     parser.update([(0, [m])])
     self.assertEqual(parser.vl["CCNC_0x161"]["ALERTS_3"], 19)
 
 
 class TestHandbackDash(unittest.TestCase):
-  """CcncCarController.update: the dash follows the hand-back state (the camera's nudge steers, or the car's blocked LFA is on)."""
+  """CcncCarController.update_ccnc: the dash follows the hand-back state (the camera's nudge steers, or the car's blocked LFA is on)."""
 
   def setUp(self):
     self.cc, self.cs = _carcontroller()
@@ -323,7 +324,7 @@ class TestHandbackDash(unittest.TestCase):
   def _out(self, send_lat, lfa_on=False):
     self.cc.send_lat = send_lat
     self.cc.handback.lka_window.lfa_on = lfa_on
-    msgs = CcncCarController.update(self.cc, self.cs, structs.CarControl())
+    msgs = CcncCarController.update_ccnc(self.cc, self.cs, structs.CarControl())
     parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
     parser.update([(0, [next(m for m in msgs if m[0] == 0x161)])])
     return parser.vl["CCNC_0x161"], {m[0] for m in msgs}
@@ -363,7 +364,7 @@ class TestMainForward(unittest.TestCase):
     for i in range(total_frames):
       self.cc.frame = i
       self.cs.cruise_buttons_msg = dict(buttons, **{signal: 1 if i < held_frames else 0})
-      msgs = CcncCarController.update(self.cc, self.cs, structs.CarControl())
+      msgs = CcncCarController.update_ccnc(self.cc, self.cs, structs.CarControl())
       for m in msgs:
         if m[0] == 0x1CF and m[2] == self.cc.CAN.CAM:
           parser = CANParser(DBC_NAME, [("CRUISE_BUTTONS", 0)], m[2])
@@ -394,7 +395,7 @@ class TestMainForward(unittest.TestCase):
       if short_start is not None and i - short_start >= camera_rise_after:
         self.cs.main_cruise_enabled = True
       self.cs.cruise_buttons_msg = dict(buttons, NORMAL_CRUISE_MAIN_BTN=1)
-      msgs = CcncCarController.update(self.cc, self.cs, structs.CarControl())
+      msgs = CcncCarController.update_ccnc(self.cc, self.cs, structs.CarControl())
       short = self.cc.long_main.short_main
       if short and short_start is None:
         short_start = i

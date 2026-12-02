@@ -14,13 +14,14 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.cereal import messaging
-from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import (
-  OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms, OVER_SPEED_HOLD_TIME, OVER_SPEED_REARM_CLEAR_TIME)
-from openpilot.sunnypilot.selfdrive.driver_profile import OverSpeed
+from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpeedAlert, OverSpeedAlertHelper, over_speed, over_speed_margin_ms
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, OverSpeed
+
+CFG = DEFAULT_PROFILE.over_speed
 
 LIMIT = 35 * CV.MPH_TO_MS
-HOLD = round(OVER_SPEED_HOLD_TIME / DT_MDL)
-REARM = round(OVER_SPEED_REARM_CLEAR_TIME / DT_MDL)
+HOLD = round(CFG.hold_s / DT_MDL)
+REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
 def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False):

@@ -4,25 +4,13 @@ from types import SimpleNamespace
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.carstate_ext import CarStateExt, SWRC_STALE_FRAMES
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
-
-
-class FakeParser:
-  """Stands in for the CANParser: one SWRC_01_200ms message with a receive time."""
-  def __init__(self):
-    self.vl = {"SWRC_01_200ms": {"Audio_CustomSw3Sta": 0}}
-    self.ts_nanos = {"SWRC_01_200ms": {"Audio_CustomSw3Sta": 0}}
-    self._t = 0
-
-  def send(self, value):
-    self._t += 200_000_000
-    self.vl["SWRC_01_200ms"] = {"Audio_CustomSw3Sta": value}
-    self.ts_nanos["SWRC_01_200ms"]["Audio_CustomSw3Sta"] = self._t
+from opendbc.sunnypilot.car.hyundai.tests.fake_parser import FakeParser
 
 
 def make(ccnc=True, lka_steer_msg=False):
   CP = SimpleNamespace(flags=HyundaiFlags.CANFD | (HyundaiFlags.CANFD_LKA_STEER_MSG if lka_steer_msg else 0))
   CP_SP = SimpleNamespace(flags=HyundaiFlagsSP.CCNC if ccnc else 0)
-  return CarStateExt(CP, CP_SP), FakeParser()
+  return CarStateExt(CP, CP_SP), FakeParser("SWRC_01_200ms", 200_000_000, Audio_CustomSw3Sta=0)
 
 
 class TestCustomButton(unittest.TestCase):

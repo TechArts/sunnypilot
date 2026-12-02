@@ -12,9 +12,9 @@ from opendbc.car.vehicle_model import VehicleModel, calc_slip_factor
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import away_round, round_speed, make_msg
 from opendbc.safety.tests.libsafety import libsafety_py
-from opendbc.safety.tests.hyundai_common import HyundaiButtonBase, HyundaiLongitudinalBase
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm, AngleSteeringLimitsVM
 from opendbc.car.hyundai.interface import CarInterface
+import opendbc.safety.tests.hyundai_common as hyundai_common
 
 # All combinations of radar/camera-SCC and gas/hybrid/EV cars
 ALL_GAS_EV_HYBRID_COMBOS = [
@@ -35,13 +35,13 @@ def round_angle(angle_deg: float, can_offset=0):
   return int(scaled) * 0.1
 
 
-class TestHyundaiCanfdBase(HyundaiButtonBase, common.CarSafetyTest, common.DriverTorqueSteeringSafetyTest, common.SteerRequestCutSafetyTest):
+class TestHyundaiCanfdBase(hyundai_common.HyundaiButtonBase, common.CarSafetyTest, common.DriverTorqueSteeringSafetyTest, common.SteerRequestCutSafetyTest):
 
   DBC = "hyundai_canfd_generated"
   SAFETY_MODEL = CarParams.SafetyModel.hyundaiCanfd
 
   TX_MSGS = [[0x50, 0], [0x1CF, 1], [0x2A4, 0]]
-  STANDSTILL_THRESHOLD = 0.375 * 0.03125  # 0.375 kph
+  STANDSTILL_THRESHOLD = 12  # 0.375 kph
   FWD_BLACKLISTED_ADDRS = {2: [0x50, 0x2a4]}
 
   MAX_RATE_UP = 2
@@ -73,7 +73,11 @@ class TestHyundaiCanfdBase(HyundaiButtonBase, common.CarSafetyTest, common.Drive
     return self.packer.make_can_msg_safety(self.STEER_MSG, self.STEER_BUS, values)
 
   def _speed_msg(self, speed):
-    values = {f"WHL_Spd{pos}Val": speed * 3.6 for pos in ["FL", "FR", "RL", "RR"]}
+    values = {f"WHL_Spd{pos}Val": speed * 3.6 for pos in ("FL", "FR", "RL", "RR")}
+    return self.packer.make_can_msg_safety("WHEEL_SPEEDS", self.PT_BUS, values)
+
+  def _vehicle_moving_msg(self, speed):
+    values = {f"WHL_Spd{pos}Val": speed * 0.03125 for pos in ("FL", "FR", "RL", "RR")}
     return self.packer.make_can_msg_safety("WHEEL_SPEEDS", self.PT_BUS, values)
 
   def _user_brake_msg(self, brake):
@@ -100,6 +104,21 @@ class TestHyundaiCanfdBase(HyundaiButtonBase, common.CarSafetyTest, common.Drive
   def _acc_state_msg(self, enable):
     values = {"MainMode_ACC": enable}
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.SCC_BUS, values)
+
+  def test_other_gas_msgs_ignored(self):
+    # the gas messages share one RX slot, but only the configured one is parsed
+    for msg, sig in (("ACCELERATOR", "ACCELERATOR_PEDAL"), ("ACCELERATOR_ALT", "ACCELERATOR_PEDAL"),
+                     ("ACCELERATOR_BRAKE_ALT", "ACCELERATOR_PEDAL_PRESSED")):
+      if msg != self.GAS_MSG[0]:
+        self._reset_safety_hooks()
+        self.assertTrue(self._rx(self.packer.make_can_msg_safety(msg, self.PT_BUS, {sig: 1})))
+        self.assertFalse(self.safety.get_gas_pressed_prev())
+
+  def test_cruise_engaged_prev(self):
+    super().test_cruise_engaged_prev()
+    # driver override is engaged
+    self._rx(self.packer.make_can_msg_safety("SCC_CONTROL", self.SCC_BUS, {"ACCMode": 2}))
+    self.assertTrue(self.safety.get_cruise_engaged_prev())
 
   def _lkas_button_msg(self, enabled):
     values = {"LDA_BTN": enabled}
@@ -187,7 +206,7 @@ class TestHyundaiCanfdAngleSteering(TestHyundaiCanfdBase, common.AngleSteeringSa
       raise unittest.SkipTest
 
   def setUp(self):
-    libsafety_py.libsafety.set_current_safety_param_sp(self.SAFETY_PARAM_SP)
+    self._safety_param_sp = self.SAFETY_PARAM_SP
     super().setUp()
 
   def tearDown(self):
@@ -230,7 +249,7 @@ class TestHyundaiCanfdAngleSteering(TestHyundaiCanfdBase, common.AngleSteeringSa
   def test_lateral_jerk_limit(self, car_name):
     # car_name = ANGLE_SAFETY_BASELINE_MODEL
     angle_model_id = ANGLE_STEERING_MODEL_BY_CAR.get(car_name, 0)
-    self.safety.set_current_safety_param_sp(self.SAFETY_PARAM_SP | encode_angle_model_id(angle_model_id))
+    self._safety_param_sp = self.SAFETY_PARAM_SP | encode_angle_model_id(angle_model_id)
     self._reset_safety_hooks()
 
     for speed in np.linspace(0, 40, 100):
@@ -391,7 +410,7 @@ class TestHyundaiCanfdAngleSteering(TestHyundaiCanfdBase, common.AngleSteeringSa
     angle steering model ID from the safety_param_sp bitmask for every supported platform.
     """
     angle_model_id = ANGLE_STEERING_MODEL_BY_CAR.get(car_name, 0)
-    self.safety.set_current_safety_param_sp(self.SAFETY_PARAM_SP | encode_angle_model_id(angle_model_id))
+    self._safety_param_sp = self.SAFETY_PARAM_SP | encode_angle_model_id(angle_model_id)
     self._reset_safety_hooks()
     self.assertEqual(self.safety.get_hyundai_angle_model_id(), angle_model_id)
 
@@ -401,7 +420,7 @@ class TestHyundaiCanfdAngleSteering(TestHyundaiCanfdBase, common.AngleSteeringSa
     via safety_param_sp safely defaults to the baseline fallback model (ID 0).
     """
     model_count = len(ANGLE_STEERING_MODEL_BY_CAR)
-    self.safety.set_current_safety_param_sp(self.SAFETY_PARAM_SP | encode_angle_model_id(model_count + 1))
+    self._safety_param_sp = self.SAFETY_PARAM_SP | encode_angle_model_id(model_count + 1)
     self._reset_safety_hooks()
     self.assertEqual(self.safety.get_hyundai_angle_model_id(), 0)
 
@@ -416,7 +435,7 @@ class TestHyundaiCanfdAngleSteering(TestHyundaiCanfdBase, common.AngleSteeringSa
     noise_mask = 0x87FF
     param_with_noise = encode_angle_model_id(test_id) | noise_mask
 
-    self.safety.set_current_safety_param_sp(param_with_noise)
+    self._safety_param_sp = param_with_noise
     self._reset_safety_hooks()
 
     self.assertEqual(self.safety.get_hyundai_angle_model_id(), test_id)
@@ -444,7 +463,6 @@ class TestHyundaiCanfdLFASteeringBase(TestHyundaiCanfdTorqueSteering):
   def setUpClass(cls):
     super().setUpClass()
     if cls.__name__ in ("TestHyundaiCanfdLFASteering", "TestHyundaiCanfdLFASteeringAltButtons"):
-      cls.packer = None
       raise unittest.SkipTest
 
   @property
@@ -472,8 +490,8 @@ class TestHyundaiCanfdLFASteeringAltButtonsBase(TestHyundaiCanfdLFASteeringBase)
     values = {"LDA_BTN": enabled}
     return self.packer.make_can_msg_safety("CRUISE_BUTTONS_ALT", self.PT_BUS, values)
 
-  def _acc_cancel_msg(self, cancel, accel=0):
-    values = {"ACCMode": 4 if cancel else 0, "aReqRaw": accel, "aReqValue": accel}
+  def _acc_cancel_msg(self, cancel, accel_raw=0, accel_val=0):
+    values = {"ACCMode": 4 if cancel else 0, "aReqRaw": accel_raw, "aReqValue": accel_val}
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.PT_BUS, values)
 
   def test_button_sends(self):
@@ -490,7 +508,8 @@ class TestHyundaiCanfdLFASteeringAltButtonsBase(TestHyundaiCanfdLFASteeringBase)
     for enabled in (True, False):
       self.safety.set_controls_allowed(enabled)
       self.assertTrue(self._tx(self._acc_cancel_msg(True)))
-      self.assertFalse(self._tx(self._acc_cancel_msg(True, accel=1)))
+      self.assertFalse(self._tx(self._acc_cancel_msg(True, accel_raw=1)))
+      self.assertFalse(self._tx(self._acc_cancel_msg(True, accel_val=1)))
       self.assertFalse(self._tx(self._acc_cancel_msg(False)))
 @parameterized_class(ALL_GAS_EV_HYBRID_COMBOS)
 class TestHyundaiCanfdLFASteeringAltButtons(TestHyundaiCanfdLFASteeringAltButtonsBase):
@@ -651,7 +670,7 @@ class TestHyundaiCanfdLFAAltAngle(HyundaiCanfdLFAAltAngleBase):
 
 
 @parameterized_class(CAMERA_SCC_COMBOS)
-class TestHyundaiCanfdLFAAltAngleLong(HyundaiLongitudinalBase, HyundaiCanfdLFAAltAngleBase):
+class TestHyundaiCanfdLFAAltAngleLong(hyundai_common.HyundaiLongitudinalBase, HyundaiCanfdLFAAltAngleBase):
 
   RELAY_MALFUNCTION_ADDRS = {0: (0xCB, 0x1A0, 0x161, 0x162), 2: (0x1CF, 0xEA)}
   FWD_BLACKLISTED_ADDRS = {0: [0x1CF], 2: [0xCB, 0x1A0, 0x161, 0x162]}
@@ -688,6 +707,9 @@ class TestHyundaiCanfdLFAAltAngleLong(HyundaiLongitudinalBase, HyundaiCanfdLFAAl
 
 
 class HyundaiCanfdLKASteeringAltButtonsMixin:
+  packer: common.CANPackerSafety
+  PT_BUS: int
+
   def _button_msg(self, buttons, main_button=0, bus=None):
     values = {
       "CRUISE_BUTTONS": buttons,
@@ -711,7 +733,7 @@ class TestHyundaiCanfdLKASteeringAltAltButtonsHybrid(HyundaiCanfdLKASteeringAltB
 
   TX_MSGS = [[0x110, 0], [0x1CF, 1], [0x362, 0], [0x1AA, 1]]
   GAS_MSG = ("ACCELERATOR_ALT", "ACCELERATOR_PEDAL")
-class TestHyundaiCanfdLKASteeringLongEV(HyundaiLongitudinalBase, TestHyundaiCanfdLKASteeringEV):
+class TestHyundaiCanfdLKASteeringLongEV(hyundai_common.HyundaiLongitudinalBase, TestHyundaiCanfdLKASteeringEV):
 
   SAFETY_PARAM = HyundaiSafetyFlags.CANFD_LKA_STEER_MSG | HyundaiSafetyFlags.LONG | HyundaiSafetyFlags.EV_GAS
 
@@ -721,46 +743,56 @@ class TestHyundaiCanfdLKASteeringLongEV(HyundaiLongitudinalBase, TestHyundaiCanf
   RELAY_MALFUNCTION_ADDRS = {0: (0x50, 0x2a4), 1: (0x1a0,)}  # LKAS, CAM_0x2A4, SCC_CONTROL
 
   DISABLED_ECU_UDS_MSG = (0x730, 1)
-  DISABLED_ECU_ACTUATION_MSG = (0x1a0, 1)
 
   STEER_MSG = "LFA"
   GAS_MSG = ("ACCELERATOR", "ACCELERATOR_PEDAL")
   STEER_BUS = 1
 
-  def _accel_msg(self, accel, aeb_req=False, aeb_decel=0):
+  def _accel_msg(self, accel, aeb_req=False, aeb_decel=0, accel_value=None):
     values = {
       "aReqRaw": accel,
-      "aReqValue": accel,
+      "aReqValue": accel if accel_value is None else accel_value,
     }
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.PT_BUS, values)
+
+  def test_accel_signals_checked_independently(self):
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._tx(self._accel_msg(0, accel_value=0)))
+    self.assertFalse(self._tx(self._accel_msg(0, accel_value=5.0)))
+    self.assertFalse(self._tx(self._accel_msg(5.0, accel_value=0)))
 
   def _tx_acc_state_msg(self, enable):
     values = {"MainMode_ACC": enable}
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.PT_BUS, values)
 # Tests longitudinal for ICE, hybrid, EV cars with LFA steering
-class TestHyundaiCanfdLFASteeringLongBase(HyundaiLongitudinalBase, TestHyundaiCanfdLFASteeringBase):
+class TestHyundaiCanfdLFASteeringLongBase(hyundai_common.HyundaiLongitudinalBase, TestHyundaiCanfdLFASteeringBase):
 
   FWD_BLACKLISTED_ADDRS = {2: [0x12a, 0x1e0, 0x1a0, 0x160]}
 
   RELAY_MALFUNCTION_ADDRS = {0: (0x12A, 0x1E0, 0x1a0, 0x160)}  # LFA, LFAHDA_CLUSTER, SCC_CONTROL, ADRV_0x160
 
   DISABLED_ECU_UDS_MSG = (0x7D0, 0)
-  DISABLED_ECU_ACTUATION_MSG = (0x1a0, 0)
 
   @property
   def SAFETY_PARAM(self):
     return HyundaiSafetyFlags.LONG | self.EXTRA_SAFETY_PARAM
 
-  def _accel_msg(self, accel, aeb_req=False, aeb_decel=0):
+  def _accel_msg(self, accel, aeb_req=False, aeb_decel=0, accel_value=None):
     values = {
       "aReqRaw": accel,
-      "aReqValue": accel,
+      "aReqValue": accel if accel_value is None else accel_value,
     }
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.PT_BUS, values)
 
   def _tx_acc_state_msg(self, enable):
     values = {"MainMode_ACC": enable}
     return self.packer.make_can_msg_safety("SCC_CONTROL", self.PT_BUS, values)
+
+  def test_accel_signals_checked_independently(self):
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._tx(self._accel_msg(0, accel_value=0)))
+    self.assertFalse(self._tx(self._accel_msg(0, accel_value=5.0)))
+    self.assertFalse(self._tx(self._accel_msg(5.0, accel_value=0)))
 
   def test_tester_present_allowed(self, ecu_disable: bool = True):
     super().test_tester_present_allowed(ecu_disable=not self.EXTRA_SAFETY_PARAM & HyundaiSafetyFlags.CAMERA_SCC)
@@ -799,11 +831,11 @@ class TestHyundaiCanfdLFASteeringCCNC(TestHyundaiCanfdLFASteeringBase):
   def setUpClass(cls):
     super().setUpClass()
     if cls.__name__ == "TestHyundaiCanfdLFASteeringCCNC":
-      cls.packer = None
       raise unittest.SkipTest
 
   def setUp(self):
-    libsafety_py.libsafety.set_current_safety_param_sp(HyundaiSafetyFlagsSP.CCNC)
+    self._safety_param_sp = HyundaiSafetyFlagsSP.CCNC
+    libsafety_py.libsafety.set_current_safety_param_sp(self._safety_param_sp)
     super().setUp()
 
   def tearDown(self):
@@ -831,9 +863,9 @@ class TestHyundaiCanfdLFASteeringCCNC(TestHyundaiCanfdLFASteeringBase):
     self._hold_lfa()
     self.assertTrue(self.safety.get_controls_allowed_lateral())
     for _ in range(2):
-      self.safety.mads_heartbeat_engaged_check()
+      self.safety.mads_heartbeat_check()
     self.assertTrue(self.safety.get_controls_allowed_lateral())
-    self.safety.mads_heartbeat_engaged_check()
+    self.safety.mads_heartbeat_check()
     self.assertFalse(self.safety.get_controls_allowed_lateral())
     self.assertFalse(self._lateral_torque_allowed())
 
@@ -845,7 +877,7 @@ class TestHyundaiCanfdLFASteeringCCNC(TestHyundaiCanfdLFASteeringBase):
     self.safety.set_heartbeat_engaged_mads(True)  # openpilot ignored the long press and stays on
     self._hold_lfa()
     for _ in range(4):
-      self.safety.mads_heartbeat_engaged_check()
+      self.safety.mads_heartbeat_check()
     self.assertTrue(self.safety.get_controls_allowed_lateral())
     self.assertTrue(self._lateral_torque_allowed())
 
@@ -861,13 +893,33 @@ class TestHyundaiCanfdLFASteeringCCNCLong(TestHyundaiCanfdLFASteeringLongBase, T
   def setUpClass(cls):
     super().setUpClass()
     if cls.__name__ == "TestHyundaiCanfdLFASteeringCCNCLong":
-      cls.packer = None
       raise unittest.SkipTest
 
   def test_button_sends(self):
     for btn in range(8):
       for main_btn in (0, 1):
         self.assertTrue(self._tx(self._button_msg(btn, main_button=main_btn, bus=self.BUTTONS_TX_BUS)))
+
+
+RADAR_SCC_COMBOS = [c for c in ALL_GAS_EV_HYBRID_COMBOS if c["SCC_BUS"] == 0]
+
+
+@parameterized_class(RADAR_SCC_COMBOS)
+class TestHyundaiCanfdLFASteeringCCNCRadarLong(TestHyundaiCanfdLFASteeringLongBase):
+
+  @classmethod
+  def setUpClass(cls):
+    super().setUpClass()
+    if cls.__name__ == "TestHyundaiCanfdLFASteeringCCNCRadarLong":
+      raise unittest.SkipTest
+
+  def setUp(self):
+    self._safety_param_sp = HyundaiSafetyFlagsSP.CCNC
+    libsafety_py.libsafety.set_current_safety_param_sp(self._safety_param_sp)
+    super().setUp()
+
+  def tearDown(self):
+    self.safety.set_current_safety_param_sp(0)
 
 
 class TestHyundaiCanfdLongMainButtonEngage(unittest.TestCase):
@@ -885,6 +937,8 @@ class TestHyundaiCanfdLongMainButtonEngage(unittest.TestCase):
     self.safety = libsafety_py.libsafety
 
   def tearDown(self):
+    self.assertFalse(self.safety.safety_redundancy_fault)
+    self.assertEqual(common.state_buffer("safety_a")[:], common.state_buffer("safety_b")[:])
     self.safety.set_current_safety_param_sp(0)
 
   def _init(self, param=None, param_sp=None, toggleable=True):
@@ -1150,11 +1204,11 @@ class TestHyundaiCanfdLongMainButtonEngage(unittest.TestCase):
     self._lateral_on()
     self.safety.set_heartbeat_engaged_mads(True)
     for _ in range(5):
-      self.safety.mads_heartbeat_engaged_check()
+      self.safety.mads_heartbeat_check()
     self.assertTrue(self.safety.get_controls_allowed_lateral())
     self.safety.set_heartbeat_engaged_mads(False)
     for _ in range(3):
-      self.safety.mads_heartbeat_engaged_check()
+      self.safety.mads_heartbeat_check()
     self.assertFalse(self.safety.get_controls_allowed_lateral())
 
   def test_flag_resets_on_init(self):
@@ -1391,6 +1445,8 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
     self.safety = libsafety_py.libsafety
 
   def tearDown(self):
+    self.assertFalse(self.safety.safety_redundancy_fault)
+    self.assertEqual(common.state_buffer("safety_a")[:], common.state_buffer("safety_b")[:])
     self.safety.set_current_safety_param_sp(0)
 
   def _init(self, flag=True, base=None, base_sp=None, mdps_copy=True):
@@ -1948,6 +2004,31 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
     self.assertTrue(self._cb(False))
     self.assertFalse(self._cb_fwd())
 
+  def test_dropped_frame_waits_for_the_camera_for_2_5_cycles(self):
+    """Our frame was dropped for the camera's nudge (TO_CAM): openpilot's frames stay dropped while the camera's frame may still come, and the slot
+    comes back to openpilot only after 2.5 cycles without it."""
+    self._init()
+    self.safety.set_controls_allowed(True)
+    self._cam_run(0, 2_000_000, 0, 3)
+    self.assertFalse(self._cb(False))  # ours first in the cycle with the window open: dropped for the camera's nudge (TO_CAM)
+    for t in (2_010_000, 2_020_000, 2_025_000):
+      self.safety.set_timer(t)
+      self.assertFalse(self._cb(False), f"t={t}")
+    self.safety.set_timer(2_030_000)
+    self.assertTrue(self._cb(False))
+
+  def test_slot_back_to_openpilot_is_held_for_two_cycles(self):
+    """After the slot came back to openpilot, the camera's open window cannot take it again for 20 ms (two switches in a row would drop two
+    frames in a row); after that it can."""
+    self._open_window_with_cruise_on()
+    self.safety.set_timer(2_030_000)
+    self.assertTrue(self._cb(False))  # the camera never sent: back to openpilot, held from here
+    for t in (2_040_000, 2_045_000):
+      self.safety.set_timer(t)
+      self.assertTrue(self._cb(False), f"t={t}")
+    self.safety.set_timer(2_050_000)
+    self.assertFalse(self._cb(False))  # the hold is over and the window is still open: the camera's nudge takes the slot
+
   # --- the MDPS copy follows the owner ---
   def test_mdps_copy_not_accepted_after_the_real_one_at_a_takeover(self):
     """R1: the camera's nudge steers and the real MDPS reaches the camera; openpilot takes over: its ACTIVE 0xCB is dropped, and its MDPS copy of
@@ -2082,6 +2163,19 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
     self.safety.safety_tick()
     self.assertFalse(self.safety.get_controls_allowed())
 
+  def test_main_button_engage_checks_the_camera_scc_control(self):
+    """With main-button engage too, the camera's 0x1A0 (its MainMode_ACC engages) stays a required rx check: if it stops, controls end."""
+    self._init(base_sp=self.BASE_SP | HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE)
+    self._feed_required(0, 100_000)
+    self.assertTrue(self.safety.safety_config_valid())
+    for t in range(1_000_000, 3_000_000, 10_000):  # all but the camera's SCC_CONTROL
+      self.safety.set_timer(t)
+      for name, bus in (("ACCELERATOR_BRAKE_ALT", 0), ("TCS", 0), ("WHEEL_SPEEDS", 0), ("MDPS", 0), ("CRUISE_BUTTONS", 0)):
+        self.safety.safety_rx_hook(self.packer.make_can_msg_safety(name, bus, {}))
+    self.safety.set_controls_allowed(True)
+    self.safety.safety_tick()
+    self.assertFalse(self.safety.get_controls_allowed())
+
   def test_relay_malfunction(self):
     for addr, bus, length, expected in ((0xCB, 0, 24, True), (0xCB, 2, 24, False), (0xEA, 2, 24, True), (0xEA, 0, 24, False),
                                         (0x1A0, 0, 32, self.LONG), (0x1A0, 2, 32, False), (0x161, 0, 32, True)):
@@ -2161,9 +2255,11 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
 
 
 class TestHyundaiCanfdCameraHandbackLong(TestHyundaiCanfdCameraHandback):
-  """The same with openpilot longitudinal: 0x1A0 stays upstream's static block, the lateral hand-back does not depend on it."""
+  """The same with openpilot longitudinal, as the car runs it (hand-back with main-button engage): 0x1A0 stays upstream's static block, the
+  lateral hand-back does not depend on it."""
 
   LONG = True
+  BASE_SP = TestHyundaiCanfdCameraHandback.BASE_SP | HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE
 
 
 if __name__ == "__main__":

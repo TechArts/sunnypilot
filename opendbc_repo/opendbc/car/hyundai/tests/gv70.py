@@ -28,9 +28,29 @@ def car_params(candidate=CAR.GENESIS_GV70_2ND_GEN, alpha_long=True, lfa_alt=True
   return cp, CarInterface.get_params_sp(cp, candidate, fingerprint, [], alpha_long, False, False)
 
 
-def gv70_controller(alpha_long=True, tweak_sp=None):
+def start_panda(cp, cp_sp):
+  """libsafety in the car's own configuration (SP flags with the angle model id, and the car's param)."""
+  from opendbc.safety.tests.libsafety import libsafety_py
+  safety = libsafety_py.libsafety
+  safety.set_current_safety_param_sp(cp_sp.safetyParam)
+  safety.set_safety_hooks(structs.CarParams.SafetyModel.hyundaiCanfd, int(cp.safetyConfigs[-1].safetyParam))
+  safety.init_tests()
+  return safety
+
+
+def stop_panda(test):
+  """tearDown: the redundant safety copies still agree (as SafetyTestBase checks), then no SP param leaks into the next test."""
+  from opendbc.safety.tests.common import state_buffer
+  from opendbc.safety.tests.libsafety import libsafety_py
+  safety = libsafety_py.libsafety
+  test.assertFalse(safety.safety_redundancy_fault)
+  test.assertEqual(state_buffer("safety_a")[:], state_buffer("safety_b")[:])
+  safety.set_current_safety_param_sp(0)
+
+
+def gv70_controller(alpha_long=True, tweak_sp=None, candidate=CAR.GENESIS_GV70_2ND_GEN):
   """(CP, CP_SP, CarController, CarState); tweak_sp(CP_SP) may change the params before the controller is built."""
-  cp, cp_sp = car_params(alpha_long=alpha_long)
+  cp, cp_sp = car_params(candidate, alpha_long=alpha_long)
   if tweak_sp is not None:
     tweak_sp(cp_sp)
   return cp, cp_sp, CarController(DBC[cp.carFingerprint], cp, cp_sp), CarState(cp, cp_sp)
@@ -63,9 +83,10 @@ class _CI:
 
 def make_interface(params, fp, alpha_long):
   """(CP, CP_SP, CarInterface) of the current code for a recorded fingerprint and recorded params (as card builds them)."""
-  from opendbc.sunnypilot.car.interfaces import _initialize_custom_longitudinal_tuning
+  from opendbc.sunnypilot.car.interfaces import _initialize_custom_longitudinal_tuning, _initialize_hyundai_steering
   cp, cp_sp = car_params(alpha_long=alpha_long, fingerprint=fp)
   _initialize_custom_longitudinal_tuning(_CI, cp, cp_sp, params)
+  _initialize_hyundai_steering(cp, cp_sp, params)
   return cp, cp_sp, CarInterface(cp, cp_sp)
 
 

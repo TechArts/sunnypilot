@@ -8,7 +8,7 @@ from opendbc.car.hyundai.handback import CameraHandback, CounterFollower, LkaWin
                                           LFA_PRESS_BLINK_FRAMES
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.interface import CarInterface
-from opendbc.car.hyundai.tests.gv70 import DBC_NAME, dbc_defaults, gv70_controller
+from opendbc.car.hyundai.tests.gv70 import DBC_NAME, dbc_defaults, gv70_controller, start_panda, stop_panda
 from opendbc.car.hyundai.values import CAR
 from opendbc.sunnypilot.car.hyundai.carstate_ext import CAMERA_STALE_FRAMES
 from opendbc.sunnypilot.car.hyundai.ccnc import CcncCarController
@@ -199,9 +199,9 @@ class TestCarControllerHandback(unittest.TestCase):
     return cc
 
   def _send(self, cc, steer_req, apply_torque=0):
-    """create_canfd_msgs (0xCB) and the MDPS copy (CcncCarController.update), as CarController.update builds them for one frame."""
+    """create_canfd_msgs (0xCB) and the MDPS copy (CcncCarController.update_ccnc), as CarController.update builds them for one frame."""
     msgs = self.cc.create_canfd_msgs(steer_req, apply_torque, 0.0, 0.0, False, self.hud, self.cs, cc)
-    msgs += CcncCarController.update(self.cc, self.cs, cc)
+    msgs += CcncCarController.update_ccnc(self.cc, self.cs, cc)
     self.cc.frame += 2
     self._last = {m[0]: m[1] for m in msgs}
     return {m[0] for m in msgs}
@@ -307,7 +307,7 @@ class TestCarControllerHandback(unittest.TestCase):
     self.cs.out.buttonEvents = [structs.CarState.ButtonEvent(type=t, pressed=True) for t in buttons]
     cc = structs.CarControl()
     self.cc.create_canfd_msgs(False, 0, 0.0, 0.0, False, self.hud, self.cs, cc)
-    msgs = CcncCarController.update(self.cc, self.cs, cc)
+    msgs = CcncCarController.update_ccnc(self.cc, self.cs, cc)
     self.cc.frame += 1
     parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
     parser.update([(0, [(m[0], m[1], 0) for m in msgs if m[0] == 0x161])])
@@ -326,7 +326,7 @@ class TestCarControllerHandback(unittest.TestCase):
   def _control_msgs(self, lat_active=True, enabled=False):
     cc = structs.CarControl(enabled=enabled, latActive=lat_active)
     msgs = self.cc.create_canfd_msgs(True, 1, 0.0, 0.0, False, self.hud, self.cs, cc)
-    msgs += CcncCarController.update(self.cc, self.cs, cc)
+    msgs += CcncCarController.update_ccnc(self.cc, self.cs, cc)
     return {m[0]: m[1] for m in msgs}
 
   def test_counter_follows_camera(self):
@@ -403,11 +403,8 @@ class TestLateralSenderWithPanda(unittest.TestCase):
     from opendbc.safety.tests.libsafety import libsafety_py
     self.libsafety_py = libsafety_py
     self.spacker = CANPackerSafety("hyundai_canfd_generated")
-    self.safety = libsafety_py.libsafety
     self.cp, self.cp_sp, self.cc, self.cs = gv70_controller()
-    self.safety.set_current_safety_param_sp(self.cp_sp.safetyParam)
-    self.safety.set_safety_hooks(structs.CarParams.SafetyModel.hyundaiCanfd, int(self.cp.safetyConfigs[-1].safetyParam))
-    self.safety.init_tests()
+    self.safety = start_panda(self.cp, self.cp_sp)
     self.cs.mdps = {"MDPS_ADASAciActvSta_Lv2": 1}
     self.cs.lfa_alt = {"COUNTER": 100, "ADAS_ActvACILvl2Sta": 1}
     self.cs.cruise_info = {"COUNTER": 50, "ACC_ObjDist": 0, "ACC_ObjRelSpd": 0}
@@ -421,7 +418,7 @@ class TestLateralSenderWithPanda(unittest.TestCase):
     self._panda_icon = 0
 
   def tearDown(self):
-    self.safety.set_current_safety_param_sp(0)
+    stop_panda(self)
 
   def _cycle(self, icon, ind, steer_req, lat_active, enabled, camera_first, icon_between=None):
     """One 10 ms cycle: the camera's status reaches the panda, the controller sends (0xCB, then its MDPS copy), the panda decides; the camera's 0xCB
@@ -438,7 +435,7 @@ class TestLateralSenderWithPanda(unittest.TestCase):
     cc = structs.CarControl()
     cc.enabled, cc.latActive = enabled, lat_active
     msgs = self.cc.create_canfd_msgs(steer_req, 1 if steer_req else 0, 0.0, 0.0, False, self.hud, self.cs, cc)
-    msgs += CcncCarController.update(self.cc, self.cs, cc)
+    msgs += CcncCarController.update_ccnc(self.cc, self.cs, cc)
     self.cc.frame += 1
     camera = camera_first and self.safety.safety_fwd_hook(2, 0xCB) == 0
     real_mdps = camera_first and self.safety.safety_fwd_hook(0, 0xEA) == 2
@@ -546,8 +543,7 @@ class TestSelectiveLkaDropoutWithPanda(unittest.TestCase):
   controller stayed silent ~0.6 s while the panda blocked the camera again after 0.5 s: ~10 cycles with no 0xCB sender."""
 
   def tearDown(self):
-    from opendbc.safety.tests.libsafety import libsafety_py
-    libsafety_py.libsafety.set_current_safety_param_sp(0)
+    stop_panda(self)
 
   def test_no_gap_when_only_0x12a_stops(self):
     from opendbc.safety.tests.common import CANPackerSafety
@@ -555,9 +551,7 @@ class TestSelectiveLkaDropoutWithPanda(unittest.TestCase):
     from opendbc.sunnypilot.car.hyundai.lfa_alt import create_lfa_alt
     cp, cp_sp, cc, cs = gv70_controller()
     safety, spacker, camera = libsafety_py.libsafety, CANPackerSafety(DBC_NAME), CANPacker(DBC_NAME)
-    safety.set_current_safety_param_sp(cp_sp.safetyParam)
-    safety.set_safety_hooks(structs.CarParams.SafetyModel.hyundaiCanfd, int(cp.safetyConfigs[-1].safetyParam))
-    safety.init_tests()
+    safety = start_panda(cp, cp_sp)
     cs.out = structs.CarState()
     parsers = cs.get_can_parsers(cp, cp_sp)
     drop_us = 3_000_000

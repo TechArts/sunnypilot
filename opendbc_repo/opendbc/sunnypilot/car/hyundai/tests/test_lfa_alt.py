@@ -8,9 +8,10 @@ See the LICENSE.md file in the root directory for more details.
 import unittest
 
 from opendbc.can import CANPacker, CANParser
-from opendbc.car import gen_empty_fingerprint, structs
+from opendbc.car import gen_empty_fingerprint
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.tests.gv70 import start_panda, stop_panda
 from opendbc.car.hyundai.values import CAR
 from opendbc.safety.tests.libsafety import libsafety_py
 from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_MSG, create_lfa_alt, mdps_aci_lv2_for_camera
@@ -30,7 +31,7 @@ def get_params(cam_msgs, alpha_long=False):
 
 class TestLfaAlt(unittest.TestCase):
   def tearDown(self):
-    libsafety_py.libsafety.set_current_safety_param_sp(0)
+    stop_panda(self)
 
   def test_detection(self):
     for cam_msgs, expected in (((LFA_ALT_MSG, *CCNC), True), (CCNC, False), ((LFA_ALT_MSG,), False),
@@ -50,10 +51,7 @@ class TestLfaAlt(unittest.TestCase):
   def test_sender_passes_safety(self):
     for alpha_long in (False, True):
       CP, CP_SP = get_params((LFA_ALT_MSG, *CCNC), alpha_long)
-      safety = libsafety_py.libsafety
-      safety.set_current_safety_param_sp(CP_SP.safetyParam)
-      safety.set_safety_hooks(structs.CarParams.SafetyModel.hyundaiCanfd, CP.safetyConfigs[-1].safetyParam)
-      safety.init_tests()
+      safety = start_panda(CP, CP_SP)
 
       packer = CANPacker("hyundai_canfd_generated")
       for lat_active, gain in ((False, 0.5), (True, 0.5)):

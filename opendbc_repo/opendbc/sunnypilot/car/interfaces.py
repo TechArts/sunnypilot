@@ -113,6 +113,7 @@ def setup_interfaces(CI, CP: structs.CarParams, CP_SP: structs.CarParamsSP,
   params_dict = {k: v for param in params_list for k, v in param.items()}
 
   _initialize_custom_longitudinal_tuning(CI, CP, CP_SP, params_dict)
+  _initialize_hyundai_steering(CP, CP_SP, params_dict)
   _initialize_coop_steering(CP, CP_SP, params_dict)
   _initialize_tesla_mads_screen_button(CP, CP_SP, params_dict)
   _initialize_radar_tracks(CP, CP_SP, can_recv, can_send)
@@ -131,6 +132,11 @@ def _initialize_custom_longitudinal_tuning(CI, CP: structs.CarParams, CP_SP: str
     if hyundai_longitudinal_tuning == LongitudinalTuningType.PREDICTIVE:
       CP_SP.flags |= HyundaiFlagsSP.LONG_TUNING_PREDICTIVE.value
 
+  _ = CI.get_longitudinal_tuning_sp(CP, CP_SP)
+
+
+def _initialize_hyundai_steering(CP: structs.CarParams, CP_SP: structs.CarParamsSP, params_dict: dict[str, str]) -> None:
+  if CP.brand == 'hyundai':
     # GV70 LFA_ALT steering feel (experimental): 0 generic curve, 1 halfway to stock, 2 stock camera curve above 6 m/s,
     # 3 stock camera curve at every speed
     hyundai_steer_feel = int(params_dict.get("HyundaiSteerFeel", 0))
@@ -150,8 +156,6 @@ def _initialize_custom_longitudinal_tuning(CI, CP: structs.CarParams, CP_SP: str
     CP_SP.hyundaiTakeoverReleaseTorque = int(params_dict.get("HyundaiTakeoverReleaseTorque", 100))
     CP_SP.hyundaiTakeoverHoldMs = int(params_dict.get("HyundaiTakeoverHold", 500))
     CP_SP.hyundaiResumeAngleRateX10 = int(params_dict.get("HyundaiResumeAngleRate", 10))
-
-  _ = CI.get_longitudinal_tuning_sp(CP, CP_SP)
 
 
 def _initialize_coop_steering(CP: structs.CarParams, CP_SP: structs.CarParamsSP,
