@@ -28,7 +28,7 @@ EVENT_NAME = {v: k for k, v in EventName.schema.enumerants.items()}
 
 
 class Events(EventsBase):
-  def __init__(self, quiet_silent_steer_fault: bool = True, quiet_brake_disengage: bool = True):
+  def __init__(self, quiet_silent_steer_fault: bool = False, quiet_brake_disengage: bool = False):  # upstream's alerts unless selfdrived asks
     super().__init__()
     self.event_counters = dict.fromkeys(EVENTS.keys(), 0)
     self.mapping = events_mapping(quiet_silent_steer_fault, quiet_brake_disengage)
