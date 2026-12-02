@@ -27,7 +27,7 @@ def main():
   ignore_services = ["liveMapDataSP", "carStateSP", "selfdriveStateSP", gps_location_service]
 
   ldw = LaneDepartureWarning()
-  longitudinal_planner = LongitudinalPlanner(CP, CP_SP, profile=driver_profile.load(params))
+  longitudinal_planner = LongitudinalPlanner(CP, CP_SP, profile=driver_profile.load(params, report=False))  # card reports
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'longitudinalPlanSP'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters',
                             'liveMapDataSP', 'carStateSP', 'selfdriveStateSP', gps_location_service],

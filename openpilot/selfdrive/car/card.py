@@ -182,7 +182,7 @@ class Car:
 
     self.v_cruise_helper = VCruiseHelper(self.CP, self.CP_SP)
     self.pause_resume = PauseResumeKey(self.CP, self.CP_SP)
-    profile = driver_profile.load(self.params)
+    profile = driver_profile.load(self.params)  # the one process that logs the profile's problems and sets the offroad alert
     self.genesis_mode = GenesisModeButton(self.CP, self.params, profile.wheel_button)
     self.speed_limit_follow = SpeedLimitFollow(self.CP, self.CP_SP, self.params, profile)
 

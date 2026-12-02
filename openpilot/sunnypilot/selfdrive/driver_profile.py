@@ -8,7 +8,8 @@ Driver profile (GV70 fork): the driver's own values for fork features, stored as
 individual Params (PARAM_SCHEMA lists their ranges for the notes tool tools/device/profile.py). Every default is the fork's current behaviour, so
 a missing or empty DriverProfile drives exactly as the constants did.
 
-- Read once per drive: card, selfdrived, plannerd and the UI's onroad start call load(); nothing re-reads it while onroad.
+- Read once per drive: card, selfdrived, plannerd and the UI's onroad start call load(); nothing re-reads it while onroad. Only card reports
+  (logs the problems and sets or clears the offroad alert); the others load with report=False.
 - The device loader never raises and works per key: wrong type -> the default, out of range -> clamped, unknown key -> ignored, an unknown
   schema_version -> all defaults. Each of these logs one warning and the offroad alert Offroad_DriverProfileInvalid lists them. Keys a
   build removed (REMOVED_KEYS) are ignored without a warning, so a saved profile that still has them loads clean.

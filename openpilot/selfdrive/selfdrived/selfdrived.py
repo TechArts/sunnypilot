@@ -81,7 +81,7 @@ class SelfdriveD:
       self.CP_SP = CP_SP
 
     self.car_events = CarEvents(self.CP, self.CP_SP)
-    self.profile = driver_profile.load(self.params)
+    self.profile = driver_profile.load(self.params, report=False)  # card reports
 
     self.pose_calibrator = PoseCalibrator()
     self.calibrated_pose: Pose | None = None
