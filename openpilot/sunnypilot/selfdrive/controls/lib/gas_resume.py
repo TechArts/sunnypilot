@@ -14,9 +14,9 @@ LEAD_URGENT_DECEL = -2.0  # m/s^2, the lead itself brakes this hard: full brakin
 
 
 class GasResume:
-  """After the driver releases the gas above the set speed: the cruise-speed accel candidate is raised to 0 for hold_s, then limited to
-  max_decel_mps2 for decel_time_s, so the car coasts down instead of snapping back to the set speed. Only that candidate is eased: the planner
-  still takes the minimum with the MPC (lead) and model candidates, so their braking is never replaced. enabled false: upstream's planner."""
+  """After the driver releases the gas above the set speed: the cruise-speed accel candidate is raised to 0 for hold_s, so the car coasts
+  instead of snapping back to the set speed. Only that candidate is eased: the planner still takes the minimum with the MPC (lead) and model
+  candidates, so their braking is never replaced. enabled false: upstream's planner."""
   def __init__(self, dt: float, cfg: GasResumeProfile = DEFAULT_PROFILE.gas_resume) -> None:
     self.dt = dt
     self.cfg = cfg
@@ -25,8 +25,8 @@ class GasResume:
   def update(self, gas_pressed: bool, v_ego: float, v_cruise: float, a_cruise: float, suppress: bool = False) -> float:
     self.since_gas = 0.0 if gas_pressed else self.since_gas + self.dt
     cfg = self.cfg
-    if cfg.enabled and v_ego > v_cruise and self.since_gas < cfg.hold_s + cfg.decel_time_s and not suppress:
-      return max(a_cruise, 0.0 if self.since_gas < cfg.hold_s else cfg.max_decel_mps2)
+    if cfg.enabled and v_ego > v_cruise and self.since_gas < cfg.hold_s and not suppress:
+      return max(a_cruise, 0.0)
     return a_cruise
 
   @staticmethod

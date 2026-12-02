@@ -40,13 +40,17 @@ from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import Lon
 
 EventName = log.OnroadEvent.EventName
 SP_EventName = custom.OnroadEventSP.EventName
-SETTINGS_UI = os.path.join(os.path.dirname(__file__), "..", "..", "sunnylink", "settings_ui.json")
 GV70_CP, _ = car_params()
 
 
 def profile_with(**sections) -> dp.DriverProfile:
   """DEFAULT_PROFILE with some keys replaced: profile_with(gas_resume={"enabled": False})."""
   return dataclasses.replace(dp.DEFAULT_PROFILE, **{s: dataclasses.replace(getattr(dp.DEFAULT_PROFILE, s), **kv) for s, kv in sections.items()})
+
+
+def as_json(p: dp.DriverProfile) -> dict:
+  """The param's JSON object for p (what the notes tool writes)."""
+  return json.loads(json.dumps({"schema_version": dp.SCHEMA_VERSION, **dataclasses.asdict(p)}))
 
 
 class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
@@ -63,7 +67,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.alerts) == (True, True)
     assert dataclasses.astuple(p.speed_limit) == (25, 35, 55, 30, 5, 0.5)
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
-    assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.0, -0.5, 2.5, -0.8)
+    assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
 
   def test_every_default_is_inside_its_range(self):
@@ -83,7 +87,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
           assert f.name.endswith(("_s", "_mps", "_mps2", "_mph", "_m")), f.name
 
   def test_round_trip(self):
-    assert dp.parse(json.loads(json.dumps(dp.to_dict(dp.DEFAULT_PROFILE)))) == (dp.DEFAULT_PROFILE, [])
+    assert dp.parse(as_json(dp.DEFAULT_PROFILE)) == (dp.DEFAULT_PROFILE, [])
 
 
 class TestParse(OpenpilotTestCase):
@@ -134,15 +138,14 @@ class TestParse(OpenpilotTestCase):
       assert dp.parse(raw, strict=strict) == (profile_with(speed_limit={"freeway_min_mph": 60}), [])
 
   def test_nan_is_a_wrong_type(self):
-    p, problems = dp.parse({"gas_resume": {"max_decel_mps2": float("nan")}})
-    assert p.gas_resume.max_decel_mps2 == -0.5 and problems
+    p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": float("nan")}})
+    assert p.gas_resume.lead_max_decel_mps2 == -0.8 and problems
 
   def test_huge_ints(self):
-    p, problems = dp.parse({"gas_resume": {"max_decel_mps2": 10 ** 400}, "speed_limit": {"freeway_min_mph": 10 ** 5000}})
-    assert p.gas_resume.max_decel_mps2 == -0.5  # not a float: the default
+    p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": 10 ** 400}, "speed_limit": {"freeway_min_mph": 10 ** 5000}})
+    assert p.gas_resume.lead_max_decel_mps2 == -0.8  # not a float: the default
     assert p.speed_limit.freeway_min_mph == 75  # an int: clamped
     assert len(problems) == 2 and all(len(m) < 200 for m in problems)
-    assert len(dp.check_params({"HyundaiTakeoverTorque": 10 ** 5000, "HyundaiTakeoverReleaseTorque": 10 ** 5001})) == 3
 
 
 # every JSON type and edge value once; every field rejects any other string or list the same way
@@ -180,7 +183,7 @@ class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):
         for raw in ADVERSARIAL:
           for strict in (False, True):
             p, problems = dp.parse({"schema_version": 1, name: {f.name: raw}}, strict=strict)
-            assert dp.parse(json.loads(json.dumps(dp.to_dict(p))), strict=True) == (p, []), (name, f.name, raw)
+            assert dp.parse(as_json(p), strict=True) == (p, []), (name, f.name, raw)
             build_consumers(p)
             if not problems:
               last_accepted = p
@@ -239,7 +242,7 @@ class TestProcessWiring(OpenpilotTestCase):
     assert SP_EventName.speedLimitFollowActive not in lp.events_sp.names  # once per change, not every frame
 
   def test_selfdrived(self):
-    Params().put(dp.PARAM_KEY, dp.to_dict(NON_DEFAULT), block=True)
+    Params().put(dp.PARAM_KEY, as_json(NON_DEFAULT), block=True)
     CP = car.CarParams.new_message(brand="hyundai", openpilotLongitudinalControl=True)
     sd = SelfdriveD(CP=CP, CP_SP=custom.CarParamsSP.new_message())
     assert sd.profile == NON_DEFAULT
@@ -276,7 +279,7 @@ class TestLoad(OpenpilotTestCase):
     self.params.put(dp.PARAM_KEY, {"schema_version": 1, "gas_resume": {"lead_max_decel_mps2": -5.0}}, block=True)
     assert dp.load(self.params).gas_resume.lead_max_decel_mps2 == -2.0
     assert "lead_max_decel_mps2" in self.alert()["extra"]
-    self.params.put(dp.PARAM_KEY, dp.to_dict(dp.DEFAULT_PROFILE), block=True)
+    self.params.put(dp.PARAM_KEY, as_json(dp.DEFAULT_PROFILE), block=True)
     assert dp.load(self.params) == dp.DEFAULT_PROFILE
     assert self.alert() is None
 
@@ -284,47 +287,6 @@ class TestLoad(OpenpilotTestCase):
     self.params.put(dp.PARAM_KEY, {"lasers": 1}, block=True)
     assert dp.load(self.params, report=False) == dp.DEFAULT_PROFILE
     assert self.alert() is None
-
-
-class TestParamSchema(OpenpilotTestCase):
-  def test_ranges_equal_settings_ui(self):
-    with open(SETTINGS_UI) as f:
-      ui = json.load(f)
-    widgets = {}
-
-    def walk(node):
-      if isinstance(node, dict):
-        if "key" in node and "widget" in node:
-          widgets[node["key"]] = node
-        for v in node.values():
-          walk(v)
-      elif isinstance(node, list):
-        for v in node:
-          walk(v)
-    walk(ui)
-    for key, spec in dp.PARAM_SCHEMA.items():
-      w = widgets.get(key)
-      if w is None:
-        continue  # SpeedLimitFollowOffset*: no widget, the range is speed_limit_follow.OFFSET_RANGE
-      if spec.kind is bool:
-        assert w["widget"] == "toggle", key
-      elif w["widget"] == "option":
-        assert (w["min"], w["max"], w.get("step", 1)) == (spec.lo, spec.hi, spec.step), key
-      else:
-        assert [o["value"] for o in w["options"]] == list(range(spec.lo, spec.hi + 1)), key
-
-  def test_follow_offset_range_matches_the_feature(self):
-    from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import OFFSET_RANGE
-    for key in ("SpeedLimitFollowOffsetStreet", "SpeedLimitFollowOffsetFreeway"):
-      assert (dp.PARAM_SCHEMA[key].lo, dp.PARAM_SCHEMA[key].hi) == OFFSET_RANGE
-
-  def test_check_params(self):
-    assert dp.check_params({"HyundaiTakeoverTorque": 150, "HyundaiTakeoverReleaseTorque": 100, "RedLightAlert": True}) == []
-    assert len(dp.check_params({"HyundaiResumeAngleRate": 23})) == 1
-    assert len(dp.check_params({"HyundaiTakeoverTorque": 155})) == 1  # step 10
-    assert len(dp.check_params({"HyundaiTakeoverTorque": 100, "HyundaiTakeoverReleaseTorque": 150})) == 1
-    assert dp.check_params({"HyundaiTakeoverTorque": 0, "HyundaiTakeoverReleaseTorque": 150}) == []  # filter off
-    assert len(dp.check_params({"RedLightAlert": 1, "Foo": 3})) == 2
 
 
 class TestProfileReachesTheFeatures(OpenpilotTestCase):
@@ -390,7 +352,7 @@ class TestSafety(OpenpilotTestCase):
       setup_interfaces(CarInterface, CP, CP_SP, params_list)
       return CP, CP_SP
     driver = {"HyundaiSteerFeel": "3", "HyundaiCurveHold": "1", "HyundaiTakeoverTorque": "150", "HyundaiTakeoverReleaseTorque": "100",
-              "HyundaiTakeoverHold": "500", "HyundaiResumeAngleRate": "22", dp.PARAM_KEY: json.dumps(dp.to_dict(dp.DEFAULT_PROFILE))}
+              "HyundaiTakeoverHold": "500", "HyundaiResumeAngleRate": "22", dp.PARAM_KEY: json.dumps(as_json(dp.DEFAULT_PROFILE))}
     (cp0, sp0), (cp1, sp1) = build([]), build([driver])
     assert sp0.safetyParam == sp1.safetyParam
     assert [c.safetyParam for c in cp0.safetyConfigs] == [c.safetyParam for c in cp1.safetyConfigs]

@@ -5,7 +5,7 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
 Driver profile (GV70 fork): the driver's own values for fork features, stored as one JSON param "DriverProfile". The upstream-able knobs stay
-individual Params (PARAM_SCHEMA lists their ranges for the notes tool tools/device/profile.py). Every default is the fork's current behaviour, so
+individual Params (the notes tool tools/device/profile.py checks them against settings_ui.json). Every default is the fork's current behaviour, so
 a missing or empty DriverProfile drives exactly as the constants did.
 
 - Read once per drive: card, selfdrived, plannerd and the UI's onroad start call load(); nothing re-reads it while onroad. Only card reports
@@ -135,8 +135,6 @@ class GasResume:
   """After a gas override above the set speed (openpilot longitudinal)."""
   enabled: bool = True
   hold_s: float = _num(0.5, 0.0, 2.0)
-  decel_time_s: float = _num(2.0, 0.0, 5.0)
-  max_decel_mps2: float = _num(-0.5, -2.0, 0.0)
   lead_ease_s: float = _num(2.5, 0.0, 3.0)
   lead_max_decel_mps2: float = _num(-0.8, -2.0, -0.3)
 
@@ -165,33 +163,9 @@ class DriverProfile:
 
 DEFAULT_PROFILE = DriverProfile()
 SECTIONS: dict[str, Any] = {f.name: f.type for f in dataclasses.fields(DriverProfile)}  # section name -> its dataclass
-# keys older builds read: accepted in a saved profile and ignored (the clock-based school-zone rule is gone)
-REMOVED_KEYS: dict[str, frozenset[str]] = {"speed_limit": frozenset({"time_zone", "school_days", "school_hours", "non_school_dates"})}
-
-
-@dataclass(frozen=True)
-class ParamSpec:
-  """An individual Param the notes tool writes ([param] in the TOML). Ranges equal settings_ui.json where the key has a widget."""
-  kind: type
-  lo: int = 0
-  hi: int = 0
-  step: int = 1
-
-
-PARAM_SCHEMA: dict[str, ParamSpec] = {
-  "HyundaiSteerFeel": ParamSpec(int, 0, 3),
-  "HyundaiCurveHold": ParamSpec(int, 0, 1),
-  "HyundaiTakeoverTorque": ParamSpec(int, 0, 500, 10),
-  "HyundaiTakeoverReleaseTorque": ParamSpec(int, 0, 500, 10),
-  "HyundaiTakeoverHold": ParamSpec(int, 0, 2000, 50),
-  "HyundaiResumeAngleRate": ParamSpec(int, 1, 22),  # 0.1 deg/frame; the LFA_ALT cap is 2.2 deg/frame
-  "RedLightAlert": ParamSpec(bool),
-  "GreenLightAlert": ParamSpec(bool),
-  "LeadDepartAlert": ParamSpec(bool),
-  "SpeedLimitOverSpeedAlert": ParamSpec(int, 0, 15, 5),
-  "SpeedLimitFollowOffsetStreet": ParamSpec(int, -10, 25),
-  "SpeedLimitFollowOffsetFreeway": ParamSpec(int, -10, 25),
-}
+# keys older builds read: accepted in a saved profile and ignored (the clock-based school-zone rule and the gas-resume decel window are gone)
+REMOVED_KEYS: dict[str, frozenset[str]] = {"speed_limit": frozenset({"time_zone", "school_days", "school_hours", "non_school_dates"}),
+                                           "gas_resume": frozenset({"decel_time_s", "max_decel_mps2"})}
 
 
 def _show(v: Any) -> str:
@@ -282,38 +256,6 @@ def parse(raw: Any, strict: bool = False) -> tuple[DriverProfile, list[str]]:
     values = {key: _value(name, f, raw_section[key], strict, problems) for key, f in fields.items() if key in raw_section}
     sections[name] = cls(**values)
   return DriverProfile(**sections), problems
-
-
-def to_dict(profile: DriverProfile) -> dict[str, Any]:
-  """The JSON object stored in the param (tuples as lists), schema_version first."""
-  out: dict[str, Any] = {"schema_version": SCHEMA_VERSION}
-  for name in SECTIONS:
-    out[name] = {k: list(v) if isinstance(v, tuple) else v for k, v in dataclasses.asdict(getattr(profile, name)).items()}
-  return out
-
-
-def check_params(values: dict[str, Any]) -> list[str]:
-  """The notes tool's check of the [param] keys: unknown keys, types, ranges, steps, release <= takeover torque."""
-  problems = []
-  for key, v in values.items():
-    spec = PARAM_SCHEMA.get(key)
-    if spec is None:
-      problems.append(f"param.{key}: not a key this tool writes")
-      continue
-    if spec.kind is bool:
-      if not isinstance(v, bool):
-        problems.append(f"param.{key}: {_show(v)} is not true/false")
-      continue
-    if not isinstance(v, int) or isinstance(v, bool):
-      problems.append(f"param.{key}: {_show(v)} is not an integer")
-    elif not spec.lo <= v <= spec.hi:
-      problems.append(f"param.{key}: {_show(v)} is outside {spec.lo}..{spec.hi}")
-    elif (v - spec.lo) % spec.step:
-      problems.append(f"param.{key}: {v} is not a multiple of {spec.step} from {spec.lo}")
-  takeover, release = values.get("HyundaiTakeoverTorque"), values.get("HyundaiTakeoverReleaseTorque")
-  if isinstance(takeover, int) and isinstance(release, int) and takeover > 0 and release > takeover:
-    problems.append(f"param.HyundaiTakeoverReleaseTorque: {_show(release)} is above HyundaiTakeoverTorque {_show(takeover)}")
-  return problems
 
 
 def load(params=None, report: bool = True) -> DriverProfile:

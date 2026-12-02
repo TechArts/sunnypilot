@@ -17,12 +17,11 @@ def run(g, seconds, gas=False, v_ego=30., v_cruise=25., suppress=False, a_cruise
 
 
 class TestGasResume(OpenpilotTestCase):
-  def test_no_braking_during_the_hold_then_gentle_decel_then_normal(self):
+  def test_no_braking_during_the_hold_then_normal(self):
     g = GasResume(DT)
     run(g, 1., gas=True)
     assert run(g, CFG.hold_s - 2 * DT) == 0.0
-    assert run(g, 2 * DT + DT) == CFG.max_decel_mps2  # past the hold
-    assert run(g, CFG.decel_time_s) == -2.0  # past the decel window
+    assert run(g, 2 * DT + DT) == -2.0  # past the hold
 
   def test_gas_pressed_itself_is_not_limited_below_zero(self):
     g = GasResume(DT)
