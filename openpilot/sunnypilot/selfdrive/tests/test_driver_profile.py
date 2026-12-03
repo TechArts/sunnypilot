@@ -166,7 +166,7 @@ def build_consumers(p: dp.DriverProfile) -> None:
   g = GasResume(0.05, p.gas_resume)
   g.update(False, 30.0, 25.0, -1.0)
   g.ease_lead(-1.0, (SimpleNamespace(present=True, dRel=40.0, vRel=-3.0, aLeadK=0.0),), 30.0, 1.45)
-  GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), SimpleNamespace(), p.wheel_button)
+  GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), SimpleNamespace(get_bool=lambda k: True), p.wheel_button)
   params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
   SpeedLimitFollow(structs.CarParams(brand="hyundai", pcmCruise=False), structs.CarParamsSP(), params, p)
   Events(p.alerts.quiet_silent_steer_fault, p.alerts.quiet_brake_disengage)
