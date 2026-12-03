@@ -85,3 +85,20 @@ class TestTurnSignal(OpenpilotTestCase):
       seen.add(dh.lane_change_state)
     assert dh.lane_change_state == LaneChangeState.off
     assert LaneChangeState.preLaneChange not in seen
+
+  def test_one_lane_change_per_blinker(self):
+    # route d2 5:38-5:44.7: lane change, blinker held into a right turn at 21 mph, the turn's torque read as a nudge for a second change
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(30, right=True)] * 2 + [cs(30, right=True, angle=-3, torque=-250)] * 2)
+    assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+    run(dh, [cs(30, right=True)] * 10)  # lane_change_prob 0: the change has finished
+    assert dh.lane_change_state == LaneChangeState.off
+    assert run(dh, [cs(21, right=True, angle=-60, torque=-600)] * 30) == LaneChangeState.off
+    run(dh, [cs(30)] * 2)
+    assert run(dh, [cs(30, right=True)] * 2 + [cs(30, right=True, angle=-3, torque=-250)] * 2) == LaneChangeState.laneChangeStarting
+
+  def test_one_lane_change_per_blinker_nudgeless(self):
+    dh = nudgeless()
+    run(dh, [cs(35)] * 2)
+    assert run(dh, [cs(35, left=True)] * 25) == LaneChangeState.laneChangeStarting
+    assert run(dh, [cs(35, left=True)] * 60) == LaneChangeState.off  # held blinker: no second automatic change
