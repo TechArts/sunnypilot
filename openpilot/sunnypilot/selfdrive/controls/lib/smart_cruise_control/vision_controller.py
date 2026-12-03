@@ -28,6 +28,7 @@ _LEAVING_LAT_ACC_TH = 1.3  # Lat Acc threshold to trigger leaving turn state.
 _FINISH_LAT_ACC_TH = 1.1  # Lat Acc threshold to trigger the end of the turn cycle.
 
 _A_LAT_REG_MAX = 2.  # Maximum lateral acceleration
+_MIN_CURVE = 1e-6  # 1/m². Lower bound of the predicted curve: a slightly negative predicted speed (at a stop) gives a negative one
 
 _NO_OVERSHOOT_TIME_HORIZON = 4.  # s. Time to use for velocity desired based on a_target when not overshooting.
 
@@ -94,7 +95,7 @@ class SmartCruiseControlVision:
 
       # get the maximum curve based on the current velocity
       v_ego = max(self.v_ego, 0.1)  # ensure a value greater than 0 for calculations
-      max_curve = self.max_pred_lat_acc / (v_ego**2)
+      max_curve = max(self.max_pred_lat_acc / (v_ego**2), _MIN_CURVE)
 
       # Get the target velocity for the maximum curve
       self.v_target = (_A_LAT_REG_MAX / max_curve) ** 0.5
