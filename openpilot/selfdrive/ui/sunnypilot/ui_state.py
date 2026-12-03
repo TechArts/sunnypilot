@@ -78,13 +78,15 @@ class UIStateSP:
     self._sp_initialized: bool = False
     self.bookmark_pm: messaging.PubMaster | None = None  # set by the main layout, the UI's only userBookmark publisher
     self.alert_bookmark: bool = driver_profile.DEFAULT_PROFILE.cues.bookmark  # DriverProfile.cues.bookmark, read once per drive
-    self._profile_started_frame = -1
+    self._profile_loaded_this_drive = False
 
   def update(self) -> None:
     if self.bookmark_pm is not None:
-      if self.started and self._profile_started_frame != self.started_frame:
+      if not self.started:
+        self._profile_loaded_this_drive = False
+      elif not self._profile_loaded_this_drive:
         self.alert_bookmark = driver_profile.load(self.params, report=False).cues.bookmark
-        self._profile_started_frame = self.started_frame
+        self._profile_loaded_this_drive = True
       if self.alert_bookmark:
         publish_alert_bookmark(self.sm, self.bookmark_pm)
 
