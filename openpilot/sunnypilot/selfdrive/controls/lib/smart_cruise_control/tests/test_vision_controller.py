@@ -206,4 +206,11 @@ class TestSmartCruiseControlVision(OpenpilotTestCase):
       assert self.scc_v.max_pred_lat_acc < th
       assert self.scc_v.state == VisionState.enabled
 
+  def test_negative_predicted_speed_keeps_v_target_finite(self):
+    """At a stop the model can predict a slightly negative speed: the 97th percentile lat accel is then negative."""
+    self.sm['modelV2'].velocity.x = [-0.05 for _ in ModelConstants.T_IDXS]
+    self.scc_v.update(self.sm, True, False, 0., 0., 0.)
+    assert np.isfinite(self.scc_v.v_target) and self.scc_v.v_target > 0
+    assert self.scc_v.state == VisionState.enabled
+
   # TODO-SP: mock modelV2 data to test other states

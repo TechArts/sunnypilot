@@ -1,8 +1,6 @@
 """The pinned GV70 fixture replays (expected.json) as unittest cases: one per (fixture, replay); skipped without $GV70_FIXTURES.
 An expected value only changes through `python -m openpilot.selfdrive.test.gv70_fixtures.run --update`, so a behaviour change shows as a
 diff of expected.json in review."""
-import warnings
-
 from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
@@ -20,12 +18,7 @@ STUDY_ONLY = {"t24_84_6721", "t24_84_7232", "t24_55_seg2_3", "departure_91_1934"
 class TestGV70Fixtures(OpenpilotTestCase):
   @parameterized.expand(CASES, ids=lambda fixture, replay: f"{fixture}_{replay}")
   def test_replay(self, fixture, replay):
-    with warnings.catch_warnings():
-      # upstream's vision curve speed takes the square root of a negative max_curve when the model predicts a slightly negative speed at
-      # a stop (fixture softstop_93_1905): v_target is nan while the controller is inactive (it enters only on a positive prediction), so
-      # the plan is unaffected; the planner replay pins it. Upstream bug, see the notes' Merge TODO.
-      warnings.filterwarnings("ignore", "invalid value encountered in scalar power", RuntimeWarning, r".*vision_controller")
-      got = replays.REPLAYS[replay](fixture)
+    got = replays.REPLAYS[replay](fixture)
     assert got == EXPECTED[fixture][replay], "\n".join(diff("sp-port", {fixture: {replay: got}}, {fixture: {replay: EXPECTED[fixture][replay]}}, None))
 
   def test_every_applicable_replay_is_pinned(self):
