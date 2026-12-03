@@ -96,9 +96,15 @@ class DesireHelper:
 
         if lane_change_prob < 0.02 and self.lane_change_timer >= LANE_CHANGE_START_TIME:
           self.lane_change_timer = 0.0
-          self.lane_change_state = LaneChangeState.off
-          self.lane_change_direction = LaneChangeDirection.none
-          self.blinker_spent = one_blinker  # one lane change per blinker
+          direction = self.get_lane_change_direction(carstate)
+          if one_blinker and not self.blinker_spent and direction != self.lane_change_direction:
+            # the blinker was switched to the other side during the change: that one is not spent
+            self.lane_change_state = LaneChangeState.preLaneChange
+            self.lane_change_direction = direction
+          else:
+            self.lane_change_state = LaneChangeState.off
+            self.lane_change_direction = LaneChangeDirection.none
+            self.blinker_spent = one_blinker  # one lane change per blinker
 
     self.prev_one_blinker = one_blinker and lateral_active
 

@@ -102,3 +102,19 @@ class TestTurnSignal(OpenpilotTestCase):
     run(dh, [cs(35)] * 2)
     assert run(dh, [cs(35, left=True)] * 25) == LaneChangeState.laneChangeStarting
     assert run(dh, [cs(35, left=True)] * 60) == LaneChangeState.off  # held blinker: no second automatic change
+
+  def test_one_lane_change_per_blinker_lateral_resumes(self):
+    # lateral drops after the change and comes back with the blinker still held: the blinker stays spent
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(30, right=True)] * 2 + [cs(30, right=True, angle=-3, torque=-250)] * 2)
+    run(dh, [cs(30, right=True)] * 10)
+    run(dh, [cs(30, right=True)] * 5, lateral_active=False)
+    assert run(dh, [cs(30, right=True)] * 2 + [cs(30, right=True, angle=-3, torque=-250)] * 4) == LaneChangeState.off
+
+  def test_blinker_switched_during_the_change_is_not_spent(self):
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(30, left=True)] * 2 + [cs(30, left=True, angle=3, torque=250)] * 2)
+    assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+    run(dh, [cs(30, left=True, right=True)] * 3 + [cs(30, right=True)] * 10)
+    assert dh.lane_change_state == LaneChangeState.preLaneChange
+    assert run(dh, [cs(30, right=True, angle=-3, torque=-250)] * 2) == LaneChangeState.laneChangeStarting
