@@ -209,8 +209,10 @@ class Car:
 
     # Genesis: the pause key resumes openpilot cruise from standby (before anything reads the button events)
     self.pause_resume.update(CS, self.sm['carControl'].enabled, panda_fault(self.sm['pandaStates']))
-    # Genesis: a long press of the programmable wheel button in Park switches openpilot <-> Genesis mode (dashcam mode, the car's own assists)
-    if self.genesis_mode.update(CS_SP.customButton, CS, self.sm['carControl'].enabled):
+    # Genesis: a long press of the programmable wheel button switches openpilot -> Genesis mode (dashcam mode, the car's own assists) while
+    # openpilot neither cruises nor steers (MADS active counts: latActive is false at a stop), and back only in Park
+    cc, cc_sp = self.sm['carControl'], self.sm['carControlSP']
+    if self.genesis_mode.update(CS_SP.customButton, CS, cc.enabled or cc.latActive or cc_sp.mads.active):
       cloudlog.warning(f"genesis mode button: OpenpilotEnabledToggle -> {self.params.get_bool('OpenpilotEnabledToggle')}, onroad cycle")
 
     can_rcv_valid = len(can_strs) > 0

@@ -69,18 +69,41 @@ class TestGenesisModeButton(OpenpilotTestCase):
     release(new)
     assert any(hold(new, HOLD_FRAMES))
 
-  def test_not_in_park_moving_or_engaged(self):
-    for state, engaged in ((cs(GearShifter.drive), False), (cs(v=0.5), False), (cs(), True)):
+  def test_entering_while_driving_not_engaged(self):
+    assert any(hold(self.btn, HOLD_FRAMES, cs(GearShifter.drive, v=30.0)))
+    assert self.state() == (False, True, None)
+
+  def test_engaged_never_switches(self):
+    for state in (cs(), cs(GearShifter.drive, v=30.0)):
       btn = armed(self.params)
-      assert not any(hold(btn, HOLD_FRAMES * 2, state, engaged))
+      assert not any(hold(btn, HOLD_FRAMES * 2, state, engaged=True))
     assert self.params.get_bool("OpenpilotEnabledToggle")
 
-  def test_leaving_park_during_hold_blocks_until_release(self):
+  def test_leaving_only_in_park_at_standstill(self):
+    self.params.put_bool("OpenpilotEnabledToggle", False, block=True)
+    for state in (cs(GearShifter.drive), cs(v=0.5), cs(GearShifter.drive, v=30.0)):
+      btn = armed(self.params)
+      assert not any(hold(btn, HOLD_FRAMES * 2, state))
+    assert not self.params.get_bool("OpenpilotEnabledToggle")
+    assert any(hold(armed(self.params), HOLD_FRAMES))
+    assert self.params.get_bool("OpenpilotEnabledToggle")
+
+  def test_engaging_during_hold_blocks_until_release(self):
     hold(self.btn, HOLD_FRAMES // 2)
-    self.btn.update(True, cs(GearShifter.drive), False)
-    assert not any(hold(self.btn, HOLD_FRAMES * 2))  # back in Park, same hold
+    self.btn.update(True, cs(), True)
+    assert not any(hold(self.btn, HOLD_FRAMES * 2))  # not engaged again, same hold
     release(self.btn)
     assert any(hold(self.btn, HOLD_FRAMES))
+
+  def test_leaving_park_during_return_hold_blocks_until_release(self):
+    self.params.put_bool("OpenpilotEnabledToggle", False, block=True)
+    btn = armed(self.params)
+    hold(btn, HOLD_FRAMES // 2)
+    btn.update(True, cs(GearShifter.drive), False)
+    assert not any(hold(btn, HOLD_FRAMES * 2))  # back in Park, same hold
+    release(btn)
+    assert any(hold(btn, HOLD_FRAMES))
+    assert self.params.get_bool("OpenpilotEnabledToggle")
 
   def test_other_cars_inactive(self):
     btn = armed(self.params, SimpleNamespace(carFingerprint="HYUNDAI_IONIQ_5"))
