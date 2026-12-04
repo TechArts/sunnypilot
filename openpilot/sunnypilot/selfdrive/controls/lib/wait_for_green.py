@@ -126,6 +126,7 @@ class WaitForGreen:
     self.mapped_light = False
     self.map_valid = False
     self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
+    self.ahead_clear = True
     self.light_state = TrafficLightState.none
     self.would_hold = False
     self.would_alarm = False
@@ -142,11 +143,14 @@ class WaitForGreen:
     if v > MOVING_SPEED:
       gps = sm['gpsLocationSP']
       model = sm['modelV2']
-      fix = Fix(gps.latitude, gps.longitude, gps.bearingDeg, gps.horizontalAccuracy, gps.bearingAccuracyDeg, gps.fused and gps.hasFix)
+      # a dead gps_fuser leaves its last fused fix in place (plannerd ignores the feed's health): no fix then, the lookup invalid
+      fix = Fix(gps.latitude, gps.longitude, gps.bearingDeg, gps.horizontalAccuracy, gps.bearingAccuracyDeg,
+                gps.fused and gps.hasFix and sm.alive['gpsLocationSP'])
       r = self.signals.lookup(fix, model.position.x, model.position.y, model.orientation.z, stop_dist)
       self.map_valid = r.valid
       self.near_stop_kind = -1 if r.near_stop is None else r.near_stop
       self.ahead_kind, self.ahead_distance = (-1, 0.0) if r.ahead is None else (r.ahead.kind, r.ahead.distance)
+      self.ahead_clear = r.ahead is None or r.ahead.clear
       light_ahead = r.ahead is not None and r.ahead.kind in (LIGHT, CROSSING_LIGHT) and r.ahead.distance <= AHEAD_LIGHT_M
       if r.valid and (r.near_stop in (LIGHT, CROSSING_LIGHT) or light_ahead):
         self.last_light_t = t
@@ -199,6 +203,11 @@ class WaitForGreen:
     if not self.map_valid or self.ahead_kind not in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
       return None
     return self.ahead_distance
+
+  def stop_sign_ahead_m(self) -> float | None:
+    """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map
+    doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""
+    return self.ahead_distance if self.map_valid and self.ahead_kind == STOP_SIGN and self.ahead_clear else None
 
   def fill(self, wfg) -> None:
     wfg.mapValid = self.map_valid

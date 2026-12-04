@@ -56,6 +56,7 @@ class Fix:
 class SignalAhead:
   kind: int
   distance: float  # m along the path to the stop line
+  clear: bool = True  # a stop sign whose stopping approaches the map gives (osm_signals_build.stop_clear); True for lights
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,7 @@ class MapSignals:
       self.lat = d['lat'] * 1e-7
       self.lon = d['lon'] * 1e-7
       self.kind = d['kind']
+      self.clear = d['stop_clear'] if 'stop_clear' in d.files else np.ones(len(self.kind), bool)  # files built before 2026-12-04
       bearing = d['app_bearing'].astype(np.float64) * 2.0
       self.app_bearing = np.where(d['app_bearing'] == 255, np.nan, bearing)
       lanes = d['app_lanes'].astype(np.float64)
@@ -163,5 +165,5 @@ class MapSignals:
             (np.abs(lateral) <= half_width))
       if ok.any():
         j = int(np.argmin(np.where(ok, along, np.inf)))
-        ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]))
+        ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]), bool(self.clear[idx][j]))
     return Lookup(True, near_stop, ahead)

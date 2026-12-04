@@ -7,11 +7,12 @@ See the LICENSE.md file in the root directory for more details.
 import dataclasses
 from types import SimpleNamespace
 
+from openpilot.cereal import custom
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper, stop_sign_not_slowing, brake_now_needed
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper, brake_now_needed, map_sign_too_fast, stop_sign_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.stop_cue
@@ -187,3 +188,71 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
     fired = [helper.update(sm, ev, False, True) or helper.brake_now_alert for _ in range(frames(0.8))]
     self.assertEqual(fired.index(True), frames(0.8) - 1)
+
+
+class TestMapStopSign(OpenpilotTestCase):
+  def test_too_fast(self):
+    # 15 mph (6.7 m/s): 20 m out a stop after the 1.3 s reaction needs 2.7 m/s^2 (da 0:29 rolled through at 7 mph here, no brake)
+    assert map_sign_too_fast(20.0, 6.7, 0.0, False)
+    assert not map_sign_too_fast(40.0, 6.7, 0.0, False)  # 0.8 m/s^2: time to slow
+    assert not map_sign_too_fast(20.0, 6.7, 0.0, True)  # the driver brakes
+    assert not map_sign_too_fast(20.0, 6.7, -2.0, False)  # already slowing at 0.6 x the need
+    assert map_sign_too_fast(20.0, 6.7, -1.0, False)  # lifting off is not enough
+    assert not map_sign_too_fast(20.0, 4.0, 0.0, False)  # under 10 mph: a rolling stop
+    assert not map_sign_too_fast(8.0, 6.7, 0.0, False)  # at the line, the lookup about to drop it
+    assert not map_sign_too_fast(None, 6.7, 0.0, False)
+
+  def drive(self, helper, ev, v, d_from, d_to, long_enabled=False, sign=False):
+    d, out = d_from, []
+    while d > d_to:
+      helper.update(TestUpdateReadsRealSchema.sm(sign=sign, long_enabled=long_enabled, v_ego=v), ev, False, True, sign_m=d)
+      out.append(helper.stop_sign_alert)
+      d -= v * DT_MDL
+    return out
+
+  def test_fires_once_with_openpilot_off(self):
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    self.drive(helper, ev, 6.7, 60.0, 11.0)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
+
+  def test_one_cue_per_sign_across_sources(self):
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    self.drive(helper, ev, 6.7, 60.0, 40.0, long_enabled=True, sign=True)  # the camera cue first, far out
+    self.drive(helper, ev, 6.7, 40.0, 11.0, long_enabled=True, sign=True)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
+
+  def test_quiet_without_the_red_light_param(self):
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    d = 30.0
+    for _ in range(40):
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False), ev, False, False, sign_m=d)
+      d -= 0.3
+    assert ev.names == []
+
+  def test_back_to_back_signs_each_get_a_cue(self):
+    # rolling through the first sign at 3 m/s: the lookup jumps from it (6 m) to the next one 100 m on in the same frame (R1 2026-12-04)
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    self.drive(helper, ev, 6.7, 60.0, 11.0)
+    for d in (9.0, 7.0, 6.0):
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=3.0), ev, False, True, sign_m=d)
+    self.drive(helper, ev, 6.7, 95.0, 11.0)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert] * 2
+
+  def test_map_first_then_camera_is_one_cue(self):
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    self.drive(helper, ev, 6.7, 25.0, 15.0, long_enabled=True)  # the map cue (the camera flag not yet on)
+    self.drive(helper, ev, 6.7, 15.0, 11.0, long_enabled=True, sign=True)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
+
+  def test_nothing_past_the_red_light_range(self):
+    # 45 mph coasting 125 m out needs 2.1 m/s^2 after the reaction, but that is before the usual braking point
+    assert not map_sign_too_fast(125.0, 20.1, -0.8, False)
+    assert map_sign_too_fast(DEFAULT_PROFILE.red_light.stop_dist_max_m, 20.1, -0.8, False)
+
+  def test_a_one_frame_jump_is_the_same_sign(self):
+    # the near sign misses a lookup gate for one frame and the next block's sign shows up: no second cue for the near one
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    self.drive(helper, ev, 6.7, 30.0, 17.0)
+    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=6.7), ev, False, True, sign_m=120.0)
+    self.drive(helper, ev, 6.7, 16.6, 11.0)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
