@@ -1,11 +1,12 @@
 """Behaviour asserted on the recorded GV70 drives: the replays (replays.py) of each fixture through the vote, the speed-limit follow and its
 alert, the over-speed chime, the lead-depart chime, the red-light and stop-sign cues and the early stop. Skipped without $GV70_FIXTURES.
 The synthetic tests of each feature live next to it; expected.json pins the full replay output."""
-import pytest
+from openpilot.common.parameterized import parameterized
+from openpilot.common.test import OpenpilotTestCase
 
 from openpilot.selfdrive.controls.lib.longitudinal_planner import EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_LEAD_DIST, EARLY_STOP_SPEED
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
+from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures, seconds
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
 
 
@@ -15,7 +16,7 @@ def applied(name: str) -> list[tuple[float, int, str]]:
 
 
 @needs_fixtures
-class TestVoteRecorded:
+class TestVoteRecorded(OpenpilotTestCase):
   def test_offramp_30_after_the_short_hold_not_10s(self):
     # b3 19:12, dash and nav 30, no OSM, the car already at 46 mph: the logged build held 65 until 19:21.7
     assert [x[1] for x in applied("offramp_b3_1912")] == [65, 30]
@@ -57,14 +58,14 @@ class TestVoteRecorded:
 
 
 @needs_fixtures
-class TestOverSpeedRecorded:
+class TestOverSpeedRecorded(OpenpilotTestCase):
   """Margin 10, the profile's freeway margin (0), the limit in force from the replayed vote and the follow's offset from the replayed follow."""
 
   def test_no_chime_at_the_follow_speed(self):
     # b2 28:46.9: follow +13 on a freeway 65, the car at openpilot's own set speed
     assert replays.REPLAYS["over_speed"]("overspeed_b2_2846") == []
 
-  @pytest.mark.parametrize("name,mmss", [("overspeed_b3_1001", "10:01.5"), ("sl_b3_0940", "10:01.5")])
+  @parameterized.expand([("overspeed_b3_1001", "10:01.5"), ("sl_b3_0940", "10:01.5")])
   def test_true_chime_kept(self, name, mmss):
     lines = replays.REPLAYS["over_speed"](name)
     assert len(lines) == 1 and near(lines, mmss, "over-speed chime")
@@ -88,7 +89,7 @@ def _alert_offsets(name):
 
 
 @needs_fixtures
-class TestFollowAlertRecorded:
+class TestFollowAlertRecorded(OpenpilotTestCase):
   """The replayed card (VCruiseHelper + SpeedLimitFollow) publishes the offset, the planner raises the event, the alert text reads it."""
 
   def test_alert_shows_the_follows_offset_not_the_cruise_off_set_speed(self):
@@ -114,13 +115,13 @@ class TestFollowAlertRecorded:
 
 
 @needs_fixtures
-class TestLeadDepartRecorded:
-  @pytest.mark.parametrize("name", ["leaddep_false_b4_0304", "leaddep_false_b4_1428", "leaddep_drop_83_0625"])
+class TestLeadDepartRecorded(OpenpilotTestCase):
+  @parameterized.expand(["leaddep_false_b4_0304", "leaddep_false_b4_1428", "leaddep_drop_83_0625"])
   def test_no_chime_for_a_stopped_lead_whose_radar_distance_jumps(self, name):
     # b4 3:04.6 / 14:28.9: dRel 1.5 <-> 2.7 m and 5.6 <-> 6.6 m with the lead stopped; 83 6:25.3 dropped by the vLead gate
     assert replays.REPLAYS["e2e"](name) == []
 
-  @pytest.mark.parametrize("name,mmss,v_lead", [("leaddep_true_92_0847", "8:47.1", 1.02), ("leaddep_true_84_7849", "78:49.5", 1.39)])
+  @parameterized.expand([("leaddep_true_92_0847", "8:47.1", 1.02), ("leaddep_true_84_7849", "78:49.5", 1.39)])
   def test_chime_when_the_lead_drives_off(self, name, mmss, v_lead):
     # 92 8:47.1 at vLead 1.02 is the closest true chime to LEAD_DEPART_MIN_SPEED: the gate must not creep up past it
     lines = replays.REPLAYS["e2e"](name)
@@ -129,27 +130,27 @@ class TestLeadDepartRecorded:
 
 
 @needs_fixtures
-class TestRedCueRecorded:
+class TestRedCueRecorded(OpenpilotTestCase):
   """A gate change that silences a real red-light cue fails here."""
 
-  @pytest.mark.parametrize("name,mmss", [("cue_ac_0754", "7:54.0"), ("cue_ad_0045", "0:45.2"), ("cue_b3_2340", "23:40.9")])
+  @parameterized.expand([("cue_ac_0754", "7:54.0"), ("cue_ad_0045", "0:45.2"), ("cue_b3_2340", "23:40.9")])
   def test_real_red_cue_fires(self, name, mmss):
     lines = replays.REPLAYS["red_cue"](name)
     assert len(lines) == 1 and near(lines, mmss, "red cue")
 
-  @pytest.mark.parametrize("name", ["curvymiss_ae_0318", "nocue_ad_0142", "nocue_b3_2632", "nocue_b5_0810", "stopsign_ab_0017", "crawl_ae_0425"])
+  @parameterized.expand(["curvymiss_ae_0318", "nocue_ad_0142", "nocue_b3_2632", "nocue_b5_0810", "stopsign_ab_0017", "crawl_ae_0425"])
   def test_silent_where_no_cue_is_due(self, name):
     # a curvy approach with no stop plan until after the brake, silent hard stops (slow plan only, openpilot already slowing, cruise off)
     assert replays.REPLAYS["red_cue"](name) == []
 
-  @pytest.mark.parametrize("name", ["cue_a3_0933", "cue_a4_0519", "cue_a6_0227", "cue_93_1032"])
+  @parameterized.expand(["cue_a3_0933", "cue_a4_0519", "cue_a6_0227", "cue_93_1032"])
   def test_easing_in_cues_stay_silenced(self, name):
     # brake recent (a3 9:32.8), gas lift (a4 5:19.4), openpilot slowing: these logged cues are silenced on purpose
     assert replays.REPLAYS["red_cue"](name) == []
 
 
 @needs_fixtures
-class TestStopCueRecorded:
+class TestStopCueRecorded(OpenpilotTestCase):
   def test_stop_sign_cue_fires_on_the_logged_sign(self):
     # 8d 10:16.2: the only stopSignAlert logged on the port
     lines = replays.REPLAYS["stop_cue"]("stopsign_8d_1016")
@@ -186,11 +187,11 @@ def latched_intervals(name):
 
 
 @needs_fixtures
-class TestEarlyStopRecorded:
+class TestEarlyStopRecorded(OpenpilotTestCase):
   """early_stop() open loop on the recorded stops: the recorded vEgo, aTarget, modelV2 and lead per longitudinalPlan, latched while
   longActive."""
 
-  @pytest.mark.parametrize("name", CRAWLS)
+  @parameterized.expand(CRAWLS)
   def test_enters_stopping_on_every_crawl(self, name):
     ev = events(replays.REPLAYS["early_stop"](name))
     assert ev and ev[0][1].startswith("fires") and float(ev[0][1].split()[-1]) <= EARLY_STOP_SPEED
@@ -210,7 +211,7 @@ class TestEarlyStopRecorded:
     lines = replays.REPLAYS["early_stop"]("earlystop_b3_0521")
     assert near(lines, "5:19.6", "fires") and near(lines, "5:19.9", "releases")
 
-  @pytest.mark.parametrize("name", LAUNCHES)
+  @parameterized.expand(LAUNCHES)
   def test_never_holds_a_launch_behind_a_lead_that_drives_off(self, name):
     # a stop before a launch may latch, and so may a launch into a lead that is still stopped (7d 19:48.0: the car pulled up at 1.3 m/s^2 to
     # a lead 4.5 m ahead at 0.0-0.2 m/s while the model planned the stop). Once the close lead moves at the hold's lead speed, never held.
@@ -220,3 +221,31 @@ class TestEarlyStopRecorded:
       if lead is not None and lead.present and lead.dRel < EARLY_STOP_LEAD_DIST and lead.vLead >= EARLY_STOP_HOLD_LEAD_SPEED:
         # one planner frame for the gate to see this radar frame
         assert not any(a <= t - 0.1 and t < b for a, b in held), f"{name}: held at {fixtures.fmt(t)}, lead {lead.dRel:.1f} m at {lead.vLead:.2f}"
+
+
+def plan_in(name: str, t0: float, t1: float, min_mph: float = 0.0) -> list[float]:
+  """The replayed planner's aTarget (open loop, replays.planner_frames) between route seconds t0 and t1, above min_mph."""
+  return [p.output_a_target for t, cs, p in replays.planner_frames(name) if t0 <= t <= t1 and cs.vEgo * 2.237 >= min_mph]
+
+
+@needs_fixtures
+class TestCruiseGainRecorded(OpenpilotTestCase):
+  """accel_boost.py on the clear-road stretches where the model crawled toward the set speed (3d boost on, 3f boost off)."""
+
+  @parameterized.expand([("slowgain_dd_0255", "2:56", "3:12"), ("slowgain_dc_0843", "8:44", "8:59"), ("slowgain_da_1226", "12:27", "12:36"),
+                         ("slowgain_de_0112", "1:13", "1:20"), ("slowgain_de_0438", "4:39", "5:10")])
+  def test_gains_steadily_toward_the_set_speed(self, name, a, b):
+    # 3f's model alone: medians +0.03 to +0.2; the gain fades back where the model starts to slow (de 1:18: -0.03 to -0.13)
+    plan = sorted(plan_in(name, seconds(a), seconds(b), min_mph=10.0))
+    assert plan and plan[len(plan) // 2] >= 0.5, f"{name}: median {plan[len(plan) // 2]:+.2f}"
+
+  def test_launch_behind_a_lead_pulling_away_stays_moderate(self):
+    # dd 6:22: plan +1.75 (lead0, with the boost), the car +2.33
+    assert max(plan_in("launch_dd_0622", seconds("6:22.6"), seconds("6:27.7"), min_mph=10.0)) <= 1.1
+
+
+@needs_fixtures
+class TestBrakingLeadRecorded(OpenpilotTestCase):
+  def test_brakes_early_for_the_slowing_lead(self):
+    # da 14:44: logged -0.95 at 14:42-14:44, the driver -3.6; the braking-lead rule asks -1.9 or more by 14:42
+    assert min(plan_in("late_da_1444", seconds("14:41"), seconds("14:42"))) <= -1.9

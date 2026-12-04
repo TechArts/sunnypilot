@@ -19,7 +19,7 @@ import numpy as np
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, SIGNALS_PATH, Fix, MapSignals
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix, MapSignals
 
 TrafficLightState = custom.TrafficLightSP.State
 GearShifter = structs.CarState.GearShifter
@@ -173,6 +173,12 @@ class WaitForGreen:
   def crossing_age(self, t: float | None = None) -> float:
     t = self._t if t is None else t
     return min(t - self.last_crossing_t, NEVER)
+
+  def signal_ahead_m(self) -> float | None:
+    """m to the mapped light or stop sign ahead on the path, from the last lookup while moving; None without one or a valid lookup."""
+    if not self.map_valid or self.ahead_kind not in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
+      return None
+    return self.ahead_distance
 
   def fill(self, wfg) -> None:
     wfg.mapValid = self.map_valid
