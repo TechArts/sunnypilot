@@ -6,7 +6,7 @@ from openpilot.common.test import OpenpilotTestCase
 
 from openpilot.selfdrive.controls.lib.longitudinal_planner import EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_LEAD_DIST, EARLY_STOP_SPEED
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
-from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures
+from openpilot.selfdrive.test.gv70_fixtures.testing import events, near, needs_fixtures, seconds
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper
 
 
@@ -221,3 +221,31 @@ class TestEarlyStopRecorded(OpenpilotTestCase):
       if lead is not None and lead.present and lead.dRel < EARLY_STOP_LEAD_DIST and lead.vLead >= EARLY_STOP_HOLD_LEAD_SPEED:
         # one planner frame for the gate to see this radar frame
         assert not any(a <= t - 0.1 and t < b for a, b in held), f"{name}: held at {fixtures.fmt(t)}, lead {lead.dRel:.1f} m at {lead.vLead:.2f}"
+
+
+def plan_in(name: str, t0: float, t1: float, min_mph: float = 0.0) -> list[float]:
+  """The replayed planner's aTarget (open loop, replays.planner_frames) between route seconds t0 and t1, above min_mph."""
+  return [p.output_a_target for t, cs, p in replays.planner_frames(name) if t0 <= t <= t1 and cs.vEgo * 2.237 >= min_mph]
+
+
+@needs_fixtures
+class TestCruiseGainRecorded(OpenpilotTestCase):
+  """accel_boost.py on the clear-road stretches where the model crawled toward the set speed (3d boost on, 3f boost off)."""
+
+  @parameterized.expand([("slowgain_dd_0255", "2:56", "3:12"), ("slowgain_dc_0843", "8:44", "8:59"), ("slowgain_da_1226", "12:27", "12:36"),
+                         ("slowgain_de_0112", "1:13", "1:20"), ("slowgain_de_0438", "4:39", "5:10")])
+  def test_gains_steadily_toward_the_set_speed(self, name, a, b):
+    # 3f's model alone: medians +0.03 to +0.2; the gain fades back where the model starts to slow (de 1:18: -0.03 to -0.13)
+    plan = sorted(plan_in(name, seconds(a), seconds(b), min_mph=10.0))
+    assert plan and plan[len(plan) // 2] >= 0.5, f"{name}: median {plan[len(plan) // 2]:+.2f}"
+
+  def test_launch_behind_a_lead_pulling_away_stays_moderate(self):
+    # dd 6:22: plan +1.75 (lead0, with the boost), the car +2.33
+    assert max(plan_in("launch_dd_0622", seconds("6:22.6"), seconds("6:27.7"), min_mph=10.0)) <= 1.1
+
+
+@needs_fixtures
+class TestBrakingLeadRecorded(OpenpilotTestCase):
+  def test_brakes_early_for_the_slowing_lead(self):
+    # da 14:44: logged -0.95 at 14:42-14:44, the driver -3.6; the braking-lead rule asks -1.9 or more by 14:42
+    assert min(plan_in("late_da_1444", seconds("14:41"), seconds("14:42"))) <= -1.9
