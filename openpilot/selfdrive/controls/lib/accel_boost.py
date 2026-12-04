@@ -25,8 +25,19 @@ LEAD_FADE_SHARE = 2. / 3.  # a lead at our speed fades the gain out between this
 LEAD_PULLING_AWAY = 1.0  # m/s faster than the car
 LEAD_CLOSING = 0.5  # m/s slower than the car: inside the gate distance the gain shuts at once
 MAP_GATE_M = 150.0  # a mapped light or stop sign this close ahead gates the gain off
-MAP_HOLD_S = 1.0  # s a mapped distance is held (less the distance driven) through lookups that drop out
+MAP_KEEP_S = 1.0  # s a mapped distance is kept (less the distance driven) through lookups that drop out
 GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps and stops
+# map hold: approaching a mapped light or stop sign, once a stop at its line would take more than MAP_HOLD_DECEL, the cruise and model
+# candidates get no positive accel (the car holds its speed; nothing brakes). A light that turns yellow then stays stoppable without the
+# late hard stop of routes dd 2:31 and da 11:30 (2026-12-03, BRAKE! cues: openpilot +0.3 m/s^2 at 124 m, then -3 m/s^2).
+MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
+MAP_HOLD_MARGIN_M = 3.0  # m short of the mapped line
+MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
+
+
+def map_hold(v_ego: float, map_m: float | None) -> bool:
+  return map_m is not None and map_m > 0.0 and v_ego > GAIN_MIN_SPEED and \
+    v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_DECEL
 
 
 def lead_factor(lead, v_ego: float) -> float:
@@ -71,8 +82,14 @@ class AccelBoost:
   def __init__(self, dt=DT_MDL):
     self.dt = dt
     self.weight = FirstOrderFilter(0.0, 1.0, dt)  # 0 = the model's accel, 1 = the gain; drops at once when a gate shuts, rises over ~1 s
-    self.map_m: float | None = None  # the last mapped distance, held MAP_HOLD_S
+    self.map_m: float | None = None  # the last mapped distance, kept MAP_KEEP_S
     self.map_age = 0.0
+    self.hold = False  # map_hold this frame (the planner caps the cruise and model candidates)
+    # off for a light the car was below GAIN_MIN_SPEED for (a queue there pulling away on its green: the hold would stall the launch
+    # mid-intersection); on again once that light's line is passed (its distance tracked by dead reckoning through lookups that drop
+    # out, however long) or a light MAP_NEW_LIGHT_M further on shows up
+    self.armed = True
+    self.dead_m = 0.0  # m to the line of the light the hold is off for
 
   def reset(self):
     self.weight.x = 0.0
@@ -83,12 +100,14 @@ class AccelBoost:
       self.map_m, self.map_age = map_signal_m, 0.0
     elif self.map_m is not None:
       self.map_age += self.dt
-      self.map_m = None if self.map_age > MAP_HOLD_S else self.map_m - v_ego * self.dt
+      self.map_m = None if self.map_age > MAP_KEEP_S else self.map_m - v_ego * self.dt
     return self.map_m
 
   def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None):
     cs, md, rs = sm['carState'], sm['modelV2'], sm['radarState']
     map_m = self._held_map(map_signal_m, cs.vEgo)
+    self._arm(map_signal_m, map_m, cs.vEgo)
+    self.hold = self.armed and map_hold(cs.vEgo, map_m)
     lead = min(lead_factor(rs.leadOne, cs.vEgo), lead_factor(rs.leadTwo, cs.vEgo))
     if lead == 0.0 or not gain_gate(cs.vEgo, md, curve_offset, map_m):
       self.weight.x = 0.0
@@ -100,3 +119,13 @@ class AccelBoost:
     if gain <= 0.0:  # at the set speed, or forceDecel: never lift what the model asks
       return output_a_target_e2e
     return float(output_a_target_e2e + self.weight.x * (gain - output_a_target_e2e))
+
+  def _arm(self, map_signal_m: float | None, map_m: float | None, v_ego: float) -> None:
+    if self.armed:
+      if v_ego < GAIN_MIN_SPEED and map_m is not None:
+        self.armed, self.dead_m = False, map_m
+    elif map_signal_m is not None and map_signal_m > self.dead_m + MAP_NEW_LIGHT_M:
+      self.armed = True
+    else:
+      self.dead_m = map_signal_m if map_signal_m is not None else self.dead_m - v_ego * self.dt
+      self.armed = self.dead_m < 0.0

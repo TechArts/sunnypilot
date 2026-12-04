@@ -28,7 +28,7 @@ class FakeSM:
     self.t = 100.0
     self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0)
     self.lead = SimpleNamespace(present=False, dRel=0.0)
-    self.light = SimpleNamespace(state=State.none)
+    self.light = SimpleNamespace(state=State.none, approachState=State.none)
     self.light_valid = True
     self.points: list = []
     self.data = {'trafficLightSP': None}
@@ -247,3 +247,34 @@ class TestOnARealSubMaster(OpenpilotTestCase):
       with open(path, 'wb') as f:
         f.write(b'PK\x03\x04 truncated')
       assert not wfg.load_signals(path).loaded
+
+
+class TestYellow(OpenpilotTestCase):
+  def setUp(self):
+    self.signals = FakeSignals()
+    self.w = wfg.WaitForGreen(self.signals)
+    self.sm = FakeSM()
+    self.sm.cs.vEgo = 18.0  # 40 mph
+
+  def at(self, d, state, kind=LIGHT):
+    self.signals.result = Lookup(True, ahead=SignalAhead(kind, d))
+    self.sm.light.approachState = state
+    self.w.update(self.sm, None)
+    self.sm.step()
+
+  def test_a_yellow_it_can_stop_for_would_brake(self):
+    self.at(80.0, State.amber)  # 18^2 / (2 * 77) = 2.1 m/s^2
+    assert self.w.yellow_would_brake and abs(self.w.yellow_accel + 2.1) < 0.05
+
+  def test_a_yellow_too_close_to_stop_for_goes_on(self):
+    self.at(40.0, State.amber)  # 4.4 m/s^2: past the point of a stop, the dilemma zone
+    assert self.w.yellow_state == State.amber and not self.w.yellow_would_brake and self.w.yellow_accel == 0.0
+
+  def test_green_no_light_or_a_stop_sign_never_brakes(self):
+    self.at(80.0, State.green)
+    assert not self.w.yellow_would_brake
+    self.at(80.0, State.amber, kind=STOP_SIGN)
+    assert not self.w.yellow_would_brake and self.w.yellow_state == State.none
+    self.sm.light_valid = False
+    self.at(80.0, State.amber)
+    assert not self.w.yellow_would_brake
