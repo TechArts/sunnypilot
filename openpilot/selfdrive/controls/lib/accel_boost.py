@@ -10,10 +10,10 @@ def get_accel_boost(personality=log.LongitudinalPersonality.standard):
   # extra accel on top of the model's in m/s^2, and the extra fraction of the model's accel when speeding up
   if personality==log.LongitudinalPersonality.relaxed:
     return 0.0, 0.0
-  elif personality==log.LongitudinalPersonality.standard:
-    return 0.15, 0.1
-  elif personality==log.LongitudinalPersonality.aggressive:
-    return 0.3, 0.2
+  elif personality in (log.LongitudinalPersonality.standard, log.LongitudinalPersonality.aggressive):
+    # GV70 fork: no standing push (upstream standard 0.15, 0.1, aggressive 0.3, 0.2): it kept accelerating toward slower traffic and lights
+    # (drive 2026-12-03, route da 18:10); its gate reads the model's 10 s plan, not a slower lead
+    return 0.0, 0.0
   else:
     raise NotImplementedError("Longitudinal personality not supported")
 
