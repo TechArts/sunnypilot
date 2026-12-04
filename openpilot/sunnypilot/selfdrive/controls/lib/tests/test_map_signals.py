@@ -19,8 +19,9 @@ def offset(north: float, east: float) -> tuple[float, float]:
           LON0 + math.degrees(east / (EARTH_RADIUS * math.cos(math.radians(LAT0)))))
 
 
-def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], int]], areas=(AREA,)) -> None:
-  """nodes: (north m, east m, kind, approach bearings, lanes) relative to LAT0, LON0."""
+def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], int]], areas=(AREA,), clear: list[bool] | None = None) -> None:
+  """nodes: (north m, east m, kind, approach bearings, lanes) relative to LAT0, LON0; clear: stop_clear per node (None: a file from before
+  2026-12-04, without it)."""
   lat, lon, kind, app_b, app_l = [], [], [], [], []
   for north, east, k, bearings, lanes in nodes:
     la, lo = offset(north, east)
@@ -35,9 +36,10 @@ def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], i
   cell = cell_key(lat_a * 1e-7, lon_a * 1e-7)
   order = np.argsort(cell, kind='stable')
   keys, starts = np.unique(cell[order], return_index=True)
+  extra = {} if clear is None else {'stop_clear': np.asarray(clear, bool)[order]}
   np.savez(path, lat=lat_a[order], lon=lon_a[order], kind=np.asarray(kind, np.uint8)[order], app_bearing=np.asarray(app_b)[order],
            app_lanes=np.asarray(app_l)[order], cell=keys.astype(np.int64), cell_start=np.append(starts, len(order)).astype(np.int32),
-           areas=np.asarray(areas, np.float64), built=np.float64(0))
+           areas=np.asarray(areas, np.float64), built=np.float64(0), **extra)
 
 
 def straight():
@@ -71,6 +73,12 @@ class TestMapSignals(OpenpilotTestCase):
     s = self.signals([(0.0, 120.0, STOP_SIGN, [90.0], 2), (120.0, 0.0, LIGHT, [0.0], 2)])
     r = s.lookup(fix(bearing=90.0), *straight(), None)
     assert r.ahead is not None and r.ahead.kind == STOP_SIGN
+
+  def test_stop_clear_reaches_the_lookup(self):
+    # an intersection stop node the map doesn't say the direction of; a file without the field reads as clear (as before)
+    nodes = [(80.0, 0.0, STOP_SIGN, [0.0, 90.0, 180.0, 270.0], 2)]
+    assert not self.signals(nodes, clear=[False]).lookup(fix(), *straight(), None).ahead.clear
+    assert self.signals(nodes).lookup(fix(), *straight(), None).ahead.clear
 
   def test_cross_street_and_opposite_direction_nodes_are_not_ahead(self):
     # a stop sign for the cross street (approaches 90 / 270) and one for the other direction only (approach 180)

@@ -14,7 +14,8 @@ class FakeSignals:
   def __init__(self):
     self.result = Lookup(True)
 
-  def lookup(self, *args, **kwargs):
+  def lookup(self, fix, *args, **kwargs):
+    self.fix = fix
     return self.result
 
 
@@ -30,6 +31,7 @@ class FakeSM:
     self.lead = SimpleNamespace(present=False, dRel=0.0)
     self.light = SimpleNamespace(state=State.none, approachState=State.none)
     self.light_valid = True
+    self.gps_alive = True
     self.points: list = []
     self.data = {'trafficLightSP': None}
 
@@ -47,7 +49,7 @@ class FakeSM:
 
   @property
   def alive(self):
-    return {'trafficLightSP': True}
+    return {'trafficLightSP': True, 'gpsLocationSP': self.gps_alive}
 
   @property
   def valid(self):
@@ -278,3 +280,28 @@ class TestYellow(OpenpilotTestCase):
     self.sm.light_valid = False
     self.at(80.0, State.amber)
     assert not self.w.yellow_would_brake
+
+
+class TestStopSignAhead(OpenpilotTestCase):
+  def setUp(self):
+    self.signals = FakeSignals()
+    self.w = wfg.WaitForGreen(self.signals)
+    self.sm = FakeSM()
+
+  def test_only_a_clear_stop_sign(self):
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0))
+    self.w.update(self.sm, None)
+    assert self.w.stop_sign_ahead_m() == 40.0
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0, clear=False))  # maybe the through road of a two-way stop
+    self.w.update(self.sm, None)
+    assert self.w.stop_sign_ahead_m() is None and self.w.signal_ahead_m() == 40.0  # the map hold still sees it
+    self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 40.0))
+    self.w.update(self.sm, None)
+    assert self.w.stop_sign_ahead_m() is None
+
+  def test_a_dead_gps_feed_is_no_fix(self):
+    self.w.update(self.sm, None)
+    assert self.signals.fix.fused
+    self.sm.gps_alive = False
+    self.w.update(self.sm, None)
+    assert not self.signals.fix.fused

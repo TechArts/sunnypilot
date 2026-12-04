@@ -105,13 +105,14 @@ class LongitudinalPlannerSP:
     self.e2e_alerts_helper.update(sm, self.events_sp)
     red = self.red_light_alert_helper
     red.update(sm, self.events_sp)
-    self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled)
     if self.wait_for_green is not None:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
         cloudlog.exception("wait_for_green: update failed, shadow off for this drive")
         self.wait_for_green = None
+    sign_m = None if self.wait_for_green is None else self.wait_for_green.stop_sign_ahead_m()  # this frame's lookup
+    self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)

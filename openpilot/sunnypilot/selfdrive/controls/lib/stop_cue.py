@@ -13,13 +13,36 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
 
 # The tunable thresholds are DriverProfile.stop_cue (driver_profile.py).
-# Stop sign cue: the Hyundai camera flags a stop sign (carStateSP.cameraStopSign) and the car is not slowing down for it.
+# Stop sign cue, two sources:
+# - camera: the Hyundai camera flags a stop sign (carStateSP.cameraStopSign), openpilot drives and the car is not slowing down for it;
+# - map (openpilot on or off): a mapped stop sign ahead (the wait-for-green map lookup) that a stop at its line, after the red-light reaction
+#   time, needs more than the red-light late decel for, and the car isn't already slowing about that hard. 2026-12-04: 10 of the 11 camera
+#   flags on routes d8-de were with openpilot off (silent); de 0:34 went from 31 mph at 68 m (gas) to the line at ~18 mph under openpilot.
 # Brake now: the model asks for a hard stop that the driver has to start (a late red light).
+MAP_SIGN_MIN_M = 10.0  # m: closer, the lookup is about to drop the sign and the car is at the line
+MAP_SIGN_MARGIN_M = 3.0  # m short of the mapped line
+MAP_SIGN_SLOWING_SHARE = 0.6  # the car decelerating at this share of the stop's need counts as slowing for it
+
+
 def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
                           red_light: RedLight = DEFAULT_PROFILE.red_light) -> bool:
   """The camera flags a stop sign, openpilot drives, and nothing shows the car is slowing down (same semantics as red_ahead_not_slowing)."""
   return (long_active and sign and v_ego > cfg.stop_sign_min_speed_mps and a_ego > red_light.not_slowing_accel_mps2 and
           not brake_pressed)
+
+
+def map_sign_need(v_ego: float, sign_m: float, red_light: RedLight = DEFAULT_PROFILE.red_light) -> float:
+  """m/s^2 a stop at the mapped line needs, braking after the reaction time."""
+  return v_ego * v_ego / (2.0 * max(sign_m - MAP_SIGN_MARGIN_M - v_ego * red_light.reaction_s, 1.0))
+
+
+def map_sign_too_fast(sign_m: float | None, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
+                      red_light: RedLight = DEFAULT_PROFILE.red_light) -> bool:
+  """A mapped stop sign ahead that the car comes at too fast (openpilot on or off), the driver not braking."""
+  if sign_m is None or not MAP_SIGN_MIN_M <= sign_m <= red_light.stop_dist_max_m or v_ego <= cfg.stop_sign_min_speed_mps or brake_pressed:
+    return False
+  need = map_sign_need(v_ego, sign_m, red_light)
+  return need > red_light.late_decel_mps2 and a_ego > -MAP_SIGN_SLOWING_SHARE * need
 
 
 def brake_now_needed(long_active: bool, v_ego: float, model_accel: float, brake_pressed: bool, model_should_stop: bool, stop_planned: bool,
@@ -40,22 +63,47 @@ class StopCueHelper:
     self.openpilot_longitudinal = openpilot_longitudinal
 
     self.stop_sign = OneShotCue(self.cfg.stop_sign_hold_s, self.cfg.stop_sign_rearm_clear_s)
+    self.map_sign = OneShotCue(self.cfg.stop_sign_hold_s, self.cfg.stop_sign_rearm_clear_s)
     self.brake_now = OneShotCue(self.cfg.brake_now_hold_s, self.cfg.brake_now_rearm_clear_s)
     self.stop_sign_alert = False
     self.brake_now_alert = False
+    self.last_sign_m: float | None = None  # the mapped stop sign's last distance: a jump up is the next sign
+    self.camera_marked = False  # the camera cue is quiet because the map cue fired for this sign
 
-  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_ahead: bool, red_light_alert_on: bool) -> None:
+  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_ahead: bool, red_light_alert_on: bool,
+             sign_m: float | None = None) -> None:
+    """sign_m: m to the mapped stop sign ahead (the wait-for-green map lookup), None without one."""
     CS = sm['carState']
     long_active = self.openpilot_longitudinal and sm['carControl'].enabled
     if not (self.cfg.enabled and red_light_alert_on):
       self.stop_sign.reset()
+      self.map_sign.reset()
+      self.camera_marked = False
+      self.last_sign_m = None
       self.brake_now.reset()
       self.stop_sign_alert = self.brake_now_alert = False
       return
 
     sign = sm['carStateSP'].cameraStopSign
     slowing_cond = stop_sign_not_slowing(long_active, sign, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light)
-    self.stop_sign_alert = self.stop_sign.step(slowing_cond, sign, CS.vEgo)
+    if sign_m is not None:
+      # the next sign: the last one reached its line and the lookup moved on (back-to-back stops keep it busy, so `present` never clears);
+      # a one-frame jump while still approaching (a missed gate on a curve) is the same sign
+      if self.last_sign_m is not None and self.last_sign_m < MAP_SIGN_MIN_M and sign_m > self.last_sign_m + MAP_SIGN_MIN_M:
+        self.map_sign.reset()
+        if self.camera_marked:
+          self.stop_sign.reset()
+        self.camera_marked = False
+      self.last_sign_m = sign_m
+    camera = self.stop_sign.step(slowing_cond, sign, CS.vEgo)
+    mapped = self.map_sign.step(map_sign_too_fast(sign_m, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light),
+                                sign_m is not None, CS.vEgo)
+    if camera:
+      self.map_sign.fired = True  # one cue per sign: the other source stays quiet until it re-arms
+      self.camera_marked = False
+    if mapped and not self.stop_sign.fired:
+      self.stop_sign.fired = self.camera_marked = True
+    self.stop_sign_alert = camera or mapped
 
     model = sm['modelV2']
     brake_cond = brake_now_needed(long_active, CS.vEgo, model.action.desiredAcceleration, CS.brakePressed, model.action.shouldStop, stop_ahead,
