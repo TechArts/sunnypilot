@@ -327,6 +327,10 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     wouldHold @7 :Bool;
     wouldAlarm @8 :Bool;
     active @9 :Bool;  # false: the shadow is off (plannerd without it, or it hit an error this drive); the other fields are defaults
+    yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead
+    yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
+    yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)
+    mapHold @13 :Bool;  # active: no acceleration near a mapped light (accel_boost.map_hold)
   }
 }
 
@@ -579,6 +583,11 @@ struct TrafficLightSP @0xa4f1eb3323f5f582 {
   greenBlobs @3 :UInt16;
   frameId @4 :UInt32;
   processingTime @5 :Float32;  # s
+  approachState @6 :State;  # approaching a mapped light: the colour in the window around the signal (none, green, amber, red)
+  approachDistance @7 :Float32;  # m to the mapped stop line, -1 when not approaching
+  windowRed @8 :UInt8;  # lamp-sized blobs in the window this frame
+  windowAmber @9 :UInt8;
+  windowGreen @10 :UInt8;
 
   enum State {
     none @0;  # moving, or no frame
@@ -586,5 +595,6 @@ struct TrafficLightSP @0xa4f1eb3323f5f582 {
     noRed @2;  # no red head at this stop
     red @3;
     green @4;
+    amber @5;  # approach only
   }
 }

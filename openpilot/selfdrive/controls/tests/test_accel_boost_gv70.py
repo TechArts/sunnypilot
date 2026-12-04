@@ -107,8 +107,68 @@ class TestCruiseGain(OpenpilotTestCase):
   def test_a_dropped_map_lookup_is_held_a_second(self):
     b = ab.AccelBoost()
     self.run_frames(b, sm(14.7, model(14.7)), 1, map_m=140.0)
-    assert self.run_frames(b, sm(14.7, model(14.7)), int(ab.MAP_HOLD_S / b.dt) - 1) == 0.1  # None lookups: still gated
+    assert self.run_frames(b, sm(14.7, model(14.7)), int(ab.MAP_KEEP_S / b.dt) - 1) == 0.1  # None lookups: still gated
     assert self.run_frames(b, sm(14.7, model(14.7)), 40) > 0.3  # then it clears
+
+  def test_map_hold(self):
+    # 18 m/s (40 mph): a stop at 1.3 m/s^2 takes 125 m, so the hold starts 128 m short of the line (dd 2:25, where openpilot sped up)
+    assert not ab.map_hold(18.0, 132.0) and ab.map_hold(18.0, 124.0)
+    assert not ab.map_hold(18.0, None)
+    assert not ab.map_hold(4.0, 5.0)  # below 10 mph: launches from the line it stands at
+    assert not ab.map_hold(8.0, 60.0)  # 18 mph after a launch, the next light 60 m on: 0.56 m/s^2
+    b = ab.AccelBoost()
+    self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=80.0)
+    assert b.hold
+    self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=None)
+    assert b.hold  # the distance is kept through a dropped lookup
+    assert not ab.map_hold(18.0, -2.0)  # past the line (the kept distance runs negative for up to 1 s)
+
+  def test_a_queue_pulling_away_on_green_is_not_held(self):
+    # stopped 40 m back from the line; the light goes green and the car launches at 1.5 m/s^2: from 16 mph the line would trip the
+    # physics (22 m left), but the car was below 10 mph for this light; also with the lookup out for 1.2 s from 6 m/s (past MAP_KEEP_S)
+    for dropout in (False, True):
+      b = ab.AccelBoost()
+      v, d, out = 0.0, 40.0, 0.0
+      self.run_frames(b, sm(v, model(v)), 5, map_m=d)
+      while d > 6.0:
+        v += 1.5 * b.dt
+        d -= v * b.dt
+        lost = dropout and v >= 6.0 and out < 1.2
+        out += b.dt if lost else 0.0
+        self.run_frames(b, sm(v, model(v, a=1.5)), 1, map_m=None if lost else d)
+        assert not b.hold, f"dropout {dropout}: held at {v * 2.237:.0f} mph, {d:.0f} m"
+      assert out >= 1.2 or not dropout
+      self.run_frames(b, sm(v, model(v, a=1.5)), 30)  # the line passed: the lookup has no light
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=124.0)  # the next light, approached at 40 mph
+      assert b.hold
+
+  def test_the_next_light_re_arms_without_a_gap(self):
+    b = ab.AccelBoost()
+    self.run_frames(b, sm(3.0, model(3.0)), 1, map_m=8.0)  # creeping at the first light
+    self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=124.0)  # its line passed, the next one comes straight in
+    assert b.hold
+
+
+class TestMapHoldPlanner(OpenpilotTestCase):
+  """The hold through the GV70's planner: it caps the cruise and model plans at 0 and never touches the lead's (MPC) plan."""
+  def plan(self, map_m, ld=None, v=12.0):
+    from openpilot.selfdrive.controls.tests.test_early_stop import _planner, _step, go_plan
+    p = _planner('gv70')
+    p.map_signal_ahead_m = lambda: map_m
+    for _ in range(20):
+      _step(p, v, go_plan(v, 0.8), ld, a_ego=0.5)
+    return p.output_a_target
+
+  def test_holds_speed_near_a_mapped_light(self):
+    # 12 m/s (27 mph), the line 50 m ahead: a stop takes 1.5 m/s^2
+    assert self.plan(None) > 0.2
+    assert self.plan(50.0) == 0.0
+
+  def test_a_braking_lead_is_untouched(self):
+    from openpilot.selfdrive.controls.tests.test_early_stop import lead
+    ld = lead(present=True, v_lead=4.0, d_rel=20.0)
+    free, held = self.plan(None, ld), self.plan(50.0, ld)
+    assert free < -0.5 and held == free
 
 
 class TestSignalAhead(OpenpilotTestCase):
