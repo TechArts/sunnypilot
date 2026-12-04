@@ -1,0 +1,249 @@
+from types import SimpleNamespace
+
+from openpilot.common.test import OpenpilotTestCase
+from opendbc.car import structs
+from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, STOP_SIGN, Lookup, SignalAhead
+
+State = wfg.TrafficLightState
+Drive, Park = structs.CarState.GearShifter.drive, structs.CarState.GearShifter.park
+DT = 0.05
+
+
+class FakeSignals:
+  def __init__(self):
+    self.result = Lookup(True)
+
+  def lookup(self, *args, **kwargs):
+    return self.result
+
+
+def point(track, d, y):
+  return SimpleNamespace(trackId=track, dRel=d, yRel=y)
+
+
+class FakeSM:
+  """The SubMaster fields WaitForGreen reads."""
+  def __init__(self):
+    self.t = 100.0
+    self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0)
+    self.lead = SimpleNamespace(present=False, dRel=0.0)
+    self.light = SimpleNamespace(state=State.none)
+    self.light_valid = True
+    self.points: list = []
+    self.data = {'trafficLightSP': None}
+
+  def step(self):
+    self.t += DT
+
+  @property
+  def logMonoTime(self):
+    ns = int(self.t * 1e9)
+    return {'modelV2': ns, 'radarTracks': ns, 'trafficLightSP': ns}
+
+  @property
+  def updated(self):
+    return {'radarTracks': True}
+
+  @property
+  def alive(self):
+    return {'trafficLightSP': True}
+
+  @property
+  def valid(self):
+    return {'trafficLightSP': self.light_valid}
+
+  def __getitem__(self, k):
+    gps = SimpleNamespace(latitude=34.23, longitude=-118.54, bearingDeg=0.0, horizontalAccuracy=1.0, bearingAccuracyDeg=1.0, fused=True,
+                          hasFix=True)
+    model = SimpleNamespace(position=SimpleNamespace(x=[0.0, 50.0], y=[0.0, 0.0]), orientation=SimpleNamespace(z=[0.0, 0.0]))
+    return {'carState': self.cs, 'radarState': SimpleNamespace(leadOne=self.lead), 'trafficLightSP': self.light,
+            'radarTracks': SimpleNamespace(points=self.points), 'gpsLocationSP': gps, 'modelV2': model}[k]
+
+
+class TestCrossingDetector(OpenpilotTestCase):
+  def track(self, v_lat, d=20.0, y0=-8.0, frames=12):
+    det = wfg.CrossingDetector()
+    out = []
+    for n in range(frames):
+      out = det.update(n * DT, [point(1, d, y0 + v_lat * n * DT)])
+    return out
+
+  def test_a_car_crossing(self):
+    c = self.track(10.0)
+    assert len(c) == 1 and c[0].v_lat > 9.0
+
+  def test_static_slow_far_and_behind_are_not_crossing(self):
+    assert self.track(0.0) == []
+    assert self.track(3.0) == []  # a person or radar noise
+    assert self.track(10.0, d=70.0) == []
+    assert self.track(10.0, d=2.0) == []
+
+  def test_a_track_that_jumps_in_range_is_two_objects(self):
+    det = wfg.CrossingDetector()
+    out = []
+    for n in range(12):
+      out = det.update(n * DT, [point(1, 20.0 if n % 2 else 35.0, -8.0 + 10.0 * n * DT)])
+    assert out == []
+
+  def test_toward_path(self):
+    assert wfg.toward_path(wfg.Crossing(20.0, -8.0, 10.0))  # from the right, coming left: 0.8 s to the line
+    assert not wfg.toward_path(wfg.Crossing(20.0, 8.0, 10.0))  # left of the car and moving away
+    assert wfg.toward_path(wfg.Crossing(20.0, 1.0, -10.0))  # in the line
+    assert not wfg.toward_path(wfg.Crossing(20.0, -19.0, 6.0))  # 3 s away
+
+
+class TestWaitForGreen(OpenpilotTestCase):
+  def setUp(self):
+    self.signals = FakeSignals()
+    self.w = wfg.WaitForGreen(self.signals)
+    self.sm = FakeSM()
+
+  def frames(self, n, stop_dist=None):
+    for _ in range(n):
+      self.w.update(self.sm, stop_dist)
+      self.sm.step()
+
+  def approach_and_stop(self, near_stop=LIGHT):
+    self.signals.result = Lookup(True, near_stop=near_stop)
+    self.frames(20, stop_dist=30.0)
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+
+  def test_holds_on_red_and_releases_on_green(self):
+    self.approach_and_stop()
+    assert self.w.mapped_light
+    self.sm.light.state = State.collecting
+    self.frames(2)
+    assert not self.w.would_hold
+    self.sm.light.state = State.red
+    self.frames(2)
+    assert self.w.would_hold
+    self.sm.light.state = State.green
+    self.frames(2)
+    assert not self.w.would_hold
+
+  def test_holds_after_a_crossing_car_even_on_green(self):
+    self.approach_and_stop()
+    self.sm.light.state = State.green
+    for n in range(12):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.frames(1)
+    assert self.w.would_hold
+    self.sm.points = []
+    self.frames(int(wfg.CROSSING_HOLD_S / DT) + 2)
+    assert not self.w.would_hold
+
+  def test_no_hold_behind_a_car_without_a_mapped_light_or_with_a_stale_light(self):
+    self.approach_and_stop()
+    self.sm.light.state = State.red
+    self.sm.lead.present, self.sm.lead.dRel = True, 8.0
+    self.frames(int(wfg.LEAD_STEADY_S / DT) - 5)
+    assert self.w.would_hold  # a car crossing through the lane is the lead only briefly
+    self.frames(10)
+    assert not self.w.would_hold  # a car stopped ahead: it is followed
+    self.sm.lead.present = False
+    self.sm.light_valid = False
+    self.frames(2)
+    assert not self.w.would_hold
+
+    self.setUp()
+    self.approach_and_stop(near_stop=STOP_SIGN)
+    self.sm.light.state = State.red
+    self.frames(2)
+    assert not self.w.mapped_light and not self.w.would_hold
+
+  def test_a_light_seen_ahead_on_the_approach_counts(self):
+    self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 25.0))
+    self.frames(20)
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert self.w.mapped_light
+
+  def test_a_light_seen_long_before_the_stop_does_not_count(self):
+    self.signals.result = Lookup(True, near_stop=LIGHT)
+    self.frames(5, stop_dist=30.0)
+    self.signals.result = Lookup(True)
+    self.frames(int(wfg.APPROACH_S / DT) + 5)
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert not self.w.mapped_light
+
+  def test_alarm_when_creeping_with_a_car_crossing_toward_the_path(self):
+    self.sm.cs.vEgo = 2.0
+    for n in range(12):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.frames(1)
+    assert self.w.would_alarm
+    self.sm.cs.steeringAngleDeg = 45.0  # turning: the radar picture sweeps
+    self.frames(1)
+    assert not self.w.would_alarm
+    self.sm.cs.steeringAngleDeg, self.sm.cs.aEgo = 0.0, -1.0  # braking toward the stop
+    self.frames(1)
+    assert not self.w.would_alarm
+
+  def test_no_alarm_stopped_in_park_or_fast(self):
+    for v, gear in ((0.0, Drive), (2.0, Park), (8.0, Drive)):
+      self.setUp()
+      self.sm.cs.vEgo, self.sm.cs.gearShifter = v, gear
+      for n in range(12):
+        self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+        self.frames(1)
+      assert not self.w.would_alarm, (v, gear)
+
+  def test_fill_writes_every_field(self):
+    from openpilot.cereal import custom
+    self.approach_and_stop()
+    self.sm.light.state = State.red
+    self.frames(2)
+    msg = custom.LongitudinalPlanSP.new_message()
+    self.w.fill(msg.waitForGreen)
+    assert msg.waitForGreen.wouldHold and msg.waitForGreen.mappedLight and msg.waitForGreen.lightState == State.red
+    assert msg.waitForGreen.active and not custom.LongitudinalPlanSP.new_message().waitForGreen.active  # off reads as off
+    assert msg.waitForGreen.mapNearStopKind == LIGHT  # the last lookup, made on the approach, is kept while stopped
+
+  def test_the_stop_latch_survives_a_creep(self):
+    self.approach_and_stop()
+    self.sm.light.state = State.red
+    self.sm.cs.vEgo = 0.6  # creeping up to the line: neither stopped nor moving
+    self.frames(10)
+    assert not self.w.would_hold
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert self.w.mapped_light and self.w.would_hold
+
+  def test_crossing_history_is_dropped_at_speed_and_for_a_vanished_track(self):
+    self.sm.cs.vEgo = 2.0
+    for n in range(4):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.frames(1)
+    assert 1 in self.w.crossing.hist
+    self.sm.points = []
+    self.frames(1)
+    assert 1 not in self.w.crossing.hist
+    self.sm.points = [point(2, 20.0, -8.0)]
+    self.frames(1)
+    self.sm.cs.vEgo = 8.0
+    self.frames(1)
+    assert not self.w.crossing.hist
+
+
+class TestOnARealSubMaster(OpenpilotTestCase):
+  def test_nothing_received_yet(self):
+    from openpilot.cereal import messaging, custom
+    sm = messaging.SubMaster(['carState', 'radarState', 'radarTracks', 'modelV2', 'gpsLocationSP', 'trafficLightSP'])
+    sm.logMonoTime['modelV2'] = 10**9
+    w = wfg.WaitForGreen(FakeSignals())
+    w.update(sm, None)  # every message the default (stopped, no fix, no tracks, no light)
+    msg = custom.LongitudinalPlanSP.new_message()
+    w.fill(msg.waitForGreen)
+    assert not w.would_hold and not w.would_alarm and w.light_state == State.none
+
+  def test_an_unreadable_signals_file_turns_the_map_off(self):
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, 'signals.npz')
+      with open(path, 'wb') as f:
+        f.write(b'PK\x03\x04 truncated')
+      assert not wfg.load_signals(path).loaded

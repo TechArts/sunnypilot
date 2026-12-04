@@ -110,6 +110,7 @@ class RedLightAlertHelper:
     self.since_brake = 1e3  # s
     self.since_gas = 1e3  # s
     self.stop_ahead = False  # the model plans a stop no lead explains (also the BRAKE! cue's stop source, stop_cue.py)
+    self.stop_dist: float | None = None  # m, that stop's distance (also the wait-for-green map lookup's stop point)
 
   def _read_params(self) -> None:
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
@@ -132,6 +133,7 @@ class RedLightAlertHelper:
     self.since_gas = 0.0 if CS.gasPressed else self.since_gas + DT_MDL
 
     stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
+    self.stop_dist = stop_dist
     self.stop_ahead = stop_dist is not None
     long_active = self.openpilot_longitudinal and sm['carControl'].longActive
     return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)

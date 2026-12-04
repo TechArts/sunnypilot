@@ -72,10 +72,10 @@ def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt):
 
 
 class LongitudinalPlanner(LongitudinalPlannerSP):
-  def __init__(self, CP, CP_SP, init_v=0.0, init_a=0.0, dt=DT_MDL, profile: DriverProfile = DEFAULT_PROFILE):
+  def __init__(self, CP, CP_SP, init_v=0.0, init_a=0.0, dt=DT_MDL, profile: DriverProfile = DEFAULT_PROFILE, wait_for_green: bool = False):
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt)
-    LongitudinalPlannerSP.__init__(self, self.CP, CP_SP, self.mpc, profile)
+    LongitudinalPlannerSP.__init__(self, self.CP, CP_SP, self.mpc, profile, wait_for_green)
     self.fcw = False
     self.dt = dt
     self.accel_boost = AccelBoost()
