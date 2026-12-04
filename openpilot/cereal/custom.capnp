@@ -206,6 +206,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   aTarget @5 :Float32;
   events @6 :List(OnroadEventSP.Event);
   e2eAlerts @7 :E2eAlerts;
+  waitForGreen @8 :WaitForGreen;  # GV70 fork: shadow only, no effect on driving
 
   deprecated :group {
     dec @0 :DynamicExperimentalControlDEPRECATED;
@@ -313,6 +314,19 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     greenLightAlert @0 :Bool;
     leadDepartAlert @1 :Bool;
     redLightAlert @2 :Bool;
+  }
+
+  struct WaitForGreen {
+    mapValid @0 :Bool;
+    mapAheadKind @1 :Int8;  # -1 none, 0 light, 1 stop sign, 2 light at a crossing (map_signals)
+    mapAheadDistance @2 :Float32;  # m to the stop line
+    mapNearStopKind @3 :Int8;  # mapped node near the model's stop point, as above
+    mappedLight @4 :Bool;  # this stop is at a mapped light
+    lightState @5 :TrafficLightSP.State;
+    crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
+    wouldHold @7 :Bool;
+    wouldAlarm @8 :Bool;
+    active @9 :Bool;  # false: the shadow is off (plannerd without it, or it hit an error this drive); the other fields are defaults
   }
 }
 
@@ -557,5 +571,20 @@ struct CustomReserved17 @0xa30662f84033036c {
 struct CustomReserved18 @0xc86a3d38d13eb3ef {
 }
 
-struct CustomReserved19 @0xa4f1eb3323f5f582 {
+# GV70 fork: traffic light colour at a stop from the road camera (traffic_lightd); takes the last reserved slot
+struct TrafficLightSP @0xa4f1eb3323f5f582 {
+  state @0 :State;
+  redHeads @1 :UInt8;  # red heads found at the start of the stop
+  redBlobs @2 :UInt16;  # in this frame
+  greenBlobs @3 :UInt16;
+  frameId @4 :UInt32;
+  processingTime @5 :Float32;  # s
+
+  enum State {
+    none @0;  # moving, or no frame
+    collecting @1;  # the first 2 s of a stop
+    noRed @2;  # no red head at this stop
+    red @3;
+    green @4;
+  }
 }

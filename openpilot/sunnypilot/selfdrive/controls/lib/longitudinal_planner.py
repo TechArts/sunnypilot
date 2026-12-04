@@ -8,6 +8,7 @@ See the LICENSE.md file in the root directory for more details.
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
+from openpilot.common.swaglog import cloudlog
 from openpilot.common.constants import CV
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
@@ -16,6 +17,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAle
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpeedAlertHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
+from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
@@ -37,7 +39,8 @@ class NoCurveSpeed:
 class LongitudinalPlannerSP:
   dt: float
 
-  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc, profile: DriverProfile = DEFAULT_PROFILE):
+  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc, profile: DriverProfile = DEFAULT_PROFILE,
+               wait_for_green: bool = False):
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver(profile.speed_limit)
     self.scc = SmartCruiseControl()
@@ -48,6 +51,8 @@ class LongitudinalPlannerSP:
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
     self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
+    # shadow only, logged, no effect on driving; plannerd turns it on (it subscribes the services it reads)
+    self.wait_for_green = WaitForGreen() if wait_for_green else None
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     # the car's soft-stop calibration (Hyundai SOFT_STOP flag: early stop, low-speed decel gain, v_desired bound); other cars keep upstream's
     self.soft_stop_car = bool(CP.openpilotLongitudinalControl and CP.brand == "hyundai" and CP_SP.flags & HyundaiFlagsSP.SOFT_STOP)
@@ -100,6 +105,12 @@ class LongitudinalPlannerSP:
     red = self.red_light_alert_helper
     red.update(sm, self.events_sp)
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled)
+    if self.wait_for_green is not None:
+      try:
+        self.wait_for_green.update(sm, red.stop_dist)
+      except Exception:
+        cloudlog.exception("wait_for_green: update failed, shadow off for this drive")
+        self.wait_for_green = None
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
@@ -158,5 +169,11 @@ class LongitudinalPlannerSP:
     e2eAlerts.greenLightAlert = self.e2e_alerts_helper.green_light_alert
     e2eAlerts.leadDepartAlert = self.e2e_alerts_helper.lead_depart_alert
     e2eAlerts.redLightAlert = self.red_light_alert_helper.red_light_alert
+    if self.wait_for_green is not None:
+      try:
+        self.wait_for_green.fill(longitudinalPlanSP.waitForGreen)
+      except Exception:
+        cloudlog.exception("wait_for_green: fill failed, shadow off for this drive")
+        self.wait_for_green = None
 
     pm.send('longitudinalPlanSP', plan_sp_send)

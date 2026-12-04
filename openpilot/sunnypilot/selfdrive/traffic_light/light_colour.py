@@ -1,0 +1,163 @@
+"""
+Copyright (c) 2021-, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+
+Traffic light colour at a stop, from the road camera: is a red head lit, and has a green come on under it? Bright saturated red and green
+blobs above the horizon line; the red heads are the reds that stay lit through the first RED_REF_S of the stop, and "green" is a new
+green blob just under a red head that has gone off, for GREEN_FRAMES frames in a row. The thresholds were set on the recorded low-res
+video (qcamera, 526 px wide: SCALE_REF_W) and scale with the image width; the full-res camera is read at its chroma resolution.
+The GV70 notes' replay of the recorded stops (tools/analysis/light_colour_study.py) runs this same code.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+SCALE_REF_W = 526  # px, the width the pixel thresholds below were set at
+ROI_Y = 0.55  # the part of the image height above the horizon line; the hood's reflections are below
+RED_HUE = (340.0, 15.0)  # deg, wraps through 0
+GREEN_HUE = (130.0, 175.0)  # deg; 175-200 is blue sky in daylight
+MIN_S_RED, MIN_S_GREEN, MIN_V = 0.45, 0.35, 0.55
+BLOB_AREA = (2, 400)  # px at SCALE_REF_W
+MAX_MASK_PX = 20000  # px at SCALE_REF_W; more lit pixels than this is not a frame to read lights in
+RED_REF_S = 2.0  # s at the start of a stop that define its red heads
+RED_REF_SHARE = 0.6  # of those frames a red head must be lit in
+SAME_PX = 6.0  # px at SCALE_REF_W: the same blob in another frame
+HEAD_DX, HEAD_DY = 12.0, 30.0  # px at SCALE_REF_W: a green lamp sits under its red lamp
+RED_OFF_PX = 4.0  # px at SCALE_REF_W: a red head counts as off with no red blob this close
+GREEN_FRAMES = 2
+
+# the published state (custom.TrafficLightSP.State)
+NONE, COLLECTING, NO_RED, RED, GREEN = range(5)
+
+
+@dataclass(frozen=True)
+class Blob:
+  colour: str  # 'red' or 'green'
+  x: float
+  y: float
+  area: int
+
+
+def components(mask: np.ndarray) -> list[tuple[float, float, int]]:
+  """(x, y, area) of the 8-connected components of a sparse boolean mask."""
+  ys, xs = np.nonzero(mask)
+  todo = set(zip(ys.tolist(), xs.tolist(), strict=True))
+  out = []
+  while todo:
+    stack = [todo.pop()]
+    sy = sx = n = 0
+    while stack:
+      y, x = stack.pop()
+      sy, sx, n = sy + y, sx + x, n + 1
+      for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+          q = (y + dy, x + dx)
+          if q in todo:
+            todo.remove(q)
+            stack.append(q)
+    out.append((sx / n, sy / n, n))
+  return out
+
+
+def colour_masks(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+  """Bright saturated red and green pixels of an RGB uint8 image."""
+  img = rgb.astype(np.float32) / 255.0
+  r, g, b = img[..., 0], img[..., 1], img[..., 2]
+  mx, mn = img.max(axis=2), img.min(axis=2)
+  d = np.maximum(mx - mn, 1e-6)
+  s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
+  hue = np.where(mx == r, (60 * (g - b) / d) % 360, np.where(mx == g, 60 * (b - r) / d + 120, 60 * (r - g) / d + 240))
+  bright = mx >= MIN_V
+  red = ((hue >= RED_HUE[0]) | (hue <= RED_HUE[1])) & (s >= MIN_S_RED) & bright
+  green = (hue >= GREEN_HUE[0]) & (hue <= GREEN_HUE[1]) & (s >= MIN_S_GREEN) & bright
+  return red, green
+
+
+def blobs(rgb: np.ndarray, scale: float = 1.0) -> list[Blob] | None:
+  """The red and green blobs above the horizon line of a full image (RGB uint8, H x W x 3); scale = W / SCALE_REF_W.
+  None when too much of the image is lit to read lights in."""
+  return blobs_in(rgb[:int(rgb.shape[0] * ROI_Y)], scale)
+
+
+def blobs_in(top: np.ndarray, scale: float = 1.0) -> list[Blob] | None:
+  """As blobs(), on an image already cut to the part above the horizon line (nv12_top_rgb's output)."""
+  out: list[Blob] = []
+  a_min, a_max = BLOB_AREA[0] * scale * scale, BLOB_AREA[1] * scale * scale
+  for name, mask in zip(('red', 'green'), colour_masks(top), strict=True):
+    if mask.sum() > MAX_MASK_PX * scale * scale:
+      return None
+    out += [Blob(name, x, y, a) for x, y, a in components(mask) if a_min <= a <= a_max]
+  return out
+
+
+def nv12_top_rgb(data: np.ndarray, width: int, height: int, stride: int, uv_offset: int, roi: float = ROI_Y) -> np.ndarray:
+  """The top roi of an NV12 frame as RGB at its chroma resolution (width/2 x height/2): the colour detail there is. camerad's NV12 is
+  BT.601 limited range (common/yuv.cc); luma is averaged over each 2 x 2 block of its chroma sample."""
+  rows = int(height * roi) // 2  # chroma rows
+  cols = width // 2
+  yp = np.asarray(data[:uv_offset]).reshape(-1, stride)[:rows * 2, :cols * 2].astype(np.float32)
+  y = (yp[0::2, 0::2] + yp[0::2, 1::2] + yp[1::2, 0::2] + yp[1::2, 1::2]) * 0.25
+  uv = np.asarray(data[uv_offset:uv_offset + rows * stride]).reshape(rows, stride)[:, :cols * 2].astype(np.float32) - 128.0
+  u, v = uv[:, 0::2], uv[:, 1::2]
+  c = 1.164 * (y - 16.0)
+  rgb = np.stack((c + 1.596 * v, c - 0.391 * u - 0.813 * v, c + 2.018 * u), axis=-1)
+  return rgb.clip(0, 255).astype(np.uint8)
+
+
+def _near(p: tuple[float, float], pts: list[tuple[float, float]], dist: float) -> bool:
+  return any(abs(p[0] - q[0]) <= dist and abs(p[1] - q[1]) <= dist for q in pts)
+
+
+@dataclass
+class LightTracker:
+  """One stop at a time: update() with every frame read while stopped, reset() when the car moves."""
+  scale: float = 1.0
+  state: int = NONE
+  red_heads: list[tuple[float, float]] = field(default_factory=list)
+  greens_at_stop: list[tuple[float, float]] = field(default_factory=list)
+  _t0: float | None = None
+  _ref: list[list[Blob]] = field(default_factory=list)
+  _seen_green: list[tuple[float, float]] = field(default_factory=list)
+  _run: int = 0
+
+  def reset(self) -> None:
+    self.state = NONE
+    self.red_heads, self.greens_at_stop = [], []
+    self._t0, self._ref, self._seen_green, self._run = None, [], [], 0
+
+  def _persistent(self, colour: str) -> list[tuple[float, float]]:
+    same = SAME_PX * self.scale
+    frames = [[(b.x, b.y) for b in f if b.colour == colour] for f in self._ref]
+    keep: list[tuple[float, float]] = []
+    for f in frames:
+      for p in f:
+        if not _near(p, keep, same) and sum(_near(p, g, same) for g in frames) >= RED_REF_SHARE * max(len(frames), 1):
+          keep.append(p)
+    return keep
+
+  def update(self, t: float, frame: list[Blob] | None) -> int:
+    """frame: blobs() of one frame, None for an unreadable frame (skipped)."""
+    if self._t0 is None:
+      self._t0, self.state = t, COLLECTING
+    if frame is None:
+      return self.state
+    if self.state == COLLECTING:
+      if t - self._t0 <= RED_REF_S:
+        self._ref.append(frame)
+        return self.state
+      self.red_heads, self.greens_at_stop = self._persistent('red'), self._persistent('green')
+      self._seen_green = [(b.x, b.y) for f in self._ref for b in f if b.colour == 'green']
+      self.state = RED if self.red_heads else NO_RED
+    if self.state != RED:
+      return self.state
+    same, off = SAME_PX * self.scale, RED_OFF_PX * self.scale
+    dx, dy = HEAD_DX * self.scale, HEAD_DY * self.scale
+    new = [(b.x, b.y) for b in frame if b.colour == 'green' and not _near((b.x, b.y), self._seen_green, same)]
+    red_now = [(b.x, b.y) for b in frame if b.colour == 'red']
+    hit = any(abs(g[0] - r[0]) <= dx and 0 <= g[1] - r[1] <= dy and not _near(r, red_now, off) for g in new for r in self.red_heads)
+    self._run = self._run + 1 if hit else 0
+    if self._run >= GREEN_FRAMES:
+      self.state = GREEN
+    return self.state
