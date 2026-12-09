@@ -1,33 +1,25 @@
-"""Replays of the GV70 fixtures through the current planner-side and card-side helpers, open loop: the recorded car, model, radar and map
-messages go in, in log order; what the helpers decide comes out as compact event lines "m:ss.ss event detail" (fixtures.fmt).
+"""Replays of the GV70 fixtures through the current planner-side and card-side code, open loop: the recorded car, model, radar and map
+messages go in, in log order; what the code decides comes out as compact event lines "m:ss.ss event detail" (fixtures.fmt).
 
 One pass per fixture (simulate) drives, like the device does:
 - card, per carState (100 Hz): VCruiseHelper + SpeedLimitFollow on the recorded buttons, cruise state and carControl.enabled, with the limit
-  of the vote below (channels follow, and set_speed: the set speed and engagement). A follow already running at the fixture's first frame is
-  warm-started from the recorded carStateSP, its saved offset for that limit's class from the recorded offset, the other class from the
-  drive's initData params.
+  the planner below published (channels follow, and set_speed: the set speed and engagement). A follow already running at the fixture's
+  first frame is warm-started from the recorded carStateSP, its saved offset for that limit's class from the recorded offset, the other
+  class from the drive's initData params.
 - selfdrived, per carState: MainNotAccepted on the recorded buttons and cruise state, its alert text as main_not_accepted_alert renders it
   (channel main_alert).
-- planner, per modelV2 (20 Hz): E2EAlertsHelper (lead-depart / green), RedLightAlertHelper, StopCueHelper, OverSpeedAlertHelper (on the
-  limit in force from the previous frame, as LongitudinalPlannerSP.update runs before update_targets), the speed-limit follow events and
-  their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
-  limit ahead at mapd's distance less the travel since it was published.
-- early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
-- wait-for-green shadow, per modelV2, on fixtures with gpsLocationSP and $GV70_SIGNALS (the signals npz): WaitForGreen on the map lookup,
-  radarTracks and trafficLightSP after the red-light helper (its stop-sign distance feeds the stop cue's map half), then AccelBoost's map
-  hold on signal_ahead_m(): channels wfg (would hold, cross alarm), guard (the start-on-red guard's hold, wait_for_green.guard_hold),
-  map_hold, yellow (yellowWouldBrake).
+- plannerd, per modelV2 (20 Hz): the GV70's LongitudinalPlanner as plannerd builds it (harness.gv70_planner, with WaitForGreen), on the
+  recorded inputs and the card's speed-limit follow state. Its map lookup runs on fixtures with gpsLocationSP and $GV70_SIGNALS (the
+  signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
+  helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
+  resolver), early_stop, wfg (would hold, cross alarm), guard (the start-on-red guard's hold), map_hold (AccelBoost), yellow
+  (yellowWouldBrake) and planner (its aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
-Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
-driver's saved profile), so a default change shows in the pins.
-
-A separate pass (planner_frames) runs the whole LongitudinalPlanner per modelV2 on the recorded inputs (the "planner" channel: its aTarget,
-shouldStop and source), with default Params and without the map lookup; "plannerd" is the same pass as plannerd builds it, with the
-wait-for-green lookup on $GV70_SIGNALS, so the map hold and holds built on the lookup act on its plan. It replaces the old-log
-replay_planner_gv70.py (archived in the notes' tools/analysis/oneoff/): its windows (stop, red, launch1-3) and study_launch_gv70.py's
-logged launches are fixtures."""
-import contextlib
+Params are the planner's own, under an OpenpilotPrefix: PARAMS (the alerts on, SpeedLimitOverSpeedAlert 10, imperial, the vote policy)
+plus the drive's offsets; the speed-limit code's clock is the replay's. The profile is DEFAULT_PROFILE (the repo's defaults, not the
+driver's saved profile), so a default change shows in the pins. The fixtures replace the old-log replay_planner_gv70.py (archived in the
+notes' tools/analysis/oneoff/): its windows (stop, red, launch1-3) and study_launch_gv70.py's logged launches are fixtures."""
 import dataclasses
 import functools
 import os
@@ -42,39 +34,18 @@ from openpilot.selfdrive.test.gv70_fixtures import fixtures
 from openpilot.selfdrive.test.gv70_fixtures.fixtures import fmt
 
 PARAMS = {"GreenLightAlert": True, "LeadDepartAlert": True, "RedLightAlert": True, "SpeedLimitOverSpeedAlert": 10, "IsMetric": False,
-          "SpeedLimitFollowOffsetStreet": 5, "SpeedLimitFollowOffsetFreeway": 15, "SpeedLimitMode": 2, "CustomAccIncrementsEnabled": False}
-
-
-class FakeParams:
-  def __init__(self, values: dict):
-    self.values = values
-
-  def get(self, key, return_default=False, block=False):
-    return self.values.get(key)
-
-  def get_bool(self, key, block=False):
-    return bool(self.values.get(key, False))
-
-  def put(self, key, value, block=False):
-    self.values[key] = value
-
-  def put_bool(self, key, value, block=False):
-    self.values[key] = bool(value)
-
-
-class Events:
-  def __init__(self):
-    self.names: list[str] = []
-
-  def add(self, name):
-    from openpilot.cereal import custom
-    self.names.append(_EVENT_NAMES.setdefault(0, {v: k for k, v in custom.OnroadEventSP.EventName.schema.enumerants.items()})[name])
-
-  def clear(self):
-    self.names = []
+          "SpeedLimitFollowOffsetStreet": 5, "SpeedLimitFollowOffsetFreeway": 15, "SpeedLimitMode": 2, "CustomAccIncrementsEnabled": False,
+          "SpeedLimitPolicy": 5, "UbloxAvailable": True}
 
 
 _EVENT_NAMES: dict = {}
+
+
+def _event_name(e: int) -> str:
+  if not _EVENT_NAMES:
+    from openpilot.cereal import custom
+    _EVENT_NAMES.update({v: k for k, v in custom.OnroadEventSP.EventName.schema.enumerants.items()})
+  return _EVENT_NAMES[e]
 
 
 class _Override:
@@ -85,16 +56,6 @@ class _Override:
 
   def __getattr__(self, k):
     return self._fields[k] if k in self._fields else getattr(self._msg, k)
-
-
-@contextlib.contextmanager
-def _patched_params(values):
-  from openpilot.sunnypilot.selfdrive.car import cruise_ext
-  from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert
-  with contextlib.ExitStack() as stack:
-    for mod in (cruise_ext, e2e_alerts_helper, over_speed_alert, red_light_alert):
-      stack.enter_context(mock.patch.object(mod, "Params", lambda: FakeParams(values)))
-    yield
 
 
 def _int_param(raw: bytes | None, default: int) -> int:
@@ -110,7 +71,7 @@ class Card:
   following, its saved offset for the limit's class from the recorded offset (builds before the low-limit cap published the saved one). On a
   low limit the recorded offset is the capped one, so the saved offsets stay the drive's initData params (f5 59:25.7: +5 on a 25, saved +10)."""
 
-  def __init__(self, name: str, params: FakeParams, profile):
+  def __init__(self, name: str, params, profile):
     from opendbc.car.hyundai.tests.gv70 import car_params
     from openpilot.selfdrive.car.cruise import VCruiseHelper
     from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
@@ -118,8 +79,8 @@ class Card:
     init = fixtures.init_params(name)
     for key, default in (("SpeedLimitFollowOffsetStreet", 5), ("SpeedLimitFollowOffsetFreeway", 15), ("CustomAccShortPressIncrement", 1),
                          ("CustomAccLongPressIncrement", 5)):
-      params.values[key] = _int_param(init.get(key), default)
-    params.values["CustomAccIncrementsEnabled"] = init.get("CustomAccIncrementsEnabled") == b"1"  # the drive's RES+/SET- step
+      params.put(key, _int_param(init.get(key), default), block=True)
+    params.put_bool("CustomAccIncrementsEnabled", init.get("CustomAccIncrementsEnabled") == b"1", block=True)  # the drive's RES+/SET- step
     self.initial_speed = _int_param(init.get("InitialCruiseSpeedKph"), 0)
     self.vch = VCruiseHelper(cp, cp_sp)
     self.follow = SpeedLimitFollow(cp, cp_sp, params, profile)
@@ -151,27 +112,10 @@ class Card:
     self.cs_prev, self.enabled_prev = cs, enabled
 
 
-class Planner:
-  """The vote as SpeedLimitResolver._resolve_by_vote feeds it, with the resolver's last-limit state."""
-
-  def __init__(self, profile):
-    from openpilot.common.realtime import DT_MDL
-    from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import SpeedLimitVote
-    self.vote = SpeedLimitVote(DT_MDL, profile.speed_limit)
-    self.result = None
-    self.speed_limit_last = 0.
-    self.resolver = SimpleNamespace(speedLimitLast=0., speedLimitLastValid=False)
-    self.in_force = 0.
-
-  def step(self, t, cs, cs_sp, map_msg, t_map, t_gps):
-    from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import vote_inputs
-    osm, ahead, ahead_dist = vote_inputs(map_msg, max(t - t_map, t - t_gps), t - t_map, cs.vEgo)
-    self.result = r = self.vote.update(cs_sp.speedLimit, cs_sp.navSpeedLimit, osm, cs_sp.speedLimitSchoolSign, cs.vEgo, False,
-                                       ahead=ahead, ahead_dist=ahead_dist)
-    self.in_force = r.in_force
-    if r.limit > 0.:
-      self.speed_limit_last = r.limit
-    self.resolver = SimpleNamespace(speedLimitLast=self.speed_limit_last, speedLimitLastValid=self.speed_limit_last > 0.)
+def _resolver_msg(planner):
+  """The speed-limit resolver fields card and selfdrived read off the planner's published longitudinalPlanSP."""
+  r = planner.resolver
+  return SimpleNamespace(speedLimitLast=r.speed_limit_last, speedLimitLastValid=r.speed_limit_last_valid)
 
 
 def _mph(v: float) -> int:
@@ -195,10 +139,13 @@ class Output:
   light: list = dataclasses.field(default_factory=list)
   set_speed: list = dataclasses.field(default_factory=list)
   main_alert: list = dataclasses.field(default_factory=list)
+  planner: list = dataclasses.field(default_factory=list)
+  plan: list = dataclasses.field(default_factory=list)  # (t, vEgo, aTarget) per planner frame: not a channel
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
-MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "light", "plannerd")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "light")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+PLAN_CHANNELS = ("stop_cue", "planner", "plannerd", "early_stop")  # on a fixture with gpsLocationSP the map lookup acts on them: skipped without it
 
 
 def signals_path() -> str | None:
@@ -218,14 +165,14 @@ def map_replayed(name: str) -> bool:
 
 
 def skip_reason(name: str, replay: str) -> str | None:
-  """Why a replay's output can't be compared on this fixture in this environment: the map channels (and the stop cue on a fixture with
-  gpsLocationSP, whose map half they feed) without $GV70_SIGNALS, light without the fixture's clip, long_main without its CAN; None when it
-  can."""
+  """Why a replay's output can't be compared on this fixture in this environment: the map channels (and PLAN_CHANNELS on a fixture with
+  gpsLocationSP, which the map lookup acts on) without $GV70_SIGNALS, light without the fixture's clip, long_main without its CAN; None when
+  it can."""
   if replay == "light" and not fixtures.has_clip(name):
     return f"no {fixtures.CLIP}"
   if replay == "long_main" and not fixtures.index().get(name, {}).get("can"):
     return "no CAN in the fixture"
-  if signals_path() is None and (replay in MAP_CHANNELS or (replay == "stop_cue" and "gpsLocationSP" in fixtures.services(name))):
+  if signals_path() is None and (replay in MAP_CHANNELS or (replay in PLAN_CHANNELS and "gpsLocationSP" in fixtures.services(name))):
     return f"${SIGNALS_ENV} not set"
   return None
 
@@ -243,12 +190,14 @@ def _default(s: str):
 
 class _SubMaster(dict):
   """plannerd's SubMaster at a modelV2 frame: sm[s] the latest message (a default one before the first, as SubMaster starts), logMonoTime
-  (ns in the replay's time base), alive (received within 10 periods), valid (the message's flag) and updated (since the last frame)."""
+  (ns in the replay's time base), recv_time (s, the replay's clock), alive (received within 10 periods), valid (the message's flag) and
+  updated (since the last frame)."""
 
   def __init__(self, latest: dict, t: float, t_of: dict, valid_of: dict, updated: set):
     from openpilot.cereal.services import SERVICE_LIST
     super().__init__(latest)
     self.logMonoTime = defaultdict(int, {s: int(ts * 1e9) for s, ts in t_of.items()})
+    self.recv_time = defaultdict(float, t_of)
     self.alive = defaultdict(bool, {s: t - ts < 10. / SERVICE_LIST[s].frequency for s, ts in t_of.items()
                                     if s in SERVICE_LIST and SERVICE_LIST[s].frequency > 0})
     self.valid = defaultdict(bool, valid_of)
@@ -329,101 +278,114 @@ class _Light:
     return sent
 
 
-class _Shadow:
-  """The wait-for-green shadow as plannerd runs it (LongitudinalPlannerSP.update, then LongitudinalPlanner.update's AccelBoost for the map
-  hold) and its channels: would hold / cross alarm (wfg), the map hold (map_hold), yellowWouldBrake (yellow)."""
+# seen before plannerd's first frame: a window starts mid-drive, so the speed-limit vote starts with the map, as on the drive
+NEED = ("carState", "carControl", "controlsState", "radarState", "selfdriveState", "carStateSP", "liveMapDataSP", "gpsLocationExternal")
 
-  def __init__(self, path: str, openpilot_longitudinal: bool):
-    from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
-    from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
-    self.wfg = WaitForGreen(_signals(path))
-    self.boost = AccelBoost()
-    self.openpilot_longitudinal = openpilot_longitudinal
-    self.prev = (False, False, False, (False, "none"), False)
 
-  def plan_step(self, sm, stop_dist: float | None) -> float | None:
-    """wait_for_green.update after the red-light helper; returns the stop-sign cue's sign_m."""
-    self.wfg.update(sm, stop_dist)
-    return self.wfg.stop_sign_ahead_m()
+class _PlannerLines:
+  """The planner channels, read off the planner after its update: a line per change of what each shows."""
 
-  def hold_step(self, sm) -> None:
-    from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
-    from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-    cs, ctl = sm["carState"], sm["controlsState"]
-    long_off = ctl.longControlState == LongCtrlState.off
-    if (long_off if self.openpilot_longitudinal else not sm["selfdriveState"].enabled) or cs.vCruise == V_CRUISE_UNSET:
-      self.boost.reset()
-    v_cruise = 0. if ctl.forceDecel else min(cs.vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
-    # the curve offset only gates the gain, not the hold
-    self.boost.update(sm, sm["modelV2"].action.desiredAcceleration, 0., v_cruise, self.wfg.signal_ahead_m(),
-                      self.wfg.light_ahead())
-    self.wfg.map_hold = self.boost.hold
+  def __init__(self):
+    from openpilot.cereal import custom, log
+    self.sources = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
+    self.map_source = custom.LongitudinalPlanSP.SpeedLimit.Source.map
+    self.shadow = (False, False, False, (False, "none"), False)
+    self.early_stop = False
+    self.plan = self.vote = None
 
-  def lines(self, t: float, cs, out: Output) -> None:
-    w, v = self.wfg, cs.vEgo
+  def step(self, t: float, sm, p, in_force: float, card: Card, out: Output, pending_alerts: list) -> None:
+    """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
+    cs, model, lead = sm["carState"], sm["modelV2"], sm["radarState"].leadOne
+    w, boost, v = p.wait_for_green, p.accel_boost, cs.vEgo
+    for n in (_event_name(e) for e in p.events_sp.names):
+      if n == "e2eChime":
+        kind = "green" if p.e2e_alerts_helper.green_light_alert else "lead_depart"
+        out.e2e.append(f"{fmt(t)} {kind} chime vLead {lead.vLead:.2f} dRel {lead.dRel:.1f}" if lead.present else f"{fmt(t)} {kind} chime")
+      elif n == "redLightAlert":
+        out.red_cue.append(f"{fmt(t)} red cue {_mph(v)} mph a {cs.aEgo:.2f}")
+      elif n == "stopSignAlert":
+        sign_m = w.stop_sign_ahead_m()
+        mapped = f" map {sign_m:.0f} m" if sign_m is not None and p.stop_cue_helper.camera_marked else ""
+        out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(v)} mph{mapped}")
+      elif n == "brakeNowAlert":
+        out.stop_cue.append(f"{fmt(t)} BRAKE! cue {_mph(v)} mph accel {model.action.desiredAcceleration:.2f}")
+      elif n == "overSpeedAlert":
+        follow = f" follow {card.out.speedLimitFollowOffset:+.0f}" if card.out.speedLimitFollow else ""
+        out.over_speed.append(f"{fmt(t)} over-speed chime {_mph(v)} mph in {_mph(in_force)}{follow}")
+      elif n == "speedLimitFollowActive":
+        pending_alerts.append("follow")
+
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
-    hold, alarm, map_hold, yellow_prev, guard = self.prev
+    hold, alarm, map_hold, yellow_prev, guard = self.shadow
     if w.would_hold != hold:
       out.wfg.append(f"{fmt(t)} would hold on light {_tl_state(w.light_state)} crossing {min(w.crossing_age(), 99.):.1f} s" if w.would_hold
                      else f"{fmt(t)} would hold off v {v:.2f}")
     if w.would_alarm != alarm:
       out.wfg.append(f"{fmt(t)} cross alarm {'on' if w.would_alarm else 'off'} v {v:.2f} a {cs.aEgo:.2f}")
-    if self.boost.hold != map_hold:
-      out.map_hold.append(f"{fmt(t)} map hold on {self.boost.map_m:.0f} m v {v:.2f}" if self.boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
+    if boost.hold != map_hold:
+      out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
     if yellow != yellow_prev:
       out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if w.guard_hold != guard:
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
-    self.prev = (w.would_hold, w.would_alarm, self.boost.hold, yellow, w.guard_hold)
+    self.shadow = (w.would_hold, w.would_alarm, boost.hold, yellow, w.guard_hold)
 
-  def plan_sp(self):
-    """The waitForGreen traffic_lightd reads off the published longitudinalPlanSP."""
-    g = SimpleNamespace()
-    self.wfg.fill(g)
-    return g
+    if p.early_stop != self.early_stop:
+      out.early_stop.append(f"{fmt(t)} fires v {v:.2f}" if p.early_stop else
+                            f"{fmt(t)} {'releases' if sm['carControl'].longActive else 'long off'} v {v:.2f}")
+      self.early_stop = p.early_stop
+
+    key = (round(p.output_a_target * 2) / 2 + 0., p.output_should_stop)
+    if key != self.plan:
+      out.planner.append(f"{fmt(t)} a {key[0]:+.1f}{' stop' if key[1] else ''} {self.sources[int(p.mpc.source)]} v {v:.2f}")
+      self.plan = key
+    out.plan.append((t, v, p.output_a_target))
+
+    r = p.resolver
+    from_map = r.source == self.map_source
+    key = (_mph(r.speed_limit), from_map, _mph(r.speed_limit_in_force))
+    if key != self.vote:
+      src = "none" if r.speed_limit <= 0. else "map" if from_map else "car"
+      extra = f" in_force {key[2]}" if key[2] != key[0] else ""
+      out.vote.append(f"{fmt(t)} limit {key[0]} {src}{extra} at {_mph(v)} mph")
+      self.vote = key
 
 
 def simulate(name: str, profile=None) -> Output:
-  from openpilot.selfdrive.controls.lib.longitudinal_planner import early_stop
-  from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
-  from openpilot.cereal import custom
+  from opendbc.car.hyundai.tests.gv70 import car_params
+  from openpilot.common.params import Params
+  from openpilot.common.prefix import OpenpilotPrefix
+  from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
   from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
-  from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpeedAlertHelper
-  from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
-  from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
+  from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import MapSignals
+  from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import speed_limit_assist, speed_limit_resolver
   from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
   from openpilot.sunnypilot.selfdrive.selfdrived.events import main_not_accepted_alert, speed_limit_follow_alert
   from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
-  from opendbc.car.hyundai.tests.gv70 import car_params
   profile = profile or DEFAULT_PROFILE
-  values = dict(PARAMS)
   out = Output()
-  with _patched_params(values):
-    params = FakeParams(values)
-    e2e = E2EAlertsHelper(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), profile.green_light)
-    red = RedLightAlertHelper(True, profile.red_light)
-    main_check, main_alert_prev = MainNotAccepted(*car_params()), False
-    stop = StopCueHelper(True, profile)
-    over = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
+  clock = SimpleNamespace(now=0.)
+  clock.monotonic = lambda: clock.now
+  with OpenpilotPrefix(), mock.patch.object(speed_limit_resolver, "time", clock), mock.patch.object(speed_limit_assist, "time", clock):
+    params = Params()
+    for k, v in PARAMS.items():
+      params.put(k, v, block=True)
     card = Card(name, params, profile)
-    planner = Planner(profile)
-    follow_alert = None  # the planner's follow alert, started from the card's state on the first model frame (no warm-start alert)
+    main_check, main_alert_prev = MainNotAccepted(*car_params()), False
+    signals = _signals(signals_path()) if map_replayed(name) else MapSignals("")
+    planner, lines = None, _PlannerLines()
     latest: dict = {}
     t_of: dict = {}
-    vote_prev = follow_prev = set_prev = None
-    latched = False
+    valid_of: dict = {}
+    updated: set = set()  # since the last planner frame
+    follow_prev = set_prev = None
     # alert texts are rendered as selfdrived does: with the carState of its first step after the plan carrying the event was published
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
     pending_alerts: list[str] = []
     plan_out = False
-    cp = fixtures.head(name, "carParams")
-    path = signals_path() if map_replayed(name) else None
-    shadow = None if path is None else _Shadow(path, cp is None or cp.openpilotLongitudinalControl)
     c = fixtures.clip(name)
     light = None if c is None else _Light(c)
-    valid_of: dict = {}
-    updated: set = set()  # since the last planner frame
     for (t, w, msg), ok in zip(fixtures.events(name), fixtures.valid(name), strict=True):
       if w == "trafficLightSP" and light is not None:
         continue  # the replayed traffic_lightd's instead
@@ -438,7 +400,8 @@ def simulate(name: str, profile=None) -> Output:
           out.main_alert.append(f"{fmt(t)} {a.alert_text_1}: {a.alert_text_2}")
         main_alert_prev = main_alert_on
         if "carStateSP" in latest and "carControl" in latest:
-          resolver = planner.resolver if planner.result is not None else latest.get("longitudinalPlanSP", None)
+          # the planner's published limit; before its first frame, the logged plan's
+          resolver = _resolver_msg(planner) if planner is not None else latest.get("longitudinalPlanSP", None)
           resolver = resolver.speedLimit.resolver if hasattr(resolver, "speedLimit") else resolver
           if resolver is not None:
             card.step(msg, latest["carStateSP"], latest["carControl"].enabled, resolver)
@@ -456,86 +419,40 @@ def simulate(name: str, profile=None) -> Output:
         if pending_alerts and plan_out:
           cs_now = _Override(msg, vCruise=card.vch.v_cruise_kph, vCruiseCluster=card.vch.v_cruise_cluster_kph)
           sm_now = {"carStateSP": _Override(latest["carStateSP"], speedLimitFollowOffset=card.out.speedLimitFollowOffset),
-                    "longitudinalPlanSP": SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))}
+                    "longitudinalPlanSP": SimpleNamespace(speedLimit=SimpleNamespace(resolver=_resolver_msg(planner)))}
           for _ in pending_alerts:
             out.follow_alert.append(f"{fmt(t)} {speed_limit_follow_alert(None, cs_now, sm_now, False, 0, None).alert_text_1}")
           pending_alerts, plan_out = [], False
 
-      elif w == "longitudinalPlan":
-        cc, cs, model, radar = (latest.get(k) for k in ("carControl", "carState", "modelV2", "radarState"))
-        if None in (cc, cs, model, radar):
-          continue
-        was = latched
-        latched = cc.longActive and early_stop(cs.vEgo, msg.aTarget, model, radar.leadOne, latched)
-        if latched != was:
-          if latched:
-            out.early_stop.append(f"{fmt(t)} fires v {cs.vEgo:.2f}")
-          else:
-            out.early_stop.append(f"{fmt(t)} {'releases' if cc.longActive else 'long off'} v {cs.vEgo:.2f}")
-
       elif w == "modelV2":
-        need = ("carState", "carControl", "radarState", "carStateSP")
-        if any(k not in latest for k in need):
+        if any(k not in latest for k in NEED):
           continue
-        cs, cs_sp = latest["carState"], latest["carStateSP"]
-        cs_sp_now = _Override(cs_sp, speedLimitFollow=card.out.speedLimitFollow, speedLimitFollowOffset=card.out.speedLimitFollowOffset,
-                              speedLimitFollowClass=card.out.speedLimitFollowClass, speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
-        lp_sp = SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))
+        cs = latest["carState"]
+        if planner is None:
+          planner = gv70_planner(profile, init_v=cs.vEgo, init_a=cs.aEgo, signals=signals)
+          # its follow alert from the card's state on the first model frame (no warm-start alert)
+          active = card.out.speedLimitFollow and latest["carControl"].enabled
+          planner.follow_alert = SpeedLimitFollowAlert(active, round(card.out.speedLimitFollowOffset),
+                                                       card.out.speedLimitFollowClass if active else "none", card.out.speedLimitFollowFeedback)
         if light is not None:
-          plan = SimpleNamespace(waitForGreen=shadow.plan_sp() if shadow is not None else _default("longitudinalPlanSP").waitForGreen)
-          tl_sm = {"longitudinalPlanSP": plan, "modelV2": msg, "extrinsicsCalibration": latest["extrinsicsCalibration"]
+          wfg = SimpleNamespace()
+          planner.wait_for_green.fill(wfg)
+          tl_sm = {"longitudinalPlanSP": SimpleNamespace(waitForGreen=wfg), "modelV2": msg, "extrinsicsCalibration": latest["extrinsicsCalibration"]
                    if "extrinsicsCalibration" in latest else _default("extrinsicsCalibration")}
           for m in light.step(t, cs.vEgo, tl_sm, out.light):
             latest["trafficLightSP"], t_of["trafficLightSP"], valid_of["trafficLightSP"] = m.trafficLightSP, t, m.valid
             updated.add("trafficLightSP")
         sm = _SubMaster(latest, t, t_of, valid_of, updated)
         updated.clear()
-        sm["carStateSP"], sm["longitudinalPlanSP"] = cs_sp_now, lp_sp
-        ev = Events()
-        e2e.update(sm, ev)
-        red.update(sm, ev)
-        sign_m = None if shadow is None else shadow.plan_step(sm, red.stop_dist)
-        stop.update(sm, ev, red.stop_ahead, red.enabled, sign_m)
-        over.update(sm, planner.in_force, ev, planner.speed_limit_last)
-        if follow_alert is None:
-          active = card.out.speedLimitFollow and sm["carControl"].enabled
-          follow_alert = SpeedLimitFollowAlert(active, round(card.out.speedLimitFollowOffset),
-                                               card.out.speedLimitFollowClass if active else "none", card.out.speedLimitFollowFeedback)
-        if follow_alert.update(sm["carStateSP"], sm["carControl"].enabled):
-          ev.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
-        lead = sm["radarState"].leadOne
-        for n in ev.names:
-          if n == "e2eChime":
-            kind = "green" if e2e.green_light_alert else "lead_depart"
-            out.e2e.append(f"{fmt(t)} {kind} chime vLead {lead.vLead:.2f} dRel {lead.dRel:.1f}" if lead.present else f"{fmt(t)} {kind} chime")
-          elif n == "redLightAlert":
-            out.red_cue.append(f"{fmt(t)} red cue {_mph(cs.vEgo)} mph a {cs.aEgo:.2f}")
-          elif n == "stopSignAlert":
-            mapped = f" map {sign_m:.0f} m" if sign_m is not None and stop.camera_marked else ""
-            out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(cs.vEgo)} mph{mapped}")
-          elif n == "brakeNowAlert":
-            out.stop_cue.append(f"{fmt(t)} BRAKE! cue {_mph(cs.vEgo)} mph accel {msg.action.desiredAcceleration:.2f}")
-          elif n == "overSpeedAlert":
-            follow = f" follow {card.out.speedLimitFollowOffset:+.0f}" if card.out.speedLimitFollow else ""
-            out.over_speed.append(f"{fmt(t)} over-speed chime {_mph(cs.vEgo)} mph in {_mph(planner.in_force)}{follow}")
-          elif n == "speedLimitFollowActive":
-            pending_alerts.append("follow")
-
-        if shadow is not None:
-          shadow.hold_step(sm)
-          shadow.lines(t, cs, out)
-
-        gps_service = "gpsLocationExternal" if "gpsLocationExternal" in latest else "gpsLocation"
-        if "liveMapDataSP" not in latest or gps_service not in latest:
-          continue
-        planner.step(t, cs, cs_sp, latest["liveMapDataSP"], t_of["liveMapDataSP"], t_of[gps_service])
-        r = planner.result
-        key = (_mph(r.limit), r.from_map, _mph(r.in_force))
-        if key != vote_prev:
-          src = "none" if r.limit <= 0. else "map" if r.from_map else "car"
-          extra = f" in_force {key[2]}" if key[2] != key[0] else ""
-          out.vote.append(f"{fmt(t)} limit {key[0]} {src}{extra} at {_mph(cs.vEgo)} mph")
-          vote_prev = key
+        sm["carStateSP"] = _Override(latest["carStateSP"], speedLimitFollow=card.out.speedLimitFollow,
+                                     speedLimitFollowOffset=card.out.speedLimitFollowOffset, speedLimitFollowClass=card.out.speedLimitFollowClass,
+                                     speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
+        clock.now = t
+        in_force = planner.resolver.speed_limit_in_force
+        planner.sla.update_buttons(sm["selfdriveStateSP"].buttonsReleaseToggle)
+        planner.update(sm)
+        assert planner.wait_for_green is not None, f"{name} {fmt(t)}: wait_for_green raised (see the logged exception)"
+        lines.step(t, sm, planner, in_force, card, out, pending_alerts)
   return out
 
 
@@ -549,69 +466,9 @@ def _sim(name: str) -> Output:
   return _SIM_CACHE[name]
 
 
-def planner_frames(name: str, profile=None, with_map: bool = False):
-  """The full LongitudinalPlanner (the GV70 as card detects it, the profile, default Params) on the recorded inputs, open loop: per modelV2
-  frame with every input seen, (t, carState, planner) after its update. Services a fixture lacks are default messages.
-  with_map: as plannerd builds it, with the wait-for-green map lookup on $GV70_SIGNALS (so the map hold and anything else built on the
-  lookup act on the plan), fed the recorded gpsLocationSP, radarTracks and trafficLightSP with their log times, liveness and updates."""
-  from openpilot.common.prefix import OpenpilotPrefix
-  from openpilot.selfdrive.test.longitudinal_maneuvers.harness import PLANNER_SERVICES, gv70_planner, planner_sm
-  from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
-  from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-  need = ("carState", "carControl", "controlsState", "radarState", "selfdriveState", "carStateSP")
-  services = PLANNER_SERVICES + (_SHADOW_SERVICES if with_map else ())
-  with OpenpilotPrefix():
-    planner = None
-    latest: dict = {}
-    t_of: dict = {}
-    valid_of: dict = {}
-    updated: set = set()  # since the last model frame
-    for (t, w, msg), ok in zip(fixtures.events(name), fixtures.valid(name), strict=True):
-      latest[w], t_of[w], valid_of[w] = msg, t, ok
-      updated.add(w)
-      if w != "modelV2" or any(k not in latest for k in need):
-        continue
-      cs = latest["carState"]
-      if planner is None:
-        planner = gv70_planner(profile or DEFAULT_PROFILE, init_v=cs.vEgo, init_a=cs.aEgo)
-        if with_map:
-          planner.wait_for_green = WaitForGreen(_signals(signals_path()), config=(profile or DEFAULT_PROFILE).wait_for_green)
-      if with_map:
-        real = _SubMaster(latest, t, t_of, valid_of, updated)
-        sm = planner_sm(real.logMonoTime, **{k: latest[k] for k in services if k in latest})
-        for s in _SHADOW_SERVICES:
-          sm.alive[s], sm.valid[s], sm.updated[s] = real.alive[s], real.valid[s], real.updated[s]
-      else:
-        sm = planner_sm(**{k: latest[k] for k in services if k in latest})
-      updated.clear()
-      planner.update(sm)
-      yield t, cs, planner
-
-
-_SHADOW_SERVICES = ("gpsLocationSP", "radarTracks", "trafficLightSP")  # what plannerd subscribes for the wait-for-green lookup
-
-
-def _planner_lines(frames) -> list[str]:
-  from openpilot.cereal import log
-  names = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
-  out, prev = [], None
-  for t, cs, p in frames:
-    key = (round(p.output_a_target * 2) / 2 + 0., p.output_should_stop)
-    if key != prev:
-      out.append(f"{fmt(t)} a {key[0]:+.1f}{' stop' if key[1] else ''} {names[int(p.mpc.source)]} v {cs.vEgo:.2f}")
-      prev = key
-  return out
-
-
-def planner(name: str) -> list[str]:
-  """A line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"."""
-  return _planner_lines(planner_frames(name))
-
-
-def plannerd(name: str) -> list[str]:
-  """The planner channel with the map lookup plannerd runs (planner_frames with_map): the map hold, and any hold built on the
-  wait-for-green lookup, show in its aTarget / shouldStop. A map channel (needs $GV70_SIGNALS)."""
-  return _planner_lines(planner_frames(name, with_map=True))
+def plan(name: str) -> list[tuple[float, float, float]]:
+  """The replayed planner's (t, vEgo, aTarget) per frame (open loop, simulate)."""
+  return _sim(name).plan
 
 
 def fault(name: str) -> list[str]:
@@ -669,9 +526,10 @@ REPLAYS = {
   "map_hold": _channel("map_hold"),
   "yellow": _channel("yellow"),
   "light": _channel("light"),
-  "planner": planner,
+  # a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
+  "planner": _channel("planner"),
+  "plannerd": _channel("planner"),
   "long_main": long_main,
-  "plannerd": plannerd,
   "fault": fault,
 }
 

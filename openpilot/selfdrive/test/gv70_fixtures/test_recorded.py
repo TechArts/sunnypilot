@@ -188,8 +188,7 @@ def latched_intervals(name):
 
 @needs_fixtures
 class TestEarlyStopRecorded(OpenpilotTestCase):
-  """early_stop() open loop on the recorded stops: the recorded vEgo, aTarget, modelV2 and lead per longitudinalPlan, latched while
-  longActive."""
+  """The replayed planner's early stop on the recorded stops (open loop: the recorded vEgo, modelV2 and lead, its own aTarget)."""
 
   @parameterized.expand(CRAWLS)
   def test_enters_stopping_on_every_crawl(self, name):
@@ -224,8 +223,8 @@ class TestEarlyStopRecorded(OpenpilotTestCase):
 
 
 def plan_in(name: str, t0: float, t1: float, min_mph: float = 0.0) -> list[float]:
-  """The replayed planner's aTarget (open loop, replays.planner_frames) between route seconds t0 and t1, above min_mph."""
-  return [p.output_a_target for t, cs, p in replays.planner_frames(name) if t0 <= t <= t1 and cs.vEgo * 2.237 >= min_mph]
+  """The replayed planner's aTarget (open loop, replays.plan) between route seconds t0 and t1, above min_mph."""
+  return [a for t, v, a in replays.plan(name) if t0 <= t <= t1 and v * 2.237 >= min_mph]
 
 
 @needs_fixtures

@@ -3,7 +3,7 @@
 none when it is `absent`. A `held` one is on the state the channel's lines describe (each line holds until the next): every line in force
 over at +- tol (the last one before the span and those in it) matches, or with `absent` none does. A scenario the current code fails is
 known_bad: an expected failure, so the database keeps the gap and a fix shows as an unexpected success (then drop its known_bad). Skipped
-without $GV70_FIXTURES; expectations on the map lookup (replays.MAP_CHANNELS, and the stop cue on a fixture with gpsLocationSP) without
+without $GV70_FIXTURES; expectations on the map lookup (replays.MAP_CHANNELS, and replays.PLAN_CHANNELS on a fixture with gpsLocationSP) without
 $GV70_SIGNALS."""
 import re
 import unittest
