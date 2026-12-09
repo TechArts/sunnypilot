@@ -6,7 +6,8 @@ See the LICENSE.md file in the root directory for more details.
 """
 from types import SimpleNamespace
 
-import pytest
+from openpilot.common.parameterized import parameterized
+from openpilot.common.test import OpenpilotTestCase
 
 from opendbc.car import structs
 from opendbc.car.hyundai.interface import CarInterface
@@ -34,7 +35,7 @@ class FakeEvents:
     self.count += 1
 
 
-@pytest.fixture
+# a fixture: OpenpilotTestCase passes it to every test that takes a helper argument
 def helper():
   with OpenpilotPrefix():
     p = Params()
@@ -87,7 +88,7 @@ def green_until_trigger(helper, events, brake=True):
   raise AssertionError("no trigger")
 
 
-class TestGreenChimeUniversal:
+class TestGreenChimeUniversal(OpenpilotTestCase):
   def test_chimes_once_if_the_car_is_still_stopped_after_the_wait(self, helper):
     events = FakeEvents()
     stop(helper, events)
@@ -157,11 +158,11 @@ class TestGreenChimeUniversal:
     assert run(helper, events, round(3.0 / DT_MDL), lead_d=7.5, lead_v=2.0) == []
 
 
-class TestBrakeReleaseIsGoing:
+class TestBrakeReleaseIsGoing(OpenpilotTestCase):
   """F32: the driver letting go of the brake means they are already going; the chime is for a driver who has not noticed."""
   GREEN = GREEN_LIGHT_X_THRESHOLD + 20.0
 
-  @pytest.mark.parametrize("release_after", [0.2, 0.5, 0.6, 0.8])  # routes 5d/5e: released 0.2-0.8 s after the trigger, the chime came after
+  @parameterized.expand([0.2, 0.5, 0.6, 0.8], names=("release_after",))  # routes 5d/5e: released 0.2-0.8 s after the trigger, the chime came after
   def test_release_during_the_wait_does_not_chime(self, helper, release_after):
     events = FakeEvents()
     stop(helper, events, brake=True)
@@ -233,9 +234,9 @@ class TestBrakeReleaseIsGoing:
     assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
 
 
-class TestLeadDepartNeedsAMovingLead:
+class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
   """b4 3:04.6, 14:28.9: stopped behind a stopped lead (vLead 0), its radar distance jumped ~1.1 m for > 0.3 s: no departure."""
-  @pytest.mark.parametrize("lead_v", [0.0, 0.4])
+  @parameterized.expand([0.0, 0.4], names=("lead_v",))
   def test_distance_jump_of_a_stopped_lead_does_not_chime(self, helper, lead_v):
     events = FakeEvents()
     stop(helper, events, lead_d=1.6)
@@ -257,21 +258,21 @@ class TestLeadDepartNeedsAMovingLead:
     assert helper.pending_frame is not None
 
 
-class TestForwardGearOnly:
+class TestForwardGearOnly(OpenpilotTestCase):
   """Backing out of a parking spot (a lead moving away, a long path) is not a cue to drive off."""
-  @pytest.mark.parametrize("gear", FORWARD_GEARS)
+  @parameterized.expand(FORWARD_GEARS, names=("gear",))
   def test_green_chimes_in_a_forward_gear(self, helper, gear):
     events = FakeEvents()
     stop(helper, events, gear=gear)
     assert len(run(helper, events, frames(5.0), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, gear=gear)) == 1
 
-  @pytest.mark.parametrize("gear", FORWARD_GEARS)
+  @parameterized.expand(FORWARD_GEARS, names=("gear",))
   def test_lead_depart_chimes_in_a_forward_gear(self, helper, gear):
     events = FakeEvents()
     stop(helper, events, lead_d=1.6, gear=gear)
     assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear)) == 1
 
-  @pytest.mark.parametrize("gear", NOT_FORWARD_GEARS)
+  @parameterized.expand(NOT_FORWARD_GEARS, names=("gear",))
   def test_no_chime_when_not_in_a_forward_gear(self, helper, gear):
     events = FakeEvents()
     stop(helper, events, gear=gear)

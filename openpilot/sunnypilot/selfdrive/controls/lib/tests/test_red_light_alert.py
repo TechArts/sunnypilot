@@ -6,12 +6,10 @@ See the LICENSE.md file in the root directory for more details.
 """
 from types import SimpleNamespace
 
-import pytest
-
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
-from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
+from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, model_stop_distance, red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
@@ -22,15 +20,13 @@ FRAMES_HOLD = round(CFG.hold_s / DT_MDL)
 FRAMES_REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
-@pytest.fixture(autouse=True)
-def params():
-  with OpenpilotPrefix():
-    p = Params()
-    p.put_bool("RedLightAlert", True, block=True)
-    yield p
+class RedLightTestCase(OpenpilotTestCase):
+  """Every test runs in its own params prefix (OpenpilotTestCase) with the alert turned on."""
+  def setup_method(self):
+    Params().put_bool("RedLightAlert", True, block=True)
 
 
-@pytest.fixture
+# a fixture: OpenpilotTestCase passes it to every test that takes a helper argument
 def helper():
   return RedLightAlertHelper(openpilot_longitudinal=True)
 
@@ -46,7 +42,7 @@ def run(helper, condition, frames, v_ego=V_CRUISING):
   return [helper.step(condition, v_ego) for _ in range(frames)]
 
 
-class TestModelPlansStop:
+class TestModelPlansStop(RedLightTestCase):
   def test_stop_ahead(self):
     x, v = path(stop_dist=60.0)
     assert model_stop_distance(x, v, V_CRUISING, False, 0.0) is not None
@@ -76,7 +72,7 @@ STOP_FAR = 70.0   # m, the model's stop point
 V_CITY = 12.0     # m/s (27 mph): v^2 / 2d = 1.03 m/s^2 needed at 70 m, below late_decel_mps2
 
 
-class TestRedAheadNotSlowing:
+class TestRedAheadNotSlowing(RedLightTestCase):
   def test_baseline(self):
     assert red_ahead_not_slowing(V_CITY, 0.0, False, STOP_FAR)
 
@@ -128,7 +124,7 @@ class TestRedAheadNotSlowing:
     assert red_ahead_not_slowing(V_CITY, 0.5, False, STOP_FAR, since_brake=1.0, since_gas=0.2)
 
 
-class TestRedLightDebounce:
+class TestRedLightDebounce(RedLightTestCase):
   def test_fires_after_hold_time_only(self, helper):
     assert not any(run(helper, True, FRAMES_HOLD - 1))
     assert helper.step(True, V_CRUISING)
@@ -173,7 +169,7 @@ class TestRedLightDebounce:
     assert not helper.cue.fired
 
 
-class TestUpdateReadsRealRadarSchema:
+class TestUpdateReadsRealRadarSchema(RedLightTestCase):
   """RadarState.LeadData has 'present' (no 'status'): a stand-in that only has the real fields makes any other lead access fail."""
 
   @staticmethod

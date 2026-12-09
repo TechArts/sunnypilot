@@ -123,6 +123,24 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.main_press(long=True)
     assert c.f.follow and c.set_mph() == 45
 
+  def test_long_main_from_off_engages_at_the_limit_plus_offset_while_held(self):
+    # driver, 2026-12-09: a long MAIN with cruise off turns on openpilot speed control at the limit + offset at once (f5 1:40.6: 34 mph on
+    # a 40, set 50 0.14 s into the press), not only arms the follow
+    c = Car()
+    c.v_mph = 34
+    c.long_bit = True
+    c.step([(ButtonType.mainCruise, True)])
+    c.available = True
+    c.step(n=4)
+    c.enabled = True
+    c.step(n=2)
+    assert c.f.follow and c.f.offset_in_use == 5 and c.set_mph() == 45  # still held
+    c.step(n=50)
+    c.long_bit = False
+    c.step([(ButtonType.mainCruise, False)])
+    c.step(n=10)
+    assert c.f.follow and c.set_mph() == 45
+
   def test_only_the_cars_long_bit_makes_it_long(self):
     # the car decides: a MAIN held 1 s without its long-MAIN bit stays a plain cruise (route 94: the short bit is a 0.11 s pulse, so counting
     # frames of it never reached a long press)
@@ -397,6 +415,46 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.step([(ButtonType.decelCruise, False)])
     c.enabled = True
     c.step()
+    assert not c.f.follow and c.set_mph() == 38
+
+  def pause_key_resume(self, c):
+    """Brake, the limit changes while paused, then the pause key (resumeCruise after PauseResumeKey) resumes on its release."""
+    c.enabled = False
+    c.step(n=10)
+    c.limit_mph = 65
+    c.step(n=10)
+    c.tap(ButtonType.resumeCruise)
+    c.enabled = True
+    c.step()
+
+  def test_pause_key_resumes_follow_when_follow_was_last(self):
+    # driver, 2026-12-09: the pause key resumes whatever was used last; follow was (f6 11:26.1: 44.7 on a 35 -> 79.5 on a 65)
+    c = Car()
+    c.main_press(long=True)
+    assert c.f.follow and c.set_mph() == 45
+    self.pause_key_resume(c)
+    assert c.f.follow and c.set_mph() == 75
+
+  def test_pause_key_resumes_the_fixed_set_speed_when_a_plain_cruise_was_last(self):
+    # a follow, then a plain cruise from SET- the driver stepped to 40: the pause key brings back the 40, not the limit + offset
+    # (101 33:58.3: 75 kept on a 40)
+    c = Car()
+    c.main_press(long=True)
+    c.enabled = False
+    c.step(n=10)
+    c.tap(ButtonType.decelCruise)
+    c.enabled = True
+    c.step()
+    c.tap(ButtonType.accelCruise, n=2)
+    assert not c.f.follow and c.set_mph() == 40
+    self.pause_key_resume(c)
+    assert not c.f.follow and c.set_mph() == 40
+
+  def test_pause_key_after_a_short_main_cruise_keeps_its_set_speed(self):
+    # no follow this drive (f5 1:13.1: 19.9 kept on a 40)
+    c = Car()
+    c.main_press()
+    self.pause_key_resume(c)
     assert not c.f.follow and c.set_mph() == 38
 
   def test_main_while_on_ends_it(self):

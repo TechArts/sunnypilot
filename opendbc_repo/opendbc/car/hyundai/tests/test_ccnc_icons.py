@@ -30,7 +30,7 @@ class TestDashStates(unittest.TestCase):
     self.cc.frame = 5  # icon cadence
 
   def _icons(self, enabled=False, lat_active=False, mads_enabled=True, steer_fault=False, acc_fault=False, override=False, main=True,
-             lane_change_left=False, driver_blinker=False):
+             lane_change_left=False, driver_blinker=False, msg="CCNC_0x161"):
     cc = structs.CarControl(enabled=enabled, latActive=lat_active, leftBlinker=lane_change_left)
     cc.cruiseControl.override = override
     self.cc.mads = MadsDataSP(mads_enabled, lat_active, False, mads_enabled and not lat_active)
@@ -39,10 +39,10 @@ class TestDashStates(unittest.TestCase):
     self.cs.main_cruise_enabled = main
     self.cs.out.leftBlinker = driver_blinker
     msgs = CcncCarController.update_ccnc(self.cc, self.cs, cc)
-    parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], 0)
-    dat = next(m for m in msgs if m[0] == 0x161)
+    parser = CANParser(DBC_NAME, [(msg, 0)], 0)
+    dat = next(m for m in msgs if m[0] == {"CCNC_0x161": 0x161, "CCNC_0x162": 0x162}[msg])
     parser.update([(0, [dat])])
-    return parser.vl["CCNC_0x161"]
+    return parser.vl[msg]
 
   def test_steering_states(self):
     for kwargs, expected in (({}, LFA_GREY), ({"lat_active": True}, LFA_GREEN), ({"mads_enabled": False}, LFA_OFF)):
@@ -91,15 +91,16 @@ class TestDashStates(unittest.TestCase):
     self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 2)
     self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, ALERTS_1=11, SOUNDS_2=2)  # emergency braking graphic: kept
     self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 2)
+    # the camera's lead-departure alert set no sound in 11/11 logs (R1 2026-12-09): only the single chime is muted, any other SOUNDS_2 kept
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, SOUNDS_2=3)
+    self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 3)
 
-  def test_our_green_cue_still_shows_over_a_hidden_camera_lead_departure(self):
-    fingerprint = gen_empty_fingerprint()
-    hud = structs.CarControl.HUDControl(leadDistanceBars=2)
-    msg = create_ccnc_0x161(CANPacker(DBC_NAME), CanBus(None, fingerprint), 5, dict(_defaults("CCNC_0x161"), ALERTS_5=11), True, True, False,
-                            True, True, False, hud, 62, 0.0, False, False, "green", out=structs.CarState(), cc=structs.CarControl())
-    parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], msg[2])
-    parser.update([(0, [msg])])
-    self.assertEqual((parser.vl["CCNC_0x161"]["ALERTS_5"], parser.vl["CCNC_0x161"]["SOUNDS_2"]), (11, 2))
+  def test_our_green_cue_shows_and_vibrates_over_a_hidden_camera_lead_departure(self):
+    # R1 2026-12-09 F1: one cue decision for both frames, so the 0x162 vibration comes with the 0x161 text and chime
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11)
+    self.cc.cluster_alert = structs.CarControlSP.ClusterAlert.green
+    out_161 = self._icons(enabled=True)
+    self.assertEqual((out_161["ALERTS_5"], out_161["SOUNDS_2"], self._icons(enabled=True, msg="CCNC_0x162")["VIBRATE"]), (11, 2, 1))
 
 
 def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None, cc=None):

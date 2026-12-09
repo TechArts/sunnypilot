@@ -325,7 +325,7 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     assert not SpeedLimitFollow(CP, CP_SP, params, profile_with(main_button={"long_press": "plain"})).available
 
   def test_alert_quieting_off_is_upstream(self):
-    quiet, upstream = Events(), Events(False, False)
+    quiet, upstream = Events(True, True), Events()
     steer = quiet.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
     assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", log.SelfdriveState.AudibleAlert.none)
     steer = upstream.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]

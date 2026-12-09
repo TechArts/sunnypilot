@@ -53,14 +53,18 @@ def compute(names: list[str], jobs: int) -> tuple[dict, dict]:
   return sp, odbc
 
 
-def diff(label: str, got: dict, want: dict, names: list[str] | None) -> list[str]:
-  """Changed, new and vanished (fixture, replay) pins; with names only those fixtures are compared."""
+def diff(label: str, got: dict, want: dict, names: list[str] | None, skip=None) -> list[str]:
+  """Changed, new and vanished (fixture, replay) pins; with names only those fixtures are compared. skip(fixture, replay) -> reason: a
+  pinned replay this environment can't compare (replays.skip_reason), listed as skipped, not changed."""
   out = []
   keys = sorted(set(got) | {k for k in want if names is None or k in names})
   for fixture in keys:
     g, w = got.get(fixture, {}), want.get(fixture, {})
     for replay in sorted(set(g) | set(w)):
-      if replay not in w:
+      reason = skip(fixture, replay) if skip is not None and replay in w else None
+      if reason is not None:
+        out.append(f"~~~ {label} {fixture}/{replay}: skipped, {reason} ({len(w[replay])} pinned lines)")
+      elif replay not in w:
         out.append(f"--- {label} {fixture}/{replay}: not pinned ({len(g[replay])} lines)")
       elif replay not in g:
         out.append(f"--- {label} {fixture}/{replay}: pinned but no longer replayed")
@@ -73,6 +77,7 @@ def main(argv=None) -> int:
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("names", nargs="*", help="fixtures (default: all in index.json)")
   ap.add_argument("--update", action="store_true", help="rewrite the pinned outputs")
+  ap.add_argument("--expected", default=EXPECTED_PATH, help="the sp-port pins file (default: expected.json next to this file)")
   ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
   args = ap.parse_args(argv)
   os.environ.setdefault(fixtures.ENV, os.path.expanduser("~/workspace/comma/fixtures"))
@@ -86,24 +91,38 @@ def main(argv=None) -> int:
     return 2
   names = args.names or list(idx)
   sp, odbc = compute(names, args.jobs)
-  want_sp, want_odbc = load_expected(), recorded.load_expected()
+  want_sp, want_odbc = load_expected(args.expected), recorded.load_expected()
   only = args.names or None
-  lines = diff("sp-port", sp, want_sp, only) + diff("opendbc", odbc, want_odbc, only)
+
+  def skip(fixture: str, replay: str) -> str | None:
+    return replays.skip_reason(fixture, replay) if fixture in idx else None
+
+  lines = diff("sp-port", sp, want_sp, only, skip) + diff("opendbc", odbc, want_odbc, only)
 
   if args.update:
+    # the pins this environment skips stay as they were (and none are made for them)
+    for fixture in names:
+      kept = {**{r: v for r, v in want_sp.get(fixture, {}).items() if skip(fixture, r) is not None},
+              **{r: v for r, v in sp.get(fixture, {}).items() if skip(fixture, r) is None}}
+      if kept:
+        sp[fixture] = kept
+      else:
+        sp.pop(fixture, None)
     if only:
       sp = {**{k: v for k, v in want_sp.items() if k not in only}, **sp}
       odbc = {**{k: v for k, v in want_odbc.items() if k not in only}, **odbc}
-    write_expected(sp)
+    write_expected(sp, args.expected)
     recorded.write_expected(odbc)
 
   replayed = set(sp) | set(odbc)
   checks = sum(len(v) for v in sp.values()) + sum(len(v) for v in odbc.values())
   events = sum(len(x) for v in sp.values() for x in v.values()) + sum(len(x) for v in odbc.values() for x in v.values())
   changed = sum(1 for x in lines if x.startswith(("--- sp-port ", "--- opendbc ")))
+  skipped = sum(1 for x in lines if x.startswith("~~~ "))
   print("\n".join(lines))
   rewritten = ", pins rewritten" if args.update else ""
-  print(f"{len(replayed)} fixtures replayed, {checks} checks ({events} pinned lines), {changed} changed{rewritten}, {time.monotonic() - t:.1f} s")
+  summary = f"{len(replayed)} fixtures replayed, {checks} checks ({events} pinned lines), {changed} changed, {skipped} skipped{rewritten}"
+  print(f"{summary}, {time.monotonic() - t:.1f} s")
   return 0 if args.update or not changed else 1
 
 

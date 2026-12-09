@@ -31,11 +31,13 @@ def stock_frames(**overrides):
   return msg_161, msg_162
 
 
-def run_ccnc(msg_161, msg_162, cluster_alert, long_control=False):
-  out_161 = ccnc.create_ccnc_0x161(FakePacker(), FakeCAN(), 0, msg_161, False, False, False, long_control, False, False,
-                                   structs.CarControl.HUDControl(), 0, 0.0, False, False, cluster_alert,
+def run_ccnc(msg_161, msg_162, cluster_alert, long_control=False, enabled=False):
+  """The 0x161 / 0x162 frames as CcncCarController.update_ccnc builds them: one cue decision (cluster_cue) for both."""
+  cue = ccnc.cluster_cue(msg_161, enabled, long_control, cluster_alert)
+  out_161 = ccnc.create_ccnc_0x161(FakePacker(), FakeCAN(), 0, msg_161, enabled, False, False, long_control, False, False,
+                                   structs.CarControl.HUDControl(), 0, 0.0, False, False, cue,
                                    out=structs.CarState(), cc=structs.CarControl())[1]
-  out_162 = ccnc.create_ccnc_0x162(FakePacker(), FakeCAN(), msg_162, False, long_control, False, False, False, 0.0, msg_161, cluster_alert)[1]
+  out_162 = ccnc.create_ccnc_0x162(FakePacker(), FakeCAN(), msg_162, enabled, long_control, False, False, False, 0.0, cue)[1]
   return out_161, out_162
 
 
@@ -80,6 +82,17 @@ class TestCcncClusterAlert(unittest.TestCase):
       _, out_162 = run_ccnc(*stock_frames(), alert)
       for k, v in FAULT_VALUES.items():
         self.assertEqual(out_162[k], v)
+
+  def test_cue_over_a_hidden_camera_lead_departure(self):
+    # engaged with openpilot long, the camera's lead-departure alert (ALERTS_5 11) is hidden: our cue shows with its chime and vibration
+    # (R1 2026-12-09 F1: 0x162 decided on the uncleared frame and did not vibrate)
+    out_161, out_162 = run_ccnc(*stock_frames(ALERTS_5=11), ClusterAlert.green, long_control=True, enabled=True)
+    self.assertEqual((out_161["ALERTS_5"], out_161["SOUNDS_2"], out_162["VIBRATE"]), (11, 2, 1))
+    out_161, out_162 = run_ccnc(*stock_frames(ALERTS_5=11), ClusterAlert.red, long_control=True, enabled=True)
+    self.assertEqual((out_161["ALERTS_3"], out_161["SOUNDS_3"], out_161["ALERTS_5"], out_162["VIBRATE"]), (18, 5, 0, 1))
+    # not engaged the camera's alert is shown, and it owns ALERTS_5: no green cue, no vibration
+    out_161, out_162 = run_ccnc(*stock_frames(ALERTS_5=11), ClusterAlert.green, long_control=True)
+    self.assertEqual((out_161["ALERTS_5"], out_161["SOUNDS_2"], out_162["VIBRATE"]), (11, 0, 0))
 
   def test_stock_target_field_never_overwritten_in_long_and_non_long(self):
     # the stock frame decides, in long and non-long mode

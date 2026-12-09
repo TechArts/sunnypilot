@@ -121,24 +121,44 @@ def lateral_dash(lat_active, hud_control, out, msg_1b5, cc) -> dict:
 
 # ALERTS_2 values that are collision / emergency alerts in the CCNC_0x161 value table
 CCNC_COLLISION_ALERTS_2 = (7, 8, 9, 14, 21)
+ALERTS_2_TAKE_A_BREAK = 5  # "Consider taking a break": cleared with its chime on every frame we send
 ALERTS_5_LEAD_DEPARTING = 11  # "Leading vehicle is driving away": the camera's Leading Vehicle Departure Alert (and our cluster cue)
+SOUNDS_2_SINGLE_CHIME = 2
 # cluster text/chime pairs for the red/green-light cues: (alert field, text, sound field, chime)
 CCNC_CLUSTER_ALERTS = {
   "red": ("ALERTS_3", 18, "SOUNDS_3", 5),     # "Check surroundings" + single chime
-  "green": ("ALERTS_5", ALERTS_5_LEAD_DEPARTING, "SOUNDS_2", 2),   # "Leading vehicle is driving away" + single chime
+  "green": ("ALERTS_5", ALERTS_5_LEAD_DEPARTING, "SOUNDS_2", SOUNDS_2_SINGLE_CHIME),   # "Leading vehicle is driving away" + single chime
 }
 
 
 def cluster_alert_free(stock_161, cluster_alert) -> bool:
-  """True if our red/green-light cue may be shown. A stock car alert always wins: stock_161 is the camera's ORIGINAL frame (before any
-  sunnypilot suppression); the cue is skipped if its ALERTS_1 is set, a collision ALERTS_2 is showing, or the target text/chime field
-  is in use."""
+  """True if our red/green-light cue may be shown over stock_161, the camera frame it yields to (cluster_cue): the cue is skipped if its
+  ALERTS_1 is set, a collision ALERTS_2 is showing, or the target text/chime field is in use."""
   if cluster_alert not in CCNC_CLUSTER_ALERTS:
     return False
   alert_field, _, sound_field, _ = CCNC_CLUSTER_ALERTS[cluster_alert]
   if stock_161["ALERTS_1"] != 0 or stock_161["ALERTS_2"] in CCNC_COLLISION_ALERTS_2:
     return False
   return stock_161[alert_field] == 0 and stock_161[sound_field] == 0
+
+
+def lead_departure_hidden(msg_161, enabled, long_enabled) -> tuple[bool, bool]:
+  """(text hidden, chime muted) of the camera's own lead-departure alert in its frame msg_161. It does not know openpilot drives the speed: it
+  comes ~3 s into openpilot's own launch (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while
+  openpilot long is engaged. It set no sound in 11 of 11 logged onsets (LeadDepartAnalyst); a single chime with it (SOUNDS_2 2) is muted
+  too, unless a collision / emergency alert (ALERTS_1, ALERTS_2) owns it. Any other SOUNDS_2 is not its own: kept."""
+  hidden = bool(long_enabled and enabled) and msg_161["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING
+  muted = (hidden and msg_161["SOUNDS_2"] == SOUNDS_2_SINGLE_CHIME and msg_161["ALERTS_1"] == 0 and
+           msg_161["ALERTS_2"] in (0, ALERTS_2_TAKE_A_BREAK))
+  return hidden, muted
+
+
+def cluster_cue(msg_161, enabled, long_enabled, cluster_alert):
+  """The red/green-light cue this frame's 0x161 shows and its 0x162 vibrates for, or None. Decided once, on the camera's frame less the
+  lead-departure alert we hide (lead_departure_hidden), so any other stock warning wins."""
+  hidden, muted = lead_departure_hidden(msg_161, enabled, long_enabled)
+  stock = dict(msg_161, ALERTS_5=0, SOUNDS_2=0 if muted else msg_161["SOUNDS_2"]) if hidden else msg_161
+  return cluster_alert if cluster_alert_free(stock, cluster_alert) else None
 
 
 def create_ccnc_mdps(packer, CAN, mdps, lfa_alt=None):
@@ -156,11 +176,12 @@ def create_ccnc_mdps(packer, CAN, mdps, lfa_alt=None):
 
 
 def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, long_enabled, main_cruise_enabled, gas_override,
-                      hud_control, set_speed, v_ego, lead_visible, show_distance_bars, cluster_alert=None, passthrough_lat=False, camera_lfa_on=False,
+                      hud_control, set_speed, v_ego, lead_visible, show_distance_bars, cue=None, passthrough_lat=False, camera_lfa_on=False,
                       *, out, cc, msg_1b5=None):
-  """passthrough_lat: openpilot does not own the lateral axis this frame (the car's own lane-keeping nudge steers), so the camera's own dash fields for it
-  are kept as received. camera_lfa_on: the car's own LFA is on but cannot steer (openpilot steering is off and the panda blocks its lane centering): its
-  icon is shown grey, never green, while openpilot's lateral state is off. out: CarState (blind spots, speed, steering angle) and cc: CarControl
+  """cue: the red/green-light cue to show (cluster_cue, which also decides the 0x162 vibration). passthrough_lat: openpilot does not own the
+  lateral axis this frame (the car's own lane-keeping nudge steers), so the camera's own dash fields for it are kept as received.
+  camera_lfa_on: the car's own LFA is on but cannot steer (openpilot steering is off and the panda blocks its lane centering): its icon is
+  shown grey, never green, while openpilot's lateral state is off. out: CarState (blind spots, speed, steering angle) and cc: CarControl
   (openpilot's lane change) for the lane-change picture; msg_1b5: the camera's lane positions."""
   values = msg_161.copy()
 
@@ -173,22 +194,18 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
   values["DAW_ICON"] = 0
 
   # suppress consider taking a break and its chime
-  if values["ALERTS_2"] == 5:
+  if values["ALERTS_2"] == ALERTS_2_TAKE_A_BREAK:
     values.update({
       "ALERTS_2": 0,
       "SOUNDS_2": 0,
     })
 
-  stock = msg_161  # what our cue yields to: the camera's original frame, less the lead-departure alert hidden below
   if long_enabled:
-    # the camera's own lead-departure alert does not know openpilot drives the speed: it comes ~3 s into openpilot's own launch
-    # (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while openpilot is engaged.
-    if enabled and values["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING:
+    hidden, muted = lead_departure_hidden(msg_161, enabled, long_enabled)
+    if hidden:
       values["ALERTS_5"] = 0
-      stock = dict(msg_161, ALERTS_5=0)
-      if values["ALERTS_1"] == 0 and values["ALERTS_2"] == 0:  # its chime too, unless a collision / break alert owns SOUNDS_2
-        values["SOUNDS_2"] = 0
-        stock["SOUNDS_2"] = 0
+    if muted:
+      values["SOUNDS_2"] = 0
     override_blink = gas_override and frame % OVERRIDE_BLINK_FRAMES < OVERRIDE_BLINK_ON_FRAMES
     long_active = enabled and not gas_override
     hud_state = 2 if long_active else (3 if override_blink else 0) if enabled else 1 if main_cruise_enabled else 0
@@ -218,16 +235,16 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
       "TARGET_DISTANCE": target_distance if enabled else TARGET_DISTANCE_MAX,
     })
 
-  # last, after the suppressions above, but decided on the camera's original frame so any stock warning wins
-  if cluster_alert_free(stock, cluster_alert):
-    alert_field, alert, sound_field, sound = CCNC_CLUSTER_ALERTS[cluster_alert]
+  # last, after the suppressions above
+  if cue in CCNC_CLUSTER_ALERTS:
+    alert_field, alert, sound_field, sound = CCNC_CLUSTER_ALERTS[cue]
     values.update({alert_field: alert, sound_field: sound})
 
   return packer.make_can_msg("CCNC_0x161", CAN.ECAN, values)
 
 
-def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_enabled, gas_override, lead_visible, lead_distance,
-                      msg_161=None, cluster_alert=None):
+def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_enabled, gas_override, lead_visible, lead_distance, cue=None):
+  """cue: the red/green-light cue this frame's 0x161 shows (cluster_cue): the steering wheel vibrates with it."""
   values = msg_162.copy()
 
   if long_enabled:
@@ -237,7 +254,7 @@ def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_e
       "LEAD_LATERAL": 0,
     })
 
-  if msg_161 is not None and cluster_alert_free(msg_161, cluster_alert):
+  if cue in CCNC_CLUSTER_ALERTS:
     values["VIBRATE"] = 1
 
   return packer.make_can_msg("CCNC_0x162", CAN.ECAN, values)
@@ -452,14 +469,15 @@ class CcncCarController:
       passthrough_lat = not self.send_lat and not lat_active and not paused
       camera_lfa_on = bool(self.handback and self.handback.lka_window.lfa_on)
 
+      cue = cluster_cue(CS.msg_161, long_enabled_icons, self.CP.openpilotLongitudinalControl, self.cluster_alert)
       can_sends.append(create_ccnc_0x161(self.packer, self.CAN, self.frame, CS.msg_161, long_enabled_icons, lat_active, paused,
                                          self.CP.openpilotLongitudinalControl, self.main_shown(CS), CC.cruiseControl.override,
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
-                                         self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, self.cluster_alert,
+                                         self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, cue,
                                          passthrough_lat, camera_lfa_on, out=CS.out, cc=CC, msg_1b5=CS.msg_1b5))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
                                          self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,
-                                         self.lead_distance_filter.x, CS.msg_161, self.cluster_alert))
+                                         self.lead_distance_filter.x, cue))
 
     return can_sends
 
