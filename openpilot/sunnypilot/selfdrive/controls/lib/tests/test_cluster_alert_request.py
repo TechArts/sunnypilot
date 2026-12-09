@@ -4,8 +4,10 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import unittest
 from types import SimpleNamespace
 
+from opendbc.sunnypilot.car.hyundai.cluster_alert import ClusterAlertCarController
 from openpilot.cereal import custom
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import fired_e2e_alert
 
@@ -22,7 +24,7 @@ class FakeSM:
     return self._plan
 
 
-class TestClusterAlertRequest:
+class TestClusterAlertRequest(unittest.TestCase):
   def test_red(self):
     assert fired_e2e_alert(FakeSM(red=True)) == ClusterAlert.red
 
@@ -38,3 +40,11 @@ class TestClusterAlertRequest:
 
   def test_red_wins_over_green(self):
     assert fired_e2e_alert(FakeSM(red=True, green=True)) == ClusterAlert.red
+
+  def test_car_controller_latches_the_published_message(self):
+    # card hands the carControlSP reader itself to CI.apply (no conversion to the opendbc struct), so the latch compares capnp enums
+    for name, sm in (("red", FakeSM(red=True)), ("green", FakeSM(lead_depart=True)), ("none", FakeSM())):
+      cc_sp = custom.CarControlSP.new_message(clusterAlert=fired_e2e_alert(sm)).as_reader()
+      ctrl = ClusterAlertCarController()
+      ctrl.update_cluster_alert(cc_sp, 100)
+      assert ctrl.cluster_alert == name

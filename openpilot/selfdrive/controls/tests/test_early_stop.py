@@ -1,3 +1,5 @@
+import unittest
+
 import numpy as np
 
 from opendbc.car.honda.interface import CarInterface as HondaInterface
@@ -56,7 +58,7 @@ def lead(present=False, v_lead=0.0, d_rel=6.0):
   return ld
 
 
-class TestEarlyStopRule:
+class TestEarlyStopRule(unittest.TestCase):
   def test_crawl_plan_stops(self):
     assert early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead())
 
@@ -149,7 +151,7 @@ def _step(planner, v_ego, model, ld=None, a_ego=-0.2, long_control_state=LongCtr
   return planner.output_should_stop
 
 
-class TestEarlyStopPlanner:
+class TestEarlyStopPlanner(unittest.TestCase):
   def test_gv70_enters_stopping_on_crawl(self):
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))

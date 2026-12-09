@@ -319,18 +319,19 @@ class LongitudinalMpc:
       lead_xv = self.integrate_lead(x_lead, v_lead, a_lead_traj)
 
       # GV70 fork: while a radar lead brakes, per step the more pessimistic of the fused and the radar trajectory, blended in from
-      # LEAD_BRAKING_ACCEL (upstream blends toward it only when the radar asks LEAD_FALLBACK_RANGE m/s^2). On the GV70's drives the model
-      # under-predicts a braking lead (median -1.0 vs the radar's -1.4 m/s^2) and braked late (2026-12-03, route da 14:44: -0.95 where the
-      # radar trajectory asks -2.6). A lead pulling away keeps upstream's rule: there the radar trajectory, its accel fading, would hold back
-      # the launch by 1-2.5 s. A vision-only lead's accel is the model's own, so it keeps upstream's rule too.
+      # LEAD_BRAKING_ACCEL (upstream blends toward it only when the lead, braking at its measured rate, stops inside ego's
+      # LEAD_FALLBACK_RANGE stopping distance). On the GV70's drives the model under-predicts a braking lead (median -1.0 vs the radar's
+      # -1.4 m/s^2) and braked late (2026-12-03, route da 14:44: -0.95 where the radar trajectory asks -2.6). A lead pulling away keeps
+      # upstream's rule: there the radar trajectory, its accel fading, would hold back the launch by 1-2.5 s. A vision-only lead's accel
+      # is the model's own, so it keeps upstream's rule too.
       x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
       x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
       pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
 
       # smoothly fall back to the more pessimistic radar trajectory when radar requires hard braking
-      x_obs_radar = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1], brake=-ACCEL_MIN)
-      a_req = v_ego**2 / (2. * max(np.min(x_obs_radar) - STOP_DISTANCE, 0.5))
-      w = np.interp(a_req, LEAD_FALLBACK_RANGE, [0.0, 1.0])
+      x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], brake=max(-ACCEL_MIN, -a_lead))
+      d_hi, d_lo = (STOP_DISTANCE + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
+      w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
       if radar_lead.radar:
         w = max(w, float(np.interp(a_lead, LEAD_BRAKING_ACCEL, [1.0, 0.0])))
       return (1.0 - w) * lead_xv + w * pessimistic

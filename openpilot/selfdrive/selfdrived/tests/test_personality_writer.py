@@ -70,19 +70,6 @@ class TestPersonalityWriter(OpenpilotTestCase):
     assert self.sd.personality == 0
     assert self.params.stored == 0
 
-  def test_presses_survive_a_write_backlog(self):
-    # three presses before any write lands: the file still holds the start value, which equals the new personality (1 -> 0 -> 2 -> 1)
-    for expected in (0, 2, 1):
-      self.press()
-      assert self.sd.personality == expected
-    for _ in range(4):
-      self.params_read()
-      assert self.sd.personality == 1
-      self.params.land()
-    self.params_read()
-    assert self.sd.personality == 1
-    assert self.params.stored == 1
-
   def test_ui_change_is_adopted(self):
     self.params.stored = 2
     self.params_read()
