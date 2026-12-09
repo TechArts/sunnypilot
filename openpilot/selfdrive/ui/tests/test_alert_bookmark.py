@@ -1,3 +1,5 @@
+import unittest
+
 from openpilot.selfdrive.ui.sunnypilot.alert_bookmark import publish_alert_bookmark
 from openpilot.sunnypilot.selfdrive.controls.lib.tests.test_cluster_alert_request import FakeSM
 
@@ -10,7 +12,7 @@ class FakePM:
     self.sent.append(service)
 
 
-class TestAlertBookmark:
+class TestAlertBookmark(unittest.TestCase):
   def test_each_alert_sends_user_bookmark_through_the_given_publisher(self):
     for kw in ({'red': True}, {'green': True}, {'lead_depart': True}):
       pm = FakePM()

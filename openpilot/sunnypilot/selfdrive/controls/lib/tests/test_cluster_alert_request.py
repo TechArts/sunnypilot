@@ -4,6 +4,7 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import unittest
 from types import SimpleNamespace
 
 from opendbc.sunnypilot.car.hyundai.cluster_alert import ClusterAlertCarController
@@ -23,7 +24,7 @@ class FakeSM:
     return self._plan
 
 
-class TestClusterAlertRequest:
+class TestClusterAlertRequest(unittest.TestCase):
   def test_red(self):
     assert fired_e2e_alert(FakeSM(red=True)) == ClusterAlert.red
 
