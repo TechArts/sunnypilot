@@ -590,6 +590,31 @@ def plannerd(name: str) -> list[str]:
   return _planner_lines(planner_frames(name, with_map=True))
 
 
+def fault(name: str) -> list[str]:
+  """The recorded accFaulted / canError / canBusMissing selfdrived would still raise with the shutdown filter
+  (helpers.ShutdownFaultFilter), stepped per carState on the latest onroadEvents and pandaStates: a line per change of the kept faults,
+  "m:ss <fault,...|none> gear <gear> v <vEgo>"."""
+  from openpilot.cereal import log
+  from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter
+  names = {v: k for k, v in log.OnroadEvent.EventName.schema.enumerants.items()}
+  f = ShutdownFaultFilter()
+  out, prev, recorded, pandas = [], (), [], []
+  for t, w, msg in fixtures.events(name):
+    if w == "onroadEvents":
+      recorded = [e.name.raw for e in msg]
+    elif w == "pandaStates":
+      pandas = msg
+    elif w == "carState":
+      ev = SimpleNamespace(names=list(recorded))
+      ev.remove = ev.names.remove
+      f.update(ev, msg.gearShifter, pandas)
+      kept = tuple(sorted(names[e] for e in ev.names if e in f.FAULTS))
+      if kept != prev:
+        out.append(f"{fmt(t)} {','.join(kept) or 'none'} gear {msg.gearShifter} v {msg.vEgo:.2f}")
+        prev = kept
+  return out
+
+
 def _channel(channel: str):
   def replay(name: str) -> list[str]:
     return list(getattr(_sim(name), channel))
@@ -613,6 +638,7 @@ REPLAYS = {
   "light": _channel("light"),
   "planner": planner,
   "plannerd": plannerd,
+  "fault": fault,
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -629,6 +655,8 @@ def applicable(name: str) -> list[str]:
     out += ["vote", "over_speed"]
   if name.startswith(FOLLOW):
     out += ["follow", "follow_alert"]
+  if name.startswith("fault_"):
+    out.append("fault")
   if name.startswith(E2E):
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):

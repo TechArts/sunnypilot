@@ -682,6 +682,70 @@
    "5:32.76 a +0.0 cruise v 6.02"
   ]
  },
+ "fault_101_3747": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_104_1453": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_107_3326": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_10c_3146": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_f7_1156": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_f8_3058": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_fa_1212": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "fault_fd_1145": {
+  "fault": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
  "gasrelease_91_2803": {
   "early_stop": [],
   "planner": [
