@@ -184,6 +184,8 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
     # (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while openpilot is engaged.
     if enabled and values["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING:
       values["ALERTS_5"] = 0
+      if values["ALERTS_2"] == 0:  # its chime too, unless an ALERTS_2 alert (collision, break) owns SOUNDS_2
+        values["SOUNDS_2"] = 0
     override_blink = gas_override and frame % OVERRIDE_BLINK_FRAMES < OVERRIDE_BLINK_ON_FRAMES
     long_active = enabled and not gas_override
     hud_state = 2 if long_active else (3 if override_blink else 0) if enabled else 1 if main_cruise_enabled else 0

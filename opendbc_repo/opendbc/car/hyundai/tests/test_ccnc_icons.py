@@ -83,6 +83,13 @@ class TestDashStates(unittest.TestCase):
     self.assertEqual(self._icons(enabled=True)["ALERTS_5"], 0)
     self.assertEqual(self._icons(enabled=False)["ALERTS_5"], 11)
 
+  def test_camera_lead_departure_chime_muted_only_while_engaged(self):
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, SOUNDS_2=2)
+    self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 0)
+    self.assertEqual(self._icons(enabled=False)["SOUNDS_2"], 2)
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, ALERTS_2=7, SOUNDS_2=2)  # a collision alert owns the sound: kept
+    self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 2)
+
 
 def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None, cc=None):
   """The 0x161 frame create_ccnc_0x161 builds (openpilot long, main cruise on, not engaged)."""
