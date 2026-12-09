@@ -89,6 +89,17 @@ class TestDashStates(unittest.TestCase):
     self.assertEqual(self._icons(enabled=False)["SOUNDS_2"], 2)
     self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, ALERTS_2=7, SOUNDS_2=2)  # a collision alert owns the sound: kept
     self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 2)
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11, ALERTS_1=11, SOUNDS_2=2)  # emergency braking graphic: kept
+    self.assertEqual(self._icons(enabled=True)["SOUNDS_2"], 2)
+
+  def test_our_green_cue_still_shows_over_a_hidden_camera_lead_departure(self):
+    fingerprint = gen_empty_fingerprint()
+    hud = structs.CarControl.HUDControl(leadDistanceBars=2)
+    msg = create_ccnc_0x161(CANPacker(DBC_NAME), CanBus(None, fingerprint), 5, dict(_defaults("CCNC_0x161"), ALERTS_5=11), True, True, False,
+                            True, True, False, hud, 62, 0.0, False, False, "green", out=structs.CarState(), cc=structs.CarControl())
+    parser = CANParser(DBC_NAME, [("CCNC_0x161", 0)], msg[2])
+    parser.update([(0, [msg])])
+    self.assertEqual((parser.vl["CCNC_0x161"]["ALERTS_5"], parser.vl["CCNC_0x161"]["SOUNDS_2"]), (11, 2))
 
 
 def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None, cc=None):

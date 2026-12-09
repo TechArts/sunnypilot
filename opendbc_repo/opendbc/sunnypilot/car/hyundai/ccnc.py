@@ -184,7 +184,7 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
     # (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while openpilot is engaged.
     if enabled and values["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING:
       values["ALERTS_5"] = 0
-      if values["ALERTS_2"] == 0:  # its chime too, unless an ALERTS_2 alert (collision, break) owns SOUNDS_2
+      if values["ALERTS_1"] == 0 and values["ALERTS_2"] == 0:  # its chime too, unless a collision / break alert owns SOUNDS_2
         values["SOUNDS_2"] = 0
     override_blink = gas_override and frame % OVERRIDE_BLINK_FRAMES < OVERRIDE_BLINK_ON_FRAMES
     long_active = enabled and not gas_override
@@ -216,7 +216,7 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
     })
 
   # last, after the suppressions above, but decided on the camera's original frame so any stock warning wins
-  if cluster_alert_free(msg_161, cluster_alert):
+  if cluster_alert_free(values, cluster_alert):  # the frame as sent: a camera alert hidden above leaves its field free for our cue
     alert_field, alert, sound_field, sound = CCNC_CLUSTER_ALERTS[cluster_alert]
     values.update({alert_field: alert, sound_field: sound})
 

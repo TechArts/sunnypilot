@@ -50,6 +50,7 @@ class OverSpeedAlert:
     self.limit = 0.
     self.fired_limit = 0.  # the limit the last chime was for
     self.since_drop = self.grace_frames  # frames since the last big limit drop (none yet)
+    self.last_limit = 0.
 
   def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool, a_ego: float = 0.) -> bool:
     """Advance one frame (margin 0 = off). Returns True on the frame the alert fires."""
@@ -58,8 +59,10 @@ class OverSpeedAlert:
       return False
 
     if speed_limit <= 0. or abs(speed_limit - self.limit) > LIMIT_CHANGE_EPS:
-      if self.limit > 0. and speed_limit > 0. and self.limit - speed_limit >= RAMP_DROP_MS:
+      if self.last_limit > 0. and speed_limit > 0. and self.last_limit - speed_limit >= RAMP_DROP_MS:
         self.since_drop = 0
+      if speed_limit > 0.:
+        self.last_limit = speed_limit  # the last known limit: 65 -> none -> 35 is a drop too
       self.hold_timer = 0
       self.limit = max(speed_limit, 0.)
       if self.fired and 0. < speed_limit < self.fired_limit - LIMIT_CHANGE_EPS:

@@ -8,7 +8,7 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
 PLANNER_SERVICES = ("carState", "carControl", "controlsState", "radarState", "modelV2", "selfdriveState", "vehicleParameters", "carStateSP",
-                    "liveMapDataSP", "gpsLocation")
+                    "liveMapDataSP", "gpsLocation", "selfdriveStateSP")
 
 
 class FakeSubMaster(dict):
