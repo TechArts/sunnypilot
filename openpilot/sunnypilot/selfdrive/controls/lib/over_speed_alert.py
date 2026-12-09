@@ -16,6 +16,9 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 # Audible over-speed alert: one chime when the car is faster than the resolved speed limit plus a margin.
 # Independent of cruise state; alert only. The timings are DriverProfile.over_speed (driver_profile.py).
 LIMIT_CHANGE_EPS = 0.05  # m/s, a different limit
+RAMP_DROP_MS = 10 * CV.MPH_TO_MS  # a limit this much lower than the last one: an exit or ramp, the driver needs time to slow down
+RAMP_GRACE_S = 15.               # after such a drop, the hold pauses while the driver is slowing down
+RAMP_SLOWING_ACCEL = -0.5        # m/s^2: slowing down (same as red_light.not_slowing_accel_mps2)
 
 
 def over_speed_margin_ms(margin: int, is_metric: bool) -> float:
@@ -37,6 +40,7 @@ class OverSpeedAlert:
                dt: float = DT_MDL):
     self.hold_frames = round(hold_time / dt)
     self.rearm_frames = round(rearm_time / dt)
+    self.grace_frames = round(RAMP_GRACE_S / dt)
     self.reset()
 
   def reset(self) -> None:
@@ -45,14 +49,17 @@ class OverSpeedAlert:
     self.clear_timer = 0
     self.limit = 0.
     self.fired_limit = 0.  # the limit the last chime was for
+    self.since_drop = self.grace_frames  # frames since the last big limit drop (none yet)
 
-  def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool) -> bool:
+  def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool, a_ego: float = 0.) -> bool:
     """Advance one frame (margin 0 = off). Returns True on the frame the alert fires."""
     if margin <= 0:
       self.reset()
       return False
 
     if speed_limit <= 0. or abs(speed_limit - self.limit) > LIMIT_CHANGE_EPS:
+      if self.limit > 0. and speed_limit > 0. and self.limit - speed_limit >= RAMP_DROP_MS:
+        self.since_drop = 0
       self.hold_timer = 0
       self.limit = max(speed_limit, 0.)
       if self.fired and 0. < speed_limit < self.fired_limit - LIMIT_CHANGE_EPS:
@@ -60,8 +67,13 @@ class OverSpeedAlert:
         self.clear_timer = 0
 
     over = over_speed(v_ego, speed_limit, over_speed_margin_ms(margin, is_metric))
+    slowing_after_drop = self.since_drop < self.grace_frames and a_ego < RAMP_SLOWING_ACCEL
+    self.since_drop += 1
     if not self.fired:
-      self.hold_timer = self.hold_timer + 1 if over else 0
+      if not over:
+        self.hold_timer = 0
+      elif not slowing_after_drop:  # paused, not reset: still over once the driver stops slowing -> chimes then
+        self.hold_timer += 1
       if self.hold_timer >= self.hold_frames:
         self.fired = True
         self.fired_limit = speed_limit
@@ -125,6 +137,7 @@ class OverSpeedAlertHelper:
       self.follow_offset_in_force = follow_offset
     elif self.follow_offset_in_force is not None:
       follow_offset = self.follow_offset_in_force
-    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric)
+    self.over_speed_alert = self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric,
+                                            sm['carState'].aEgo)
     if self.over_speed_alert:
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)
