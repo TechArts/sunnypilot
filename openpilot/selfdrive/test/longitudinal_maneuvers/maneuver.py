@@ -2,17 +2,15 @@ import numpy as np
 
 from opendbc.car.honda.interface import CarInterface
 from opendbc.car.honda.values import CAR
-from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 from opendbc.car.structs import car
 from openpilot.cereal import custom, log
 from openpilot.common.constants import CV
-from openpilot.common.realtime import DT_CTRL, DT_MDL
-from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
+from openpilot.common.realtime import DT_MDL
+from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import FakeSubMaster
 from openpilot.selfdrive.controls.radard import KalmanParams, RADAR_TO_CAMERA, Track
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 LEAD_STEPS = (np.asarray(ModelConstants.LEAD_T_IDXS) / DT_MDL).astype(int)
 
@@ -35,17 +33,6 @@ class Maneuver:
     # eval
     self.ensure_start = kwargs.get("ensure_start", False)
 
-    # fork (GV70 closed-loop studies): car "gv70" is the GV70 as card detects it (its aEgo reaches the planner), with the driver profile;
-    # use_long_control runs the real LongControl on the plan as controlsd does; the car then delivers actuator_delivery x the requested
-    # decel (accel passes through) with a first-order lag of actuator_lag s; model_lead_now: the model predicts the lead at its current
-    # speed instead of its scripted future (a model that cannot see a stopped car start or stop again). Defaults: upstream's.
-    self.car = kwargs.get("car", "honda")
-    self.profile = kwargs.get("profile", DEFAULT_PROFILE)
-    self.use_long_control = kwargs.get("use_long_control", False)
-    self.actuator_delivery = kwargs.get("actuator_delivery", 1.0)
-    self.actuator_lag = kwargs.get("actuator_lag", 0.0)
-    self.model_lead_now = kwargs.get("model_lead_now", False)
-
     # perception
     self.lead_relevancy = kwargs.get("lead_relevancy", False)
     self.only_lead2 = kwargs.get("only_lead2", False)
@@ -61,8 +48,6 @@ class Maneuver:
     self.v_ego = np.zeros_like(self.t)
     self.a_ego = np.zeros_like(self.t)
     self.v_ego[0] = initial_v_ego
-    self.a_req = np.zeros_like(self.t)  # the requested accel (LongControl's output with use_long_control, else the plan's)
-    self.v_planner = np.zeros_like(self.t)  # the planner's v_desired filter
 
     # lead state, known in advance
     # extend so we can populate fake model predicted traj
@@ -97,13 +82,9 @@ class Maneuver:
     model = log.ModelDataV2()
     future = i + LEAD_STEPS
     camera_x = self.x_ego[i] - RADAR_TO_CAMERA
-    if self.model_lead_now:
-      future_x = (self.x_lead[i] - camera_x + v_lead * np.asarray(ModelConstants.LEAD_T_IDXS)).tolist()
-      future_v, future_a = [v_lead] * len(LEAD_STEPS), [0.0] * len(LEAD_STEPS)
-    else:
-      future_x = (self.x_lead[i] + (self.model_x_lead[future] - self.model_x_lead[i]) - camera_x).tolist()
-      future_v = self.model_v_lead[future].tolist()
-      future_a = self.model_a_lead[future].tolist()
+    future_x = (self.x_lead[i] + (self.model_x_lead[future] - self.model_x_lead[i]) - camera_x).tolist()
+    future_v = self.model_v_lead[future].tolist()
+    future_a = self.model_a_lead[future].tolist()
     for j, model_lead in enumerate(model.init('leadsV3', len(ModelConstants.LEAD_T_OFFSETS))):
       model_lead.prob = 0.0 if self.only_lead2 and j != 1 else prob
       model_lead.probTime = ModelConstants.LEAD_T_OFFSETS[j]
@@ -117,8 +98,7 @@ class Maneuver:
     return {
       'radarState': radar,
       'modelV2': model,
-      'carState': car.CarState(vEgo=v_ego, aEgo=float(self.a_ego[i]) if self.car == "gv70" else 0., standstill=v_ego < 0.01,
-                               vCruise=float(self.v_cruise[i] * CV.MS_TO_KPH)),
+      'carState': car.CarState(vEgo=v_ego, standstill=v_ego < 0.01, vCruise=float(self.v_cruise[i] * CV.MS_TO_KPH)),
       'controlsState': log.ControlsState(longControlState=LongCtrlState.pid if self.enabled else LongCtrlState.off, forceDecel=self.force_decel),
       'selfdriveState': log.SelfdriveState(personality=self.personality),
       'vehicleParameters': log.VehicleParameters(),
@@ -129,36 +109,21 @@ class Maneuver:
     }
 
   def _step(self, i):
-    self.planner.update(FakeSubMaster(self._make_messages(i)))
-    a_req = self.planner.output_a_target
-    if self.use_long_control:
-      CS = car.CarState(vEgo=float(self.v_ego[i]), aEgo=float(self.a_ego[i]), standstill=bool(self.v_ego[i] < 0.01))
-      for _ in range(round(DT_MDL / DT_CTRL)):  # controlsd runs at 100 Hz, the planner at 20 Hz
-        a_req = self.long_control.update(True, CS, self.planner.output_a_target, self.planner.output_should_stop, (ACCEL_MIN, ACCEL_MAX))
-    elif self.planner.output_should_stop:
-      a_req = min(-0.5, a_req)
-    a_ego = a_req * self.actuator_delivery if a_req < 0. else a_req
-    if self.actuator_lag > 0.:
-      a_ego = self.a_ego[i] + (a_ego - self.a_ego[i]) * DT_MDL / (self.actuator_lag + DT_MDL)
+    self.planner.update(FakeSubMaster(self._make_messages(i)))  # the fork's planner reads SubMaster fields (alive, recv_time)
+    a_ego = self.planner.output_a_target
+    if self.planner.output_should_stop:
+      a_ego = min(-0.5, a_ego)
     v_ego = self.v_ego[i] + a_ego * DT_MDL
     if v_ego <= 0.:
       v_ego = a_ego = 0.
     self.v_ego[i + 1] = v_ego
     self.a_ego[i + 1] = a_ego
     self.x_ego[i + 1] = self.x_ego[i] + v_ego * DT_MDL
-    self.a_req[i + 1] = a_req
-    self.v_planner[i + 1] = self.planner.v_desired_filter.x
 
   def evaluate(self):
-    if self.car == "gv70":
-      from opendbc.car.hyundai.tests.gv70 import car_params
-      CP, CP_SP = car_params()
-    else:
-      CP = CarInterface.get_non_essential_params(CAR.HONDA_CIVIC)
-      CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.HONDA_CIVIC)
-    self.planner = LongitudinalPlanner(CP, CP_SP, init_v=self.v_ego[0], profile=self.profile)
-    if self.use_long_control:
-      self.long_control = LongControl(CP, CP_SP)
+    CP = CarInterface.get_non_essential_params(CAR.HONDA_CIVIC)
+    CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.HONDA_CIVIC)
+    self.planner = LongitudinalPlanner(CP, CP_SP, init_v=self.v_ego[0])
     self.track = Track(0, float(self.v_lead[0]), KalmanParams(DT_MDL))
     for i in range(len(self.t) - 1):
       self._step(i)
