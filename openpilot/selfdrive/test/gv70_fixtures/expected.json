@@ -2402,14 +2402,6 @@
    "8:47.06 lead_depart chime vLead 1.02 dRel 5.6"
   ]
  },
- "mainlong_98_0137": {
-  "main_alert": []
- },
- "mainlong_9a_0013": {
-  "main_alert": [
-   "0:11.94 MAIN not accepted: Cruise stayed off: press MAIN again once moving"
-  ]
- },
  "mainlong_ab_0115": {
   "follow": [
    "1:15.56 follow +5 set 45 limit 40",
