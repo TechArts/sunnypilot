@@ -111,6 +111,288 @@
    "6:41.34 a +0.0 stop e2e v 0.45"
   ]
  },
+ "cruisebtn_101_3358": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [],
+  "set_speed": [
+   "33:50.02 set 75 off",
+   "33:58.53 set 75 engaged",
+   "33:59.38 set 72 engaged",
+   "33:59.64 set 69 engaged",
+   "33:59.96 set 66 engaged",
+   "34:00.24 set 63 engaged",
+   "34:00.64 set 60 engaged",
+   "34:01.00 set 57 engaged",
+   "34:01.38 set 54 engaged",
+   "34:01.86 set 51 engaged",
+   "34:02.48 set 48 engaged",
+   "34:03.80 set 45 engaged",
+   "34:05.32 set 42 engaged",
+   "34:12.49 set 42 off"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_103_1300": {
+  "follow": [
+   "13:00.16 follow +5 set 30 limit 25"
+  ],
+  "follow_alert": [
+   "13:00.22 Following the speed limit +5 mph"
+  ],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [],
+  "set_speed": [
+   "12:55.02 set none off",
+   "13:00.16 set 30 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_106_4257": {
+  "follow": [
+   "42:31.83 follow +10 set 50 limit 40",
+   "42:57.23 follow +7 set 47 limit 40"
+  ],
+  "follow_alert": [
+   "42:31.93 Following the speed limit +10 mph",
+   "42:57.26 Following the speed limit +7 mph"
+  ],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [
+   "42:35.60 map hold on 173 m v 21.06",
+   "42:40.05 map hold off v 21.31",
+   "42:53.50 map hold on 190 m v 22.09",
+   "42:58.35 map hold off v 21.95"
+  ],
+  "set_speed": [
+   "42:27.02 set none off",
+   "42:31.83 set 50 engaged",
+   "42:57.23 set 47 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_107_1128": {
+  "follow": [
+   "11:34.49 follow +7 set 47 limit 40"
+  ],
+  "follow_alert": [
+   "11:34.50 Following the speed limit +7 mph"
+  ],
+  "guard": [],
+  "main_alert": [
+   "11:33.09 MAIN not accepted: Cruise stayed off: press MAIN again"
+  ],
+  "map_hold": [
+   "11:38.39 map hold on 59 m v 12.11",
+   "11:44.24 map hold off v 4.46"
+  ],
+  "set_speed": [
+   "11:23.06 set 30 off",
+   "11:28.33 set none off",
+   "11:34.49 set 47 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "11:30.14 yellow brake on amber 179 m accel -0.73 v 16.04",
+   "11:31.74 yellow brake on red 153 m accel -0.81 v 15.59",
+   "11:32.34 yellow brake on amber 144 m accel -0.83 v 15.34",
+   "11:34.59 yellow brake on red 111 m accel -0.98 v 14.56",
+   "11:43.09 yellow brake on amber 15 m accel -1.48 v 6.04",
+   "11:43.64 yellow brake off v 5.31"
+  ]
+ },
+ "cruisebtn_10c_1850": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "main_alert": [
+   "18:51.01 MAIN not accepted: Cruise stayed off: press MAIN again once moving"
+  ],
+  "map_hold": [],
+  "set_speed": [
+   "18:45.01 set none off",
+   "18:56.30 set 20 engaged",
+   "19:01.39 set 23 engaged",
+   "19:02.05 set 26 engaged",
+   "19:02.29 set 29 engaged",
+   "19:02.59 set 32 engaged",
+   "19:02.85 set 35 engaged",
+   "19:03.05 set 38 engaged",
+   "19:03.25 set 41 engaged",
+   "19:03.49 set 44 engaged",
+   "19:03.73 set 47 engaged",
+   "19:03.99 set 50 engaged",
+   "19:04.29 set 53 engaged",
+   "19:04.57 set 56 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_f5_0113": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [
+   "1:21.07 guard hold on v 0.28"
+  ],
+  "main_alert": [],
+  "map_hold": [
+   "1:10.12 map hold on 81 m v 14.25",
+   "1:11.72 map hold off v 12.12",
+   "1:12.02 map hold on 56 m v 11.74",
+   "1:16.82 map hold off v 6.33"
+  ],
+  "set_speed": [
+   "1:03.04 set 20 engaged",
+   "1:09.66 set 20 off",
+   "1:13.33 set 20 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "1:21.07 would hold on light none crossing 0.0 s"
+  ],
+  "yellow": [
+   "1:06.97 yellow brake on amber 129 m accel -1.03 v 16.12",
+   "1:07.77 yellow brake on red 116 m accel -1.09 v 15.70",
+   "1:15.22 yellow brake on amber 22 m accel -2.11 v 8.99",
+   "1:16.27 yellow brake off v 7.37"
+  ]
+ },
+ "cruisebtn_f5_0140": {
+  "follow": [
+   "1:40.72 follow +10 set 50 limit 40"
+  ],
+  "follow_alert": [
+   "1:40.79 Following the speed limit +10 mph"
+  ],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [
+   "1:48.72 map hold on 160 m v 20.21",
+   "1:53.17 map hold off v 20.10"
+  ],
+  "set_speed": [
+   "1:33.04 set 20 engaged",
+   "1:37.70 set none engaged",
+   "1:37.72 set none off",
+   "1:40.72 set 50 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_f5_6121": {
+  "follow": [
+   "59:25.76 follow +5 set 30 limit 25",
+   "59:35.41 follow off",
+   "61:21.21 follow +10 set 50 limit 40"
+  ],
+  "follow_alert": [
+   "59:25.81 Following the speed limit +5 mph",
+   "61:21.25 Following the speed limit +10 mph"
+  ],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [],
+  "set_speed": [
+   "59:24.03 set 30 off",
+   "59:25.74 set 30 engaged",
+   "59:35.41 set 30 off",
+   "61:21.21 set 50 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cruisebtn_f6_1126": {
+  "follow": [
+   "11:01.02 follow +10 set 50 limit 40",
+   "11:05.96 follow +10 set 45 limit 35",
+   "11:07.27 follow off",
+   "11:26.27 follow +15 set 80 limit 65"
+  ],
+  "follow_alert": [
+   "11:26.32 Following the speed limit +15 mph"
+  ],
+  "guard": [],
+  "main_alert": [],
+  "map_hold": [
+   "11:03.36 map hold on 109 m v 16.58",
+   "11:03.91 map hold off v 16.66",
+   "11:03.96 map hold on 98 m v 16.65",
+   "11:07.66 map hold off v 14.94"
+  ],
+  "set_speed": [
+   "11:01.02 set 50 engaged",
+   "11:05.96 set 45 engaged",
+   "11:07.27 set 45 off",
+   "11:26.27 set 80 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "11:01.76 yellow brake on amber 135 m accel -0.95 v 15.84",
+   "11:02.96 yellow brake off v 16.44",
+   "11:05.96 yellow brake on red 66 m accel -1.95 v 15.70",
+   "11:07.16 yellow brake off v 15.25"
+  ]
+ },
+ "cruisebtn_f6_3144": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "main_alert": [
+   "32:03.62 MAIN not accepted: Cruise stayed off: press MAIN again once moving",
+   "32:07.52 MAIN not accepted: Cruise stayed off: press MAIN again once moving",
+   "32:12.24 MAIN not accepted: Cruise stayed off: press MAIN again once moving",
+   "32:14.74 MAIN not accepted: Cruise stayed off: press MAIN again once moving",
+   "32:16.16 MAIN not accepted: Cruise stayed off: press MAIN again once moving"
+  ],
+  "map_hold": [
+   "31:37.08 map hold on 45 m v 13.51",
+   "31:37.93 map hold off v 13.70",
+   "31:52.07 map hold on 77 m v 13.87",
+   "31:55.63 map hold off v 12.68"
+  ],
+  "set_speed": [
+   "31:37.04 set 79 off",
+   "31:44.94 set none off",
+   "32:21.84 set 20 engaged",
+   "32:23.36 set 23 engaged",
+   "32:24.26 set 26 engaged",
+   "32:24.66 set 29 engaged",
+   "32:25.00 set 32 engaged",
+   "32:25.29 set 35 engaged",
+   "32:25.56 set 38 engaged",
+   "32:25.84 set 41 engaged",
+   "32:26.80 set 44 engaged"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "32:03.48 would hold on light red crossing 99.0 s",
+   "32:15.72 would hold off v -0.00",
+   "32:17.97 would hold on light green crossing 0.0 s",
+   "32:18.42 would hold off v 0.31",
+   "32:18.42 cross alarm on v 0.31 a 1.33",
+   "32:18.63 cross alarm off v 0.76 a 2.05",
+   "32:19.93 cross alarm on v 3.43 a 2.41",
+   "32:20.38 cross alarm off v 4.51 a 2.38"
+  ],
+  "yellow": [
+   "32:27.52 yellow brake on amber 134 m accel -0.85 v 14.96"
+  ]
+ },
  "cue_107_2828": {
   "early_stop": [],
   "guard": [],
@@ -2103,7 +2385,8 @@
   ],
   "follow_alert": [
    "1:15.62 Following the speed limit +5 mph"
-  ]
+  ],
+  "main_alert": []
  },
  "mainlong_ab_0543": {
   "follow": [
@@ -2114,7 +2397,8 @@
   ],
   "follow_alert": [
    "5:47.86 Following the speed limit +5 mph"
-  ]
+  ],
+  "main_alert": []
  },
  "mainlong_b2_1726": {
   "follow": [
@@ -2122,6 +2406,9 @@
   ],
   "follow_alert": [
    "17:31.87 Following the speed limit +5 mph"
+  ],
+  "main_alert": [
+   "17:27.00 MAIN not accepted: Cruise stayed off: press MAIN again"
   ]
  },
  "mainlong_b3_0322": {
@@ -2130,6 +2417,9 @@
   ],
   "follow_alert": [
    "3:32.03 Following the speed limit +5 mph"
+  ],
+  "main_alert": [
+   "3:23.49 MAIN not accepted: Cruise stayed off: press MAIN again"
   ]
  },
  "mainlong_b5_0256": {
@@ -2138,7 +2428,8 @@
   ],
   "follow_alert": [
    "2:57.06 Following the speed limit +11 mph"
-  ]
+  ],
+  "main_alert": []
  },
  "navdrop_84_4751": {
   "over_speed": [],

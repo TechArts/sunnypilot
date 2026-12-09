@@ -392,6 +392,7 @@ struct OnroadEventSP @0xda96579883444c35 {
     speedLimitSchoolZoneDEPRECATED @31;
     waitForGreenHold @32;
     waitForGreenPrompt @33;
+    mainNotAccepted @34;  # a MAIN press with cruise main off that the camera dropped (selfdrived MainNotAccepted)
   }
 }
 

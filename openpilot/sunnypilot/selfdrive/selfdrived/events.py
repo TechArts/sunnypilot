@@ -88,6 +88,18 @@ def speed_limit_follow_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.
   return Alert(text, "", AlertStatus.normal, AlertSize.small, Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleHigh, 3.)
 
 
+# m/s: at a stop the camera dropped MAIN up to 5 times in a row (f6 32:02.6-32:15.2, 10c 18:50.0); the next press while moving was accepted
+# (f6 32:21.8 at 17 mph, 107 11:34.3)
+MAIN_RETRY_MOVING_SPEED = 1.0
+
+
+def main_not_accepted_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # held by MainNotAccepted (up to 3 s, ended by cruise main coming on or a newer press): one prompt sound when it starts
+  retry = "press MAIN again once moving" if CS.vEgo < MAIN_RETRY_MOVING_SPEED else "press MAIN again"
+  return Alert("MAIN not accepted", f"Cruise stayed off: {retry}", AlertStatus.userPrompt, AlertSize.mid, Priority.MID, VisualAlert.none,
+               AudibleAlert.prompt, .2)
+
+
 class EventsSP(EventsBase):
   def __init__(self):
     super().__init__()
@@ -278,6 +290,10 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "RES+ or gas to go",
       AlertStatus.userPrompt, AlertSize.mid,
       Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.mainNotAccepted: {
+    ET.PERMANENT: main_not_accepted_alert,
   },
 
   EventNameSP.stopSignAlert: {
