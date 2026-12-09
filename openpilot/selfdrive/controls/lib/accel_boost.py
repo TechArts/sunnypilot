@@ -3,15 +3,16 @@ from openpilot.cereal import log
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE, get_T_FOLLOW
 
 # GV70 fork: cruise gain, in place of upstream's accel boost (a standing bias plus a fraction of the model's accel whenever its 10 s plan
 # runs ahead of the speed). On a clear road the planner's e2e candidate is the driving model's own accel, which sits at +0.03 to +0.1
 # m/s^2 below the set speed for 30-40 s (2026-12-04, route de on 3f, set 47: 29 -> 32 mph at 1:12-1:45, 36 -> 40 at 4:38-5:20), so the
 # car crawls toward the set speed; upstream's boost pushed on regardless of a slower car or a light ahead (da 18:10). Hard gates (below 10
-# mph, a curve, a radar lead 1 or 2 near and not pulling away, a mapped light or stop sign within MAP_GATE_M) leave the model's accel at
-# once; otherwise the e2e candidate blends toward a steady gain to the set speed, min(GAIN_K * (v_cruise - v_ego), the speed's GAIN_MAX)
-# scaled by personality, with a weight that rises over ~1 s and fades out smoothly as the model's accel or its 6 s speed plan start to slow.
-# The cruise and lead candidates still bound it.
+# mph, a curve, a mapped light or stop sign within MAP_GATE_M) leave the model's accel at once; otherwise the e2e candidate blends toward a
+# steady gain to the set speed, min(GAIN_K * (v_cruise - v_ego), the speed's GAIN_MAX) scaled by personality, with a weight that rises over
+# ~1 s and falls at most WEIGHT_FALL_RATE as a radar lead 1 or 2 comes within reach (lead_factor), or the model's accel or its 6 s speed
+# plan start to slow. The cruise and lead candidates still bound it.
 GAIN_K = 0.3  # 1/s: m/s^2 per m/s under the set speed
 GAIN_MAX_BP = [5., 15., 25.]  # m/s
 GAIN_MAX_V = [1.0, 0.8, 0.6]  # m/s^2 at full scale (aggressive)
@@ -19,11 +20,11 @@ GAIN_SCALE_RELAXED, GAIN_SCALE_STANDARD = 0.6, 0.8
 SLOWDOWN_T = 6.0  # s of the model's plan checked for a slowdown
 SLOWDOWN_FADE = [-1.5, -0.5]  # m/s the plan's lowest 6 s speed runs under its own start: the gain fades out over this (dips under 0.5 keep it)
 MODEL_FADE = [-0.3, 0.0]  # m/s^2 the model asks: the gain fades out as the model starts to slow
-LEAD_GATE_S = 6.0  # s: a radar lead within this time gap that is not pulling away gates the gain off
-LEAD_GATE_MIN_M = 30.0
-LEAD_FADE_SHARE = 2. / 3.  # a lead at our speed fades the gain out between this share of the gate distance and the gate distance
-LEAD_PULLING_AWAY = 1.0  # m/s faster than the car
-LEAD_CLOSING = 0.5  # m/s slower than the car: inside the gate distance the gain shuts at once
+LEAD_OPEN_S = [0.75, 1.25]  # s past the MPC follow gap (T_FOLLOW): a lead opens the gain over this time gap (2.0 -> 2.5 s aggressive)
+LEAD_REACH_S = [6.0, 10.0]  # s a closing lead takes to reach the follow distance: the gain fades out over this
+LEAD_PULLING_AWAY = [1.0, 0.3]  # m/s faster than the car: a lead counts as pulling away above the first, until under the second
+WEIGHT_FALL_RATE = 2.0  # 1/s: the gain weight falls at most this fast, so a gate closing fades the accel instead of a one-frame drop
+MODEL_SNAP = -0.5  # m/s^2: the model asking this or less drops the weight at once (it alone stops for what radar and the map miss)
 MAP_GATE_M = 150.0  # a mapped light or stop sign this close ahead gates the gain off
 MAP_KEEP_S = 1.0  # s a mapped distance is kept (less the distance driven) through lookups that drop out
 GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps and stops
@@ -40,15 +41,19 @@ def map_hold(v_ego: float, map_m: float | None) -> bool:
     v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_DECEL
 
 
-def lead_factor(lead, v_ego: float) -> float:
-  """1 for no lead, a far one or one pulling away; 0 for a closing lead inside the gate distance; a lead at about our speed fades it with
-  the gap (de 5:21.75: one at 78 m and 13.8 m/s crossing the 6 s gap at 13.3 m/s dropped the old hard gate by 0.63 m/s^2 in a frame)."""
-  d_gate = max(LEAD_GATE_S * v_ego, LEAD_GATE_MIN_M)
-  if not lead.present or lead.dRel >= d_gate or lead.vLead >= v_ego + LEAD_PULLING_AWAY:
+def lead_factor(lead, v_ego: float, t_follow: float) -> float:
+  """1 for no lead. Otherwise the gain opens with the time gap past the MPC's standstill distance from T_FOLLOW + LEAD_OPEN_S[0]
+  to full at T_FOLLOW + LEAD_OPEN_S[1], and a closing lead also fades it as the time it takes to reach the MPC follow distance drops from
+  LEAD_REACH_S[1] to LEAD_REACH_S[0]. The MPC candidate still bounds the gain behind any lead (longitudinal_planner.py min()). The
+  4c gate (shut inside 4 s, fade to 6 s) held the car at a 3.1 s gap behind leads at its own speed: up to 175 m at 65 mph."""
+  if not lead.present:
     return 1.0
-  if lead.vLead < v_ego - LEAD_CLOSING:
-    return 0.0
-  return float(np.interp(lead.dRel, [LEAD_FADE_SHARE * d_gate, d_gate], [0.0, 1.0]))
+  gap = float(np.interp((lead.dRel - STOP_DISTANCE) / max(v_ego, 1.0), [t_follow + LEAD_OPEN_S[0], t_follow + LEAD_OPEN_S[1]], [0.0, 1.0]))
+  closing = v_ego - lead.vLead
+  if closing <= 0.0:
+    return gap
+  reach = (lead.dRel - (t_follow * v_ego + STOP_DISTANCE)) / closing
+  return min(gap, float(np.interp(reach, LEAD_REACH_S, [0.0, 1.0])))
 
 
 def gain_gate(v_ego: float, model, curve_offset: float, map_signal_m: float | None) -> bool:
@@ -90,6 +95,7 @@ class AccelBoost:
     # out, however long) or a light MAP_NEW_LIGHT_M further on shows up
     self.armed = True
     self.dead_m = 0.0  # m to the line of the light the hold is off for
+    self.pulling = [False, False]  # radar leadOne, leadTwo pulling away (LEAD_PULLING_AWAY hysteresis)
 
   def reset(self):
     self.weight.x = 0.0
@@ -108,17 +114,22 @@ class AccelBoost:
     map_m = self._held_map(map_signal_m, cs.vEgo)
     self._arm(map_signal_m, map_m, cs.vEgo)
     self.hold = self.armed and map_hold(cs.vEgo, map_m)
-    lead = min(lead_factor(rs.leadOne, cs.vEgo), lead_factor(rs.leadTwo, cs.vEgo))
-    if lead == 0.0 or not gain_gate(cs.vEgo, md, curve_offset, map_m):
+    if not gain_gate(cs.vEgo, md, curve_offset, map_m):
       self.weight.x = 0.0
       return output_a_target_e2e
-    fade = gain_fade(md) * lead
-    self.weight.x = min(self.weight.x, fade)
+    t_follow = get_T_FOLLOW(sm['selfdriveState'].personality)
+    fade = gain_fade(md) * min(self._lead(0, rs.leadOne, cs.vEgo, t_follow), self._lead(1, rs.leadTwo, cs.vEgo, t_follow))
+    fall = 1.0 if md.action.desiredAcceleration <= MODEL_SNAP else WEIGHT_FALL_RATE * self.dt
+    self.weight.x = max(min(self.weight.x, fade), self.weight.x - fall)
     self.weight.update(fade)
     gain = cruise_gain(cs.vEgo, v_cruise, sm['selfdriveState'].personality)
     if gain <= 0.0:  # at the set speed, or forceDecel: never lift what the model asks
       return output_a_target_e2e
     return float(output_a_target_e2e + self.weight.x * (gain - output_a_target_e2e))
+
+  def _lead(self, i: int, lead, v_ego: float, t_follow: float) -> float:
+    self.pulling[i] = bool(lead.present) and lead.vLead >= v_ego + LEAD_PULLING_AWAY[1 if self.pulling[i] else 0]
+    return 1.0 if self.pulling[i] else lead_factor(lead, v_ego, t_follow)
 
   def _arm(self, map_signal_m: float | None, map_m: float | None, v_ego: float) -> None:
     if self.armed:
