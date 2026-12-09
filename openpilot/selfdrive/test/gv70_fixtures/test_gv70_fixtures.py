@@ -18,6 +18,8 @@ STUDY_ONLY = {"t24_84_6721", "t24_84_7232", "t24_55_seg2_3", "departure_91_1934"
 class TestGV70Fixtures(OpenpilotTestCase):
   @parameterized.expand(CASES, ids=lambda fixture, replay: f"{fixture}_{replay}")
   def test_replay(self, fixture, replay):
+    if (reason := replays.skip_reason(fixture, replay)) is not None:
+      self.skipTest(f"{fixture}/{replay} is pinned but can't be replayed here: {reason}")
     got = replays.REPLAYS[replay](fixture)
     assert got == EXPECTED[fixture][replay], "\n".join(diff("sp-port", {fixture: {replay: got}}, {fixture: {replay: EXPECTED[fixture][replay]}}, None))
 
@@ -26,7 +28,9 @@ class TestGV70Fixtures(OpenpilotTestCase):
     assert not missing, f"not pinned (run ... gv70_fixtures.run --update): {missing}"
 
   def test_every_fixture_is_routed(self):
-    """A new fixture whose name prefix no applicable() knows would silently get no replay."""
+    """A new fixture whose name prefix no applicable() knows would silently get no replay. One whose pins all need what this environment
+    lacks (replays.skip_reason: $GV70_SIGNALS, a clip) is routed elsewhere."""
     from opendbc.sunnypilot.car.hyundai.tests import recorded
-    unrouted = {n for n in fixtures.index() if not replays.applicable(n) and not recorded.applicable(n)}
+    unrouted = {n for n in fixtures.index() if not replays.applicable(n) and not recorded.applicable(n) and
+                not any(replays.skip_reason(n, r) is not None for r in EXPECTED.get(n, {}))}
     assert unrouted == STUDY_ONLY, f"route in replays.py / recorded.py, or add to STUDY_ONLY: {sorted(unrouted ^ STUDY_ONLY)}"

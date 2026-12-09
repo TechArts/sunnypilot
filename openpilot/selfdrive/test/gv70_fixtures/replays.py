@@ -10,16 +10,28 @@ One pass per fixture (simulate) drives, like the device does:
   their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
   limit ahead at mapd's distance less the travel since it was published.
 - early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
+- wait-for-green shadow, per modelV2, on fixtures with gpsLocationSP and $GV70_SIGNALS (the signals npz): WaitForGreen on the map lookup,
+  radarTracks and trafficLightSP after the red-light helper (its stop-sign distance feeds the stop cue's map half), then AccelBoost's map
+  hold on signal_ahead_m(): channels wfg (would hold, cross alarm), map_hold, yellow (yellowWouldBrake).
+- traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
+  before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
 Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
 driver's saved profile), so a default change shows in the pins.
 
 A separate pass (planner_frames) runs the whole LongitudinalPlanner per modelV2 on the recorded inputs (the "planner" channel: its aTarget,
-shouldStop and source), with default Params. It replaces the old-log replay_planner_gv70.py (archived in the notes'
-tools/analysis/oneoff/): its windows (stop, red, launch1-3) and study_launch_gv70.py's logged launches are fixtures."""
+shouldStop and source), with default Params and without the map lookup; "plannerd" is the same pass as plannerd builds it, with the
+wait-for-green lookup on $GV70_SIGNALS, so the map hold and holds built on the lookup act on its plan. It replaces the old-log
+replay_planner_gv70.py (archived in the notes' tools/analysis/oneoff/): its windows (stop, red, launch1-3) and study_launch_gv70.py's
+logged launches are fixtures."""
 import contextlib
 import dataclasses
+import functools
+import os
+from collections import defaultdict
 from types import SimpleNamespace
 from unittest import mock
+
+import numpy as np
 
 from openpilot.common.constants import CV
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
@@ -170,6 +182,191 @@ class Output:
   follow: list = dataclasses.field(default_factory=list)
   follow_alert: list = dataclasses.field(default_factory=list)
   early_stop: list = dataclasses.field(default_factory=list)
+  wfg: list = dataclasses.field(default_factory=list)
+  map_hold: list = dataclasses.field(default_factory=list)
+  yellow: list = dataclasses.field(default_factory=list)
+  light: list = dataclasses.field(default_factory=list)
+
+
+SIGNALS_ENV = "GV70_SIGNALS"
+MAP_CHANNELS = ("wfg", "map_hold", "yellow", "light", "plannerd")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+
+
+def signals_path() -> str | None:
+  path = os.environ.get(SIGNALS_ENV)
+  return os.path.expanduser(path) if path else None
+
+
+@functools.lru_cache(maxsize=1)
+def _signals(path: str):
+  from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import MapSignals
+  return MapSignals(path)
+
+
+def map_replayed(name: str) -> bool:
+  """The map lookup runs on this fixture: $GV70_SIGNALS set and the fused GPS (gpsLocationSP) logged."""
+  return signals_path() is not None and "gpsLocationSP" in fixtures.services(name)
+
+
+def skip_reason(name: str, replay: str) -> str | None:
+  """Why a replay's output can't be compared on this fixture in this environment: the map channels (and the stop cue on a fixture with
+  gpsLocationSP, whose map half they feed) without $GV70_SIGNALS, light without the fixture's clip; None when it can."""
+  if replay == "light" and not fixtures.has_clip(name):
+    return f"no {fixtures.CLIP}"
+  if signals_path() is None and (replay in MAP_CHANNELS or (replay == "stop_cue" and "gpsLocationSP" in fixtures.services(name))):
+    return f"${SIGNALS_ENV} not set"
+  return None
+
+
+_DEFAULTS: dict = {}
+
+
+def _default(s: str):
+  """A service's default message, as a SubMaster holds it before the first one arrives."""
+  if s not in _DEFAULTS:
+    from openpilot.cereal import messaging
+    _DEFAULTS[s] = getattr(messaging.new_message(s).as_reader(), s)
+  return _DEFAULTS[s]
+
+
+class _SubMaster(dict):
+  """plannerd's SubMaster at a modelV2 frame: sm[s] the latest message (a default one before the first, as SubMaster starts), logMonoTime
+  (ns in the replay's time base), alive (received within 10 periods), valid (the message's flag) and updated (since the last frame)."""
+
+  def __init__(self, latest: dict, t: float, t_of: dict, valid_of: dict, updated: set):
+    from openpilot.cereal.services import SERVICE_LIST
+    super().__init__(latest)
+    self.logMonoTime = defaultdict(int, {s: int(ts * 1e9) for s, ts in t_of.items()})
+    self.alive = defaultdict(bool, {s: t - ts < 10. / SERVICE_LIST[s].frequency for s, ts in t_of.items()
+                                    if s in SERVICE_LIST and SERVICE_LIST[s].frequency > 0})
+    self.valid = defaultdict(bool, valid_of)
+    self.updated = defaultdict(bool, dict.fromkeys(updated, True))
+
+  def __missing__(self, s: str):
+    return _default(s)
+
+
+class _ClipCamera:
+  """traffic_lightd's VisionIpcClient on the fixture's clip, at the replay's time now: recv() gives the newest clip frame up to now when it
+  wasn't given yet, else the next one if it comes within the timeout (VisionIpcClient.recv waits that long), else None."""
+
+  def __init__(self, c):
+    self.c, self.last, self.now, self.frame_id = c, -1, 0.0, 0
+
+  def covers(self, t: float) -> bool:
+    return self.c.t[0] - 1.0 / self.c.rate_hz <= t <= self.c.t[-1] + 1.0 / self.c.rate_hz
+
+  def recv(self, timeout_ms: int = 100):
+    t = self.c.t
+    i = int(np.searchsorted(t, self.now, "right")) - 1
+    if i <= self.last:
+      i = self.last + 1
+      if i >= len(t) or t[i] > self.now + timeout_ms * 1e-3:
+        return None
+    self.last, self.frame_id = i, int(self.c.frame_id[i])
+    return fixtures.nv12(self.c, i)
+
+
+class _PubMaster:
+  def __init__(self):
+    self.sent: list = []
+
+  def send(self, service: str, msg) -> None:
+    self.sent.append(msg)
+
+
+_TL_NAMES: dict = {}
+
+
+def _tl_state(x) -> str:
+  """A TrafficLightSP.State, as an int (the module constants) or an enum read off a message, by name."""
+  if not _TL_NAMES:
+    from openpilot.cereal import custom
+    _TL_NAMES.update({v: k for k, v in custom.TrafficLightSP.State.schema.enumerants.items()})
+  return _TL_NAMES[x] if isinstance(x, int) else str(x)
+
+
+class _Light:
+  """traffic_lightd (TrafficLightD.step) on the clip, a step per modelV2 frame the clip covers, with the plan's waitForGreen of the frame
+  before (it reads the published longitudinalPlanSP); its trafficLightSP replaces the logged one."""
+
+  def __init__(self, c):
+    from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
+    from openpilot.sunnypilot.selfdrive.traffic_light.traffic_lightd import TrafficLightD, intrinsics_for
+    self.cam, self.pm = _ClipCamera(c), _PubMaster()
+    self.d = TrafficLightD(self.cam, self.pm, (c.width // 2) / lc.SCALE_REF_W, intrinsics_for(c.width))
+    self.prev = None
+
+  def step(self, t: float, v_ego: float, sm, out: list) -> list:
+    """The trafficLightSP messages sent at t, with the light channel's lines for their state changes."""
+    from openpilot.sunnypilot.selfdrive.traffic_light.traffic_lightd import approach_of
+    if not self.cam.covers(t):
+      return []
+    self.cam.now = t
+    self.d.step(v_ego, t, approach_of(sm))
+    sent, self.pm.sent = self.pm.sent, []
+    for m in sent:
+      tl = m.trafficLightSP
+      state = (_tl_state(tl.state), _tl_state(tl.approachState))
+      prev = self.prev or ("none", "none")
+      if state[0] != prev[0]:
+        out.append(f"{fmt(t)} stopped {state[0]} red heads {tl.redHeads}")
+      if state[1] != prev[1]:
+        out.append(f"{fmt(t)} approach {state[1]}" + (f" {tl.approachDistance:.0f} m" if tl.approachDistance >= 0. else ""))
+      self.prev = state
+    return sent
+
+
+class _Shadow:
+  """The wait-for-green shadow as plannerd runs it (LongitudinalPlannerSP.update, then LongitudinalPlanner.update's AccelBoost for the map
+  hold) and its channels: would hold / cross alarm (wfg), the map hold (map_hold), yellowWouldBrake (yellow)."""
+
+  def __init__(self, path: str, openpilot_longitudinal: bool):
+    from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+    from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
+    self.wfg = WaitForGreen(_signals(path))
+    self.boost = AccelBoost()
+    self.openpilot_longitudinal = openpilot_longitudinal
+    self.prev = (False, False, False, (False, "none"))
+
+  def plan_step(self, sm, stop_dist: float | None) -> float | None:
+    """wait_for_green.update after the red-light helper; returns the stop-sign cue's sign_m."""
+    self.wfg.update(sm, stop_dist)
+    return self.wfg.stop_sign_ahead_m()
+
+  def hold_step(self, sm) -> None:
+    from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
+    from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+    cs, ctl = sm["carState"], sm["controlsState"]
+    long_off = ctl.longControlState == LongCtrlState.off
+    if (long_off if self.openpilot_longitudinal else not sm["selfdriveState"].enabled) or cs.vCruise == V_CRUISE_UNSET:
+      self.boost.reset()
+    v_cruise = 0. if ctl.forceDecel else min(cs.vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
+    # the curve offset only gates the gain, not the hold
+    self.boost.update(sm, sm["modelV2"].action.desiredAcceleration, 0., v_cruise, self.wfg.signal_ahead_m())
+    self.wfg.map_hold = self.boost.hold
+
+  def lines(self, t: float, cs, out: Output) -> None:
+    w, v = self.wfg, cs.vEgo
+    yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
+    hold, alarm, map_hold, yellow_prev = self.prev
+    if w.would_hold != hold:
+      out.wfg.append(f"{fmt(t)} would hold on light {_tl_state(w.light_state)} crossing {min(w.crossing_age(), 99.):.1f} s" if w.would_hold
+                     else f"{fmt(t)} would hold off v {v:.2f}")
+    if w.would_alarm != alarm:
+      out.wfg.append(f"{fmt(t)} cross alarm {'on' if w.would_alarm else 'off'} v {v:.2f} a {cs.aEgo:.2f}")
+    if self.boost.hold != map_hold:
+      out.map_hold.append(f"{fmt(t)} map hold on {self.boost.map_m:.0f} m v {v:.2f}" if self.boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
+    if yellow != yellow_prev:
+      out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
+                        else f"{fmt(t)} yellow brake off v {v:.2f}")
+    self.prev = (w.would_hold, w.would_alarm, self.boost.hold, yellow)
+
+  def plan_sp(self):
+    """The waitForGreen traffic_lightd reads off the published longitudinalPlanSP."""
+    g = SimpleNamespace()
+    self.wfg.fill(g)
+    return g
 
 
 def simulate(name: str, profile=None) -> Output:
@@ -202,8 +399,18 @@ def simulate(name: str, profile=None) -> Output:
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
     pending_alerts: list[str] = []
     plan_out = False
-    for t, w, msg in fixtures.events(name):
-      latest[w], t_of[w] = msg, t
+    cp = fixtures.head(name, "carParams")
+    path = signals_path() if map_replayed(name) else None
+    shadow = None if path is None else _Shadow(path, cp is None or cp.openpilotLongitudinalControl)
+    c = fixtures.clip(name)
+    light = None if c is None else _Light(c)
+    valid_of: dict = {}
+    updated: set = set()  # since the last planner frame
+    for (t, w, msg), ok in zip(fixtures.events(name), fixtures.valid(name), strict=True):
+      if w == "trafficLightSP" and light is not None:
+        continue  # the replayed traffic_lightd's instead
+      latest[w], t_of[w], valid_of[w] = msg, t, ok
+      updated.add(w)
       if w == "longitudinalPlanSP" and pending_alerts:
         plan_out = True
       if w == "carState":
@@ -246,12 +453,21 @@ def simulate(name: str, profile=None) -> Output:
         cs_sp_now = _Override(cs_sp, speedLimitFollow=card.out.speedLimitFollow, speedLimitFollowOffset=card.out.speedLimitFollowOffset,
                               speedLimitFollowClass=card.out.speedLimitFollowClass, speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
         lp_sp = SimpleNamespace(speedLimit=SimpleNamespace(resolver=planner.resolver))
-        sm = {"carState": cs, "modelV2": msg, "radarState": latest["radarState"], "carControl": latest["carControl"], "carStateSP": cs_sp_now,
-              "longitudinalPlanSP": lp_sp}
+        if light is not None:
+          plan = SimpleNamespace(waitForGreen=shadow.plan_sp() if shadow is not None else _default("longitudinalPlanSP").waitForGreen)
+          tl_sm = {"longitudinalPlanSP": plan, "modelV2": msg, "extrinsicsCalibration": latest["extrinsicsCalibration"]
+                   if "extrinsicsCalibration" in latest else _default("extrinsicsCalibration")}
+          for m in light.step(t, cs.vEgo, tl_sm, out.light):
+            latest["trafficLightSP"], t_of["trafficLightSP"], valid_of["trafficLightSP"] = m.trafficLightSP, t, m.valid
+            updated.add("trafficLightSP")
+        sm = _SubMaster(latest, t, t_of, valid_of, updated)
+        updated.clear()
+        sm["carStateSP"], sm["longitudinalPlanSP"] = cs_sp_now, lp_sp
         ev = Events()
         e2e.update(sm, ev)
         red.update(sm, ev)
-        stop.update(sm, ev, red.stop_ahead, red.enabled)
+        sign_m = None if shadow is None else shadow.plan_step(sm, red.stop_dist)
+        stop.update(sm, ev, red.stop_ahead, red.enabled, sign_m)
         over.update(sm, planner.in_force, ev, planner.speed_limit_last)
         if follow_alert is None:
           active = card.out.speedLimitFollow and sm["carControl"].enabled
@@ -267,7 +483,8 @@ def simulate(name: str, profile=None) -> Output:
           elif n == "redLightAlert":
             out.red_cue.append(f"{fmt(t)} red cue {_mph(cs.vEgo)} mph a {cs.aEgo:.2f}")
           elif n == "stopSignAlert":
-            out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(cs.vEgo)} mph")
+            mapped = f" map {sign_m:.0f} m" if sign_m is not None and stop.camera_marked else ""
+            out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(cs.vEgo)} mph{mapped}")
           elif n == "brakeNowAlert":
             out.stop_cue.append(f"{fmt(t)} BRAKE! cue {_mph(cs.vEgo)} mph accel {msg.action.desiredAcceleration:.2f}")
           elif n == "overSpeedAlert":
@@ -275,6 +492,10 @@ def simulate(name: str, profile=None) -> Output:
             out.over_speed.append(f"{fmt(t)} over-speed chime {_mph(cs.vEgo)} mph in {_mph(planner.in_force)}{follow}")
           elif n == "speedLimitFollowActive":
             pending_alerts.append("follow")
+
+        if shadow is not None:
+          shadow.hold_step(sm)
+          shadow.lines(t, cs, out)
 
         gps_service = "gpsLocationExternal" if "gpsLocationExternal" in latest else "gpsLocation"
         if "liveMapDataSP" not in latest or gps_service not in latest:
@@ -300,38 +521,69 @@ def _sim(name: str) -> Output:
   return _SIM_CACHE[name]
 
 
-def planner_frames(name: str, profile=None):
+def planner_frames(name: str, profile=None, with_map: bool = False):
   """The full LongitudinalPlanner (the GV70 as card detects it, the profile, default Params) on the recorded inputs, open loop: per modelV2
-  frame with every input seen, (t, carState, planner) after its update. Services a fixture lacks are default messages."""
+  frame with every input seen, (t, carState, planner) after its update. Services a fixture lacks are default messages.
+  with_map: as plannerd builds it, with the wait-for-green map lookup on $GV70_SIGNALS (so the map hold and anything else built on the
+  lookup act on the plan), fed the recorded gpsLocationSP, radarTracks and trafficLightSP with their log times, liveness and updates."""
   from openpilot.common.prefix import OpenpilotPrefix
   from openpilot.selfdrive.test.longitudinal_maneuvers.harness import PLANNER_SERVICES, gv70_planner, planner_sm
+  from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
   from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
   need = ("carState", "carControl", "controlsState", "radarState", "selfdriveState", "carStateSP")
+  services = PLANNER_SERVICES + (_SHADOW_SERVICES if with_map else ())
   with OpenpilotPrefix():
     planner = None
     latest: dict = {}
-    for t, w, msg in fixtures.events(name):
-      latest[w] = msg
+    t_of: dict = {}
+    valid_of: dict = {}
+    updated: set = set()  # since the last model frame
+    for (t, w, msg), ok in zip(fixtures.events(name), fixtures.valid(name), strict=True):
+      latest[w], t_of[w], valid_of[w] = msg, t, ok
+      updated.add(w)
       if w != "modelV2" or any(k not in latest for k in need):
         continue
       cs = latest["carState"]
       if planner is None:
         planner = gv70_planner(profile or DEFAULT_PROFILE, init_v=cs.vEgo, init_a=cs.aEgo)
-      planner.update(planner_sm(**{k: latest[k] for k in PLANNER_SERVICES if k in latest}))
+        if with_map:
+          planner.wait_for_green = WaitForGreen(_signals(signals_path()))
+      if with_map:
+        real = _SubMaster(latest, t, t_of, valid_of, updated)
+        sm = planner_sm(real.logMonoTime, **{k: latest[k] for k in services if k in latest})
+        for s in _SHADOW_SERVICES:
+          sm.alive[s], sm.valid[s], sm.updated[s] = real.alive[s], real.valid[s], real.updated[s]
+      else:
+        sm = planner_sm(**{k: latest[k] for k in services if k in latest})
+      updated.clear()
+      planner.update(sm)
       yield t, cs, planner
 
 
-def planner(name: str) -> list[str]:
-  """A line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"."""
+_SHADOW_SERVICES = ("gpsLocationSP", "radarTracks", "trafficLightSP")  # what plannerd subscribes for the wait-for-green lookup
+
+
+def _planner_lines(frames) -> list[str]:
   from openpilot.cereal import log
   names = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
   out, prev = [], None
-  for t, cs, p in planner_frames(name):
+  for t, cs, p in frames:
     key = (round(p.output_a_target * 2) / 2 + 0., p.output_should_stop)
     if key != prev:
       out.append(f"{fmt(t)} a {key[0]:+.1f}{' stop' if key[1] else ''} {names[int(p.mpc.source)]} v {cs.vEgo:.2f}")
       prev = key
   return out
+
+
+def planner(name: str) -> list[str]:
+  """A line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"."""
+  return _planner_lines(planner_frames(name))
+
+
+def plannerd(name: str) -> list[str]:
+  """The planner channel with the map lookup plannerd runs (planner_frames with_map): the map hold, and any hold built on the
+  wait-for-green lookup, show in its aTarget / shouldStop. A map channel (needs $GV70_SIGNALS)."""
+  return _planner_lines(planner_frames(name, with_map=True))
 
 
 def _channel(channel: str):
@@ -350,7 +602,12 @@ REPLAYS = {
   "follow": _channel("follow"),
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
+  "wfg": _channel("wfg"),
+  "map_hold": _channel("map_hold"),
+  "yellow": _channel("yellow"),
+  "light": _channel("light"),
   "planner": planner,
+  "plannerd": plannerd,
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -373,4 +630,9 @@ def applicable(name: str) -> list[str]:
     out += ["early_stop", "planner"]
   if name.startswith(CUES) or name in ("stop", "red"):
     out += ["red_cue", "stop_cue"]
+  # by the services the fixture logged, not its name; env-dependent: the map channels (and the stop cue's map half) need $GV70_SIGNALS
+  if map_replayed(name):
+    out += [r for r in ("stop_cue", "wfg", "map_hold", "yellow") if r not in out]
+    if fixtures.has_clip(name):
+      out.append("light")
   return out
