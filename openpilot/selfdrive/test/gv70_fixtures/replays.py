@@ -403,7 +403,7 @@ def simulate(name: str, profile=None) -> Output:
     params = FakeParams(values)
     e2e = E2EAlertsHelper(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), profile.green_light)
     red = RedLightAlertHelper(True, profile.red_light)
-    main_check = MainNotAccepted(*car_params())
+    main_check, main_alert_prev = MainNotAccepted(*car_params()), False
     stop = StopCueHelper(True, profile)
     over = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
     card = Card(name, params, profile)
@@ -432,9 +432,11 @@ def simulate(name: str, profile=None) -> Output:
       if w == "longitudinalPlanSP" and pending_alerts:
         plan_out = True
       if w == "carState":
-        if main_check.update(msg):
+        main_alert_on = main_check.update(msg)
+        if main_alert_on and not main_alert_prev:  # held per step: its rising edge (the one prompt sound)
           a = main_not_accepted_alert(None, msg, None, False, 0, None)
           out.main_alert.append(f"{fmt(t)} {a.alert_text_1}: {a.alert_text_2}")
+        main_alert_prev = main_alert_on
         if "carStateSP" in latest and "carControl" in latest:
           resolver = planner.resolver if planner.result is not None else latest.get("longitudinalPlanSP", None)
           resolver = resolver.speedLimit.resolver if hasattr(resolver, "speedLimit") else resolver
@@ -689,7 +691,7 @@ def applicable(name: str) -> list[str]:
     out += ["follow", "follow_alert"]
   if name.startswith("cruisebtn_"):
     out += ["follow", "follow_alert", "set_speed"]
-  if name.startswith(("cruisebtn_", "mainlong_")):
+  if name.startswith(("cruisebtn_", "mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_")):  # with a long MAIN in carState
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")

@@ -94,9 +94,10 @@ MAIN_RETRY_MOVING_SPEED = 1.0
 
 
 def main_not_accepted_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # held by MainNotAccepted (up to 3 s, ended by cruise main coming on or a newer press): one prompt sound when it starts
   retry = "press MAIN again once moving" if CS.vEgo < MAIN_RETRY_MOVING_SPEED else "press MAIN again"
   return Alert("MAIN not accepted", f"Cruise stayed off: {retry}", AlertStatus.userPrompt, AlertSize.mid, Priority.MID, VisualAlert.none,
-               AudibleAlert.prompt, 3.)
+               AudibleAlert.prompt, .2)
 
 
 class EventsSP(EventsBase):
