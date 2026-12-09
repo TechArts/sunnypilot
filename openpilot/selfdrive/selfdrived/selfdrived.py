@@ -34,6 +34,7 @@ from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
 from openpilot.sunnypilot.selfdrive import driver_profile
 
 REPLAY = "REPLAY" in os.environ
@@ -197,6 +198,7 @@ class SelfdriveD:
     self.icbm = IntelligentCruiseButtonManagement(self.CP, self.CP_SP)
 
     self.car_events_sp = CarSpecificEventsSP(self.CP, self.CP_SP)
+    self.main_not_accepted = MainNotAccepted(self.CP, self.CP_SP)
 
     self.button_state_tracker = ButtonStateTracker()
 
@@ -300,6 +302,8 @@ class SelfdriveD:
 
       car_events_sp = self.car_events_sp.update(CS, self.events).to_msg()
       self.events_sp.add_from_msg(car_events_sp)
+      if self.main_not_accepted.update(CS, CS is not self.CS_prev):
+        self.events_sp.add(custom.OnroadEventSP.EventName.mainNotAccepted)
 
       if self.CP.notCar:
         # wait for everything to init first

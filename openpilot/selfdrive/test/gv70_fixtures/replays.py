@@ -6,6 +6,8 @@ One pass per fixture (simulate) drives, like the device does:
   of the vote below (channels follow, and set_speed: the set speed and engagement). A follow already running at the fixture's first frame is
   warm-started from the recorded carStateSP, its saved offset for that limit's class from the recorded offset, the other class from the
   drive's initData params.
+- selfdrived, per carState: MainNotAccepted on the recorded buttons and cruise state, its alert text as main_not_accepted_alert renders it
+  (channel main_alert).
 - planner, per modelV2 (20 Hz): E2EAlertsHelper (lead-depart / green), RedLightAlertHelper, StopCueHelper, OverSpeedAlertHelper (on the
   limit in force from the previous frame, as LongitudinalPlannerSP.update runs before update_targets), the speed-limit follow events and
   their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
@@ -192,6 +194,7 @@ class Output:
   yellow: list = dataclasses.field(default_factory=list)
   light: list = dataclasses.field(default_factory=list)
   set_speed: list = dataclasses.field(default_factory=list)
+  main_alert: list = dataclasses.field(default_factory=list)
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
@@ -390,7 +393,9 @@ def simulate(name: str, profile=None) -> Output:
   from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
   from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
   from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
-  from openpilot.sunnypilot.selfdrive.selfdrived.events import speed_limit_follow_alert
+  from openpilot.sunnypilot.selfdrive.selfdrived.events import main_not_accepted_alert, speed_limit_follow_alert
+  from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
+  from opendbc.car.hyundai.tests.gv70 import car_params
   profile = profile or DEFAULT_PROFILE
   values = dict(PARAMS)
   out = Output()
@@ -398,6 +403,7 @@ def simulate(name: str, profile=None) -> Output:
     params = FakeParams(values)
     e2e = E2EAlertsHelper(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), profile.green_light)
     red = RedLightAlertHelper(True, profile.red_light)
+    main_check = MainNotAccepted(*car_params())
     stop = StopCueHelper(True, profile)
     over = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
     card = Card(name, params, profile)
@@ -426,6 +432,9 @@ def simulate(name: str, profile=None) -> Output:
       if w == "longitudinalPlanSP" and pending_alerts:
         plan_out = True
       if w == "carState":
+        if main_check.update(msg):
+          a = main_not_accepted_alert(None, msg, None, False, 0, None)
+          out.main_alert.append(f"{fmt(t)} {a.alert_text_1}: {a.alert_text_2}")
         if "carStateSP" in latest and "carControl" in latest:
           resolver = planner.resolver if planner.result is not None else latest.get("longitudinalPlanSP", None)
           resolver = resolver.speedLimit.resolver if hasattr(resolver, "speedLimit") else resolver
@@ -650,6 +659,7 @@ REPLAYS = {
   "stop_cue": _channel("stop_cue"),
   "follow": _channel("follow"),
   "set_speed": _channel("set_speed"),
+  "main_alert": _channel("main_alert"),
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
   "wfg": _channel("wfg"),
@@ -679,6 +689,8 @@ def applicable(name: str) -> list[str]:
     out += ["follow", "follow_alert"]
   if name.startswith("cruisebtn_"):
     out += ["follow", "follow_alert", "set_speed"]
+  if name.startswith(("cruisebtn_", "mainlong_")):
+    out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
   if name.startswith(E2E):
