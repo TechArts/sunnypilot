@@ -30,8 +30,12 @@ MAP_KEEP_S = 1.0  # s a mapped distance is kept (less the distance driven) throu
 GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps and stops
 # map hold: approaching a mapped light or stop sign, once a stop at its line would take more than MAP_HOLD_DECEL, the cruise and model
 # candidates get no positive accel (the car holds its speed; nothing brakes). A light that turns yellow then stays stoppable without the
-# late hard stop of routes dd 2:31 and da 11:30 (2026-12-03, BRAKE! cues: openpilot +0.3 m/s^2 at 124 m, then -3 m/s^2).
+# late hard stop of routes dd 2:31 and da 11:30 (2026-12-03, BRAKE! cues: openpilot +0.3 m/s^2 at 124 m, then -3 m/s^2). For a light the
+# hold ends for good once the stop would take more than MAP_HOLD_GO_DECEL: a yellow there is driven through anyway (the go side of the
+# dilemma zone), so the model's accel comes back for the last metres (MapHoldExperiment 2026-12-09, 636 logged approaches: the same stop
+# decels and counterfactual-yellow exposure as the hold to the line, the cap on for 39 % less time). A stop sign keeps it to the line.
 MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
+MAP_HOLD_GO_DECEL = 3.0  # m/s^2: wait_for_green.YELLOW_MAX_DECEL, the stop a yellow still gets
 MAP_HOLD_MARGIN_M = 3.0  # m short of the mapped line
 MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
 
@@ -39,6 +43,11 @@ MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the nex
 def map_hold(v_ego: float, map_m: float | None) -> bool:
   return map_m is not None and map_m > 0.0 and v_ego > GAIN_MIN_SPEED and \
     v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_DECEL
+
+
+def go_side(v_ego: float, map_m: float) -> bool:
+  """Too close to stop for a yellow at MAP_HOLD_GO_DECEL: the car goes through."""
+  return v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_GO_DECEL
 
 
 def lead_factor(lead, v_ego: float, t_follow: float) -> float:
@@ -88,6 +97,8 @@ class AccelBoost:
     self.dt = dt
     self.weight = FirstOrderFilter(0.0, 1.0, dt)  # 0 = the model's accel, 1 = the gain; drops at once when a gate shuts, rises over ~1 s
     self.map_m: float | None = None  # the last mapped distance, kept MAP_KEEP_S
+    self.map_light = False  # that signal is a light (not a stop sign)
+    self.go_m: float | None = None  # m to the line of the light the car is on the go side of (its hold over), tracked to the line
     self.map_age = 0.0
     self.hold = False  # map_hold this frame (the planner caps the cruise and model candidates)
     # off for a light the car was below GAIN_MIN_SPEED for (a queue there pulling away on its green: the hold would stall the launch
@@ -109,11 +120,18 @@ class AccelBoost:
       self.map_m = None if self.map_age > MAP_KEEP_S else self.map_m - v_ego * self.dt
     return self.map_m
 
-  def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None):
+  def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None, map_light=False):
     cs, md, rs = sm['carState'], sm['modelV2'], sm['radarState']
     map_m = self._held_map(map_signal_m, cs.vEgo)
+    if map_signal_m is not None:
+      self.map_light = map_light
     self._arm(map_signal_m, map_m, cs.vEgo)
-    self.hold = self.armed and map_hold(cs.vEgo, map_m)
+    hold = self.armed and map_hold(cs.vEgo, map_m)
+    if hold and self.map_light and ((self.go_m is not None and map_m <= self.go_m + MAP_NEW_LIGHT_M) or go_side(cs.vEgo, map_m)):
+      self.go_m = map_m
+    else:
+      self.go_m = None
+    self.hold = hold and self.go_m is None
     if not gain_gate(cs.vEgo, md, curve_offset, map_m):
       self.weight.x = 0.0
       return output_a_target_e2e

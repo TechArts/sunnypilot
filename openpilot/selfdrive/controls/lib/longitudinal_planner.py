@@ -174,7 +174,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, prev_output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset, v_cruise, self.map_signal_ahead_m())
+    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(),
+                                                  self.map_light_ahead())
 
     # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
     # urgent (gas_resume.py); the model candidate (stops, lights) is never eased

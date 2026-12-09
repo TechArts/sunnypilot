@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from openpilot.common.test import OpenpilotTestCase
 from opendbc.car import structs
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
+from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, STOP_SIGN, Lookup, SignalAhead
 
 State = wfg.TrafficLightState
@@ -27,8 +28,8 @@ class FakeSM:
   """The SubMaster fields WaitForGreen reads."""
   def __init__(self):
     self.t = 100.0
-    self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0, gasPressed=False,
-                              buttonEvents=[])
+    self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0, gasPressed=False)
+    self.buttons = ButtonStateTracker()  # selfdrived's, at the carState rate
     self.long_active = True
     self.lead = SimpleNamespace(present=False, dRel=0.0)
     self.light = SimpleNamespace(state=State.none, approachState=State.none)
@@ -63,7 +64,17 @@ class FakeSM:
     model = SimpleNamespace(position=SimpleNamespace(x=[0.0, 50.0], y=[0.0, 0.0]), orientation=SimpleNamespace(z=[0.0, 0.0]))
     return {'carState': self.cs, 'radarState': SimpleNamespace(leadOne=self.lead), 'trafficLightSP': self.light,
             'radarTracks': SimpleNamespace(points=self.points), 'gpsLocationSP': gps, 'modelV2': model,
-            'carControl': SimpleNamespace(longActive=self.long_active)}[k]
+            'carControl': SimpleNamespace(longActive=self.long_active), 'selfdriveStateSP': self.ss_sp()}[k]
+
+  def ss_sp(self):
+    ss = SimpleNamespace()
+    self.buttons.publish(ss)
+    return ss
+
+  def tap(self, button):
+    """A one-carState-frame (10 ms) press and release inside one 20 Hz planner frame, as selfdrived latches it."""
+    self.buttons.update(SimpleNamespace(buttonEvents=[SimpleNamespace(pressed=True, type=SimpleNamespace(raw=int(button)))]))
+    self.buttons.update(SimpleNamespace(buttonEvents=[SimpleNamespace(pressed=False, type=SimpleNamespace(raw=int(button)))]))
 
 
 class TestCrossingDetector(OpenpilotTestCase):
@@ -272,9 +283,9 @@ class TestStartOnRedGuard(OpenpilotTestCase):
       if release == "gas":
         self.sm.cs.gasPressed = True
       else:
-        self.sm.cs.buttonEvents = [SimpleNamespace(pressed=True, type=wfg.car.CarState.ButtonEvent.Type.resumeCruise)]
+        self.sm.tap(wfg.car.CarState.ButtonEvent.Type.resumeCruise)  # pressed and released between two planner frames
       self.frames(1)
-      self.sm.cs.gasPressed, self.sm.cs.buttonEvents = False, []
+      self.sm.cs.gasPressed = False
       self.frames(10)
       assert not self.w.hold, release
 
@@ -285,6 +296,22 @@ class TestStartOnRedGuard(OpenpilotTestCase):
     self.sm.cs.gasPressed = False
     self.sm.cs.vEgo = 10.0
     self.stop_at_red()
+    assert self.w.hold
+
+  def test_res_held_across_frames_and_accel_release_it(self):
+    for button in (wfg.car.CarState.ButtonEvent.Type.accelCruise, wfg.car.CarState.ButtonEvent.Type.resumeCruise):
+      self.setUp()
+      self.stop_at_red()
+      self.sm.buttons.update(SimpleNamespace(buttonEvents=[SimpleNamespace(pressed=True, type=SimpleNamespace(raw=int(button)))]))
+      self.frames(1)
+      assert not self.w.hold, button
+
+  def test_engaging_with_set_at_the_red_arms_it(self):
+    self.sm.long_active = False
+    self.stop_at_red()
+    assert not self.w.hold
+    self.sm.long_active = True  # SET at the red: not a release
+    self.frames(2)
     assert self.w.hold
 
   def test_never_with_long_off_a_car_ahead_or_no_mapped_light(self):
@@ -351,7 +378,7 @@ class TestPlannerGuard(OpenpilotTestCase):
 class TestOnARealSubMaster(OpenpilotTestCase):
   def test_nothing_received_yet(self):
     from openpilot.cereal import messaging, custom
-    sm = messaging.SubMaster(['carState', 'carControl', 'radarState', 'radarTracks', 'modelV2', 'gpsLocationSP', 'trafficLightSP'])
+    sm = messaging.SubMaster(['carState', 'carControl', 'radarState', 'radarTracks', 'modelV2', 'gpsLocationSP', 'trafficLightSP', 'selfdriveStateSP'])
     sm.logMonoTime['modelV2'] = 10**9
     w = wfg.WaitForGreen(FakeSignals())
     w.update(sm, None)  # every message the default (stopped, no fix, no tracks, no light)

@@ -59,6 +59,8 @@ ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
 ALARM_PATH_Y = 3.0  # m: already in the car's line
 NEVER = 1e3  # s
 RESUME_BUTTONS = (car.CarState.ButtonEvent.Type.accelCruise, car.CarState.ButtonEvent.Type.resumeCruise)
+# their bits in selfdriveStateSP.buttonsPressed / buttonsReleaseToggle, latched at 100 Hz: a press shorter than a 20 Hz planner frame counts
+RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
 # most YELLOW_MAX_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
@@ -151,6 +153,7 @@ class WaitForGreen:
     self.hold_since = 0.0
     self.hold_prompt = False  # this frame: the hold reached config.prompt_s (one chime per hold)
     self._prompted = False
+    self._release_toggle: int | None = None
 
   def update(self, sm: messaging.SubMaster, stop_dist: float | None) -> None:
     CS = sm['carState']
@@ -200,15 +203,19 @@ class WaitForGreen:
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
                             CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
                             t - self.last_toward_t <= CROSS_WINDOW_S)
-    self._update_guard(t, CS, sm['carControl'].longActive, car_ahead)
+    ss_sp = sm['selfdriveStateSP']
+    resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
+      (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
+    self._release_toggle = ss_sp.buttonsReleaseToggle
+    self._update_guard(t, CS, sm['carControl'].longActive, car_ahead, resume)
     self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
     self._t = t
 
-  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool) -> None:
+  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
     if self.light_state == TrafficLightState.green:
       self.red_latch, self.green_seen = False, True
-    if self.stopped and (CS.gasPressed or car_ahead or not long_active or
-                         any(be.pressed and be.type in RESUME_BUTTONS for be in CS.buttonEvents)):
+    # long off does not release: the hold needs long active anyway, and engaging with SET at the red arms it again
+    if self.stopped and (CS.gasPressed or car_ahead or resume):
       self.released = True
     if self.light_state == TrafficLightState.red and self.stopped and self.mapped_light and not car_ahead and long_active and \
        not self.released:
@@ -241,6 +248,10 @@ class WaitForGreen:
     if not self.map_valid or self.ahead_kind not in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
       return None
     return self.ahead_distance
+
+  def light_ahead(self) -> bool:
+    """signal_ahead_m's signal is a light."""
+    return self.map_valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
 
   def stop_sign_ahead_m(self) -> float | None:
     """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map

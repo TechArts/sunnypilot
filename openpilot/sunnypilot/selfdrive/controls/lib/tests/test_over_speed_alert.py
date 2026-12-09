@@ -68,6 +68,12 @@ class TestRampDrop(OpenpilotTestCase):
     self.assertEqual(sum(out), 1)
     self.assertGreaterEqual(out.index(True), self.GRACE - 10)
 
+  def test_a_drop_across_a_lost_limit_counts(self):
+    a = OverSpeedAlert()
+    run(a, 10, 50, limit=self.HIGH)
+    run(a, 5, 50, limit=0.)
+    self.assertFalse(any(run(a, self.GRACE - 20, 50, a_ego=-1.0)))
+
   def test_a_small_drop_or_no_drop_chimes_as_before(self):
     a = OverSpeedAlert()
     run(a, 10, 50, limit=LIMIT + 5 * CV.MPH_TO_MS)

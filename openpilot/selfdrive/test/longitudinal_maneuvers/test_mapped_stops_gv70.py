@@ -220,6 +220,11 @@ def hold_distance(v):
   return v * v / (2.0 * ab.MAP_HOLD_DECEL) + ab.MAP_HOLD_MARGIN_M
 
 
+def go_distance(v):
+  """m to the line from which a light's hold is over at v (accel_boost.go_side: a stop would need more than MAP_HOLD_GO_DECEL)."""
+  return v * v / (2.0 * ab.MAP_HOLD_GO_DECEL) + ab.MAP_HOLD_MARGIN_M
+
+
 def first(mask):
   idx = np.flatnonzero(mask)
   return int(idx[0]) if len(idx) else None
@@ -236,8 +241,9 @@ def stop_then_go(stop_x, t_go, go_accel, v_max=math.inf):
 
 class TestMapHoldAtGreen(unittest.TestCase):
   """(1) 40 mph toward a mapped light that stays green, set 45 mph, the model asking +0.1: the cruise gain shuts once the light is within
-  MAP_GATE_M, the hold caps the accel at 0 from hold_distance(v) (about 126 m), nothing brakes, and the gain comes back MAP_KEEP_S after the
-  lookup drops the line. Fails with MAP_HOLD_DECEL 2.0 (the hold from 84 m, after the speed-up)."""
+  MAP_GATE_M, the hold caps the accel at 0 from hold_distance(v) (about 126 m) to go_distance(v) (about 57 m), nothing brakes, the model's
+  accel comes back on the go side (a yellow there is driven through), and the gain MAP_KEEP_S after the lookup drops the line. Fails with
+  MAP_HOLD_DECEL 2.0 (the hold from 84 m, after the speed-up), or with the hold to the line."""
   LINE, MODEL_A = 160.0, 0.1
 
   def test_hold_from_the_comfortable_stop_distance_then_gain(self):
@@ -253,10 +259,17 @@ class TestMapHoldAtGreen(unittest.TestCase):
     self.assertLessEqual(d[on], hold_distance(r['v'][on]))
     self.assertGreater(d[on], hold_distance(r['v'][on]) - r['v'][on] * DT - 1e-6)
     self.assertTrue(120.0 <= d[on] <= 130.0, d[on])
-    held = approach & (np.arange(len(d)) >= on)
+    go = first(approach & (np.arange(len(d)) > on) & ~r['hold'])
+    self.assertIsNotNone(go)
+    self.assertLessEqual(d[go], go_distance(r['v'][go]))
+    self.assertGreater(d[go], go_distance(r['v'][go]) - r['v'][go] * DT - 1e-6)
+    held = approach & (np.arange(len(d)) >= on) & (np.arange(len(d)) < go)
     self.assertTrue(r['hold'][held].all())
     self.assertTrue(np.all(a[held] == 0.0))  # no more speed ...
     self.assertGreaterEqual(a.min(), min(self.MODEL_A, 0.0))  # ... and never a brake
+    go_side = approach & (np.arange(len(d)) >= go)
+    self.assertFalse(r['hold'][go_side].any())
+    np.testing.assert_allclose(a[go_side], self.MODEL_A, atol=1e-6)  # the model's accel again, still no gain
 
     past = first(~approach)  # the first frame past the line
     self.assertFalse(r['hold'][past + 1:].any())

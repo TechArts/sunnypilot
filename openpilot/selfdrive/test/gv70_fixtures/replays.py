@@ -345,7 +345,8 @@ class _Shadow:
       self.boost.reset()
     v_cruise = 0. if ctl.forceDecel else min(cs.vCruise, V_CRUISE_MAX) * CV.KPH_TO_MS
     # the curve offset only gates the gain, not the hold
-    self.boost.update(sm, sm["modelV2"].action.desiredAcceleration, 0., v_cruise, self.wfg.signal_ahead_m())
+    self.boost.update(sm, sm["modelV2"].action.desiredAcceleration, 0., v_cruise, self.wfg.signal_ahead_m(),
+                      self.wfg.light_ahead())
     self.wfg.map_hold = self.boost.hold
 
   def lines(self, t: float, cs, out: Output) -> None:

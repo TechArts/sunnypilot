@@ -135,6 +135,10 @@ class LongitudinalPlannerSP:
     """m to a mapped light or stop sign ahead (the wait-for-green map lookup), None without one or without the lookup."""
     return None if self.wait_for_green is None else self.wait_for_green.signal_ahead_m()
 
+  def map_light_ahead(self) -> bool:
+    """The signal map_signal_ahead_m gives is a light (not a stop sign)."""
+    return self.wait_for_green is not None and self.wait_for_green.light_ahead()
+
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
 

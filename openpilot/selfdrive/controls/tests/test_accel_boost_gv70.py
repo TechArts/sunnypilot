@@ -23,10 +23,10 @@ def sm(v: float, md, lead=NO_LEAD, personality=P.aggressive, lead2=NO_LEAD):
 
 
 class TestCruiseGain(OpenpilotTestCase):
-  def run_frames(self, boost, s, n, e2e=0.1, v_cruise=21.0, map_m=None):
+  def run_frames(self, boost, s, n, e2e=0.1, v_cruise=21.0, map_m=None, map_light=False):
     out = None
     for _ in range(n):
-      out = boost.update(s, e2e, 0.0, v_cruise, map_m)
+      out = boost.update(s, e2e, 0.0, v_cruise, map_m, map_light)
     return out
 
   def test_clear_road_gains_toward_the_set_speed(self):
@@ -156,6 +156,23 @@ class TestCruiseGain(OpenpilotTestCase):
     self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=None)
     assert b.hold  # the distance is kept through a dropped lookup
     assert not ab.map_hold(18.0, -2.0)  # past the line (the kept distance runs negative for up to 1 s)
+
+  def test_a_light_is_not_held_on_the_go_side(self):
+    # 18 m/s: a stop takes 3.0 m/s^2 from 57 m. Closer, a yellow is driven through, so a light's hold ends there for good (a stop sign
+    # keeps it to the line); a lookup that jitters back over 57 m doesn't bring it back, the next light does
+    assert not ab.go_side(18.0, 60.0) and ab.go_side(18.0, 50.0)
+    for light in (True, False):
+      b = ab.AccelBoost()
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=80.0, map_light=light)
+      assert b.hold
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=50.0, map_light=light)
+      assert b.hold != light
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=None)
+      assert b.hold != light  # through a dropped lookup
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=58.0, map_light=light)
+      assert b.hold != light
+      self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=124.0, map_light=light)  # the next light
+      assert b.hold
 
   def test_a_queue_pulling_away_on_green_is_not_held(self):
     # stopped 40 m back from the line; the light goes green and the car launches at 1.5 m/s^2: from 16 mph the line would trip the
