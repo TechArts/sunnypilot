@@ -123,6 +123,24 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     c.main_press(long=True)
     assert c.f.follow and c.set_mph() == 45
 
+  def test_long_main_from_off_engages_at_the_limit_plus_offset_while_held(self):
+    # driver, 2026-12-09: a long MAIN with cruise off turns on openpilot speed control at the limit + offset at once (f5 1:40.6: 34 mph on
+    # a 40, set 50 0.14 s into the press), not only arms the follow
+    c = Car()
+    c.v_mph = 34
+    c.long_bit = True
+    c.step([(ButtonType.mainCruise, True)])
+    c.available = True
+    c.step(n=4)
+    c.enabled = True
+    c.step(n=2)
+    assert c.f.follow and c.f.offset_in_use == 5 and c.set_mph() == 45  # still held
+    c.step(n=50)
+    c.long_bit = False
+    c.step([(ButtonType.mainCruise, False)])
+    c.step(n=10)
+    assert c.f.follow and c.set_mph() == 45
+
   def test_only_the_cars_long_bit_makes_it_long(self):
     # the car decides: a MAIN held 1 s without its long-MAIN bit stays a plain cruise (route 94: the short bit is a 0.11 s pulse, so counting
     # frames of it never reached a long press)
