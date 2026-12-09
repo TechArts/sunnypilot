@@ -12,7 +12,8 @@ One pass per fixture (simulate) drives, like the device does:
 - early stop, per longitudinalPlan: early_stop() on the recorded vEgo, aTarget, modelV2 and lead, latched while carControl.longActive.
 - wait-for-green shadow, per modelV2, on fixtures with gpsLocationSP and $GV70_SIGNALS (the signals npz): WaitForGreen on the map lookup,
   radarTracks and trafficLightSP after the red-light helper (its stop-sign distance feeds the stop cue's map half), then AccelBoost's map
-  hold on signal_ahead_m(): channels wfg (would hold, cross alarm), map_hold, yellow (yellowWouldBrake).
+  hold on signal_ahead_m(): channels wfg (would hold, cross alarm), guard (the start-on-red guard's hold, wait_for_green.guard_hold),
+  map_hold, yellow (yellowWouldBrake).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
 Params are a stub: the alerts on, SpeedLimitOverSpeedAlert 10, imperial; the profile is DEFAULT_PROFILE (the repo's defaults, not the
@@ -183,13 +184,14 @@ class Output:
   follow_alert: list = dataclasses.field(default_factory=list)
   early_stop: list = dataclasses.field(default_factory=list)
   wfg: list = dataclasses.field(default_factory=list)
+  guard: list = dataclasses.field(default_factory=list)
   map_hold: list = dataclasses.field(default_factory=list)
   yellow: list = dataclasses.field(default_factory=list)
   light: list = dataclasses.field(default_factory=list)
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
-MAP_CHANNELS = ("wfg", "map_hold", "yellow", "light", "plannerd")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "light", "plannerd")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
 
 
 def signals_path() -> str | None:
@@ -327,7 +329,7 @@ class _Shadow:
     self.wfg = WaitForGreen(_signals(path))
     self.boost = AccelBoost()
     self.openpilot_longitudinal = openpilot_longitudinal
-    self.prev = (False, False, False, (False, "none"))
+    self.prev = (False, False, False, (False, "none"), False)
 
   def plan_step(self, sm, stop_dist: float | None) -> float | None:
     """wait_for_green.update after the red-light helper; returns the stop-sign cue's sign_m."""
@@ -349,7 +351,7 @@ class _Shadow:
   def lines(self, t: float, cs, out: Output) -> None:
     w, v = self.wfg, cs.vEgo
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
-    hold, alarm, map_hold, yellow_prev = self.prev
+    hold, alarm, map_hold, yellow_prev, guard = self.prev
     if w.would_hold != hold:
       out.wfg.append(f"{fmt(t)} would hold on light {_tl_state(w.light_state)} crossing {min(w.crossing_age(), 99.):.1f} s" if w.would_hold
                      else f"{fmt(t)} would hold off v {v:.2f}")
@@ -360,7 +362,9 @@ class _Shadow:
     if yellow != yellow_prev:
       out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
-    self.prev = (w.would_hold, w.would_alarm, self.boost.hold, yellow)
+    if w.guard_hold != guard:
+      out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
+    self.prev = (w.would_hold, w.would_alarm, self.boost.hold, yellow, w.guard_hold)
 
   def plan_sp(self):
     """The waitForGreen traffic_lightd reads off the published longitudinalPlanSP."""
@@ -547,7 +551,7 @@ def planner_frames(name: str, profile=None, with_map: bool = False):
       if planner is None:
         planner = gv70_planner(profile or DEFAULT_PROFILE, init_v=cs.vEgo, init_a=cs.aEgo)
         if with_map:
-          planner.wait_for_green = WaitForGreen(_signals(signals_path()))
+          planner.wait_for_green = WaitForGreen(_signals(signals_path()), config=(profile or DEFAULT_PROFILE).wait_for_green)
       if with_map:
         real = _SubMaster(latest, t, t_of, valid_of, updated)
         sm = planner_sm(real.logMonoTime, **{k: latest[k] for k in services if k in latest})
@@ -603,6 +607,7 @@ REPLAYS = {
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
   "wfg": _channel("wfg"),
+  "guard": _channel("guard"),
   "map_hold": _channel("map_hold"),
   "yellow": _channel("yellow"),
   "light": _channel("light"),
@@ -632,7 +637,7 @@ def applicable(name: str) -> list[str]:
     out += ["red_cue", "stop_cue"]
   # by the services the fixture logged, not its name; env-dependent: the map channels (and the stop cue's map half) need $GV70_SIGNALS
   if map_replayed(name):
-    out += [r for r in ("stop_cue", "wfg", "map_hold", "yellow") if r not in out]
+    out += [r for r in ("stop_cue", "wfg", "guard", "map_hold", "yellow") if r not in out]
     if fixtures.has_clip(name):
       out.append("light")
   return out

@@ -264,6 +264,22 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
+  EventNameSP.waitForGreenHold: {
+    ET.PERMANENT: Alert(
+      "Waiting for green",
+      "RES+ or gas to go",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventNameSP.waitForGreenPrompt: {
+    ET.PERMANENT: Alert(
+      "Still waiting for green",
+      "RES+ or gas to go",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
   EventNameSP.stopSignAlert: {
     ET.PERMANENT: Alert(
       "Stop sign ahead",

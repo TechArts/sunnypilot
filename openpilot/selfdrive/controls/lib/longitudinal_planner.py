@@ -194,6 +194,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.early_stop = (self.soft_stop_car and not reset_state and
                        early_stop(v_ego, output_a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop))
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates) or self.early_stop
+    # start-on-red guard (wait_for_green.py): at a mapped red with no car ahead the plan stays a stop until green, gas or RES+
+    self.output_should_stop, output_a_target = self.start_on_red_guard(self.output_should_stop, output_a_target)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

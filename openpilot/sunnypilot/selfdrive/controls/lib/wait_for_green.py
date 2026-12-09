@@ -9,6 +9,11 @@ driving. At a stop with no car ahead at a mapped traffic light (map_signals, tak
 would keep the car stopped while the road camera sees a red head with no green under it (traffic_lightd) or a car crossed ahead on the
 radar in the last CROSSING_HOLD_S. The alarm would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight,
 in drive) while a car is crossing toward or across its path ahead.
+
+The start-on-red guard (DriverProfile wait_for_green.hold; computed and logged as guardHold either way): at the same stop, with openpilot
+longitudinal active, a red from traffic_lightd latches until its green; while latched, or before any green within CROSSING_HOLD_S of a
+crossing car, the planner keeps the plan a stop with no positive accel (LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+, a car
+ahead or openpilot long off release it until the car next moves. No timeout: after prompt_s one prompt chime, the hold stays.
 """
 import math
 from collections import defaultdict, deque
@@ -18,8 +23,10 @@ import numpy as np
 
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
+from opendbc.car.structs import car
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix, MapSignals
+from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
 
 TrafficLightState = custom.TrafficLightSP.State
 GearShifter = structs.CarState.GearShifter
@@ -51,6 +58,7 @@ ALARM_MIN_ACCEL = 0.1  # m/s^2: moving off or creeping forward, not braking towa
 ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
 ALARM_PATH_Y = 3.0  # m: already in the car's line
 NEVER = 1e3  # s
+RESUME_BUTTONS = (car.CarState.ButtonEvent.Type.accelCruise, car.CarState.ButtonEvent.Type.resumeCruise)
 
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
 # most YELLOW_MAX_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
@@ -114,7 +122,8 @@ def load_signals(path: str = SIGNALS_PATH) -> MapSignals:
 
 
 class WaitForGreen:
-  def __init__(self, signals: MapSignals | None = None):
+  def __init__(self, signals: MapSignals | None = None, config: WaitForGreenHold = WaitForGreenHold()):
+    self.config = config
     self.signals = signals if signals is not None else load_signals()
     self.crossing = CrossingDetector()
     self.last_light_t = -NEVER
@@ -134,6 +143,14 @@ class WaitForGreen:
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
     self.map_hold = False  # set by the planner (accel_boost.map_hold), logged here
+    self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
+    self.green_seen = False
+    self.released = False  # gas, RES+, a car ahead or long off at this stop
+    self.guard_hold = False  # the guard's hold, logged with the guard off too
+    self.hold = False  # it acts (config.hold)
+    self.hold_since = 0.0
+    self.hold_prompt = False  # this frame: the hold reached config.prompt_s (one chime per hold)
+    self._prompted = False
 
   def update(self, sm: messaging.SubMaster, stop_dist: float | None) -> None:
     CS = sm['carState']
@@ -155,6 +172,7 @@ class WaitForGreen:
       if r.valid and (r.near_stop in (LIGHT, CROSSING_LIGHT) or light_ahead):
         self.last_light_t = t
       self.stopped = self.mapped_light = False
+      self.red_latch = self.green_seen = self.released = False
     elif v < STOPPED_SPEED and not self.stopped:
       self.stopped = True
       self.mapped_light = t - self.last_light_t <= APPROACH_S
@@ -182,8 +200,28 @@ class WaitForGreen:
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
                             CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
                             t - self.last_toward_t <= CROSS_WINDOW_S)
+    self._update_guard(t, CS, sm['carControl'].longActive, car_ahead)
     self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
     self._t = t
+
+  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool) -> None:
+    if self.light_state == TrafficLightState.green:
+      self.red_latch, self.green_seen = False, True
+    if self.stopped and (CS.gasPressed or car_ahead or not long_active or
+                         any(be.pressed and be.type in RESUME_BUTTONS for be in CS.buttonEvents)):
+      self.released = True
+    if self.light_state == TrafficLightState.red and self.stopped and self.mapped_light and not car_ahead and long_active and \
+       not self.released:
+      self.red_latch = True
+    crossing = not self.green_seen and self.crossing_age(t) <= CROSSING_HOLD_S
+    hold = bool(self.stopped and self.mapped_light and not car_ahead and long_active and not self.released and
+                (self.red_latch or crossing))
+    if hold and not self.guard_hold:
+      self.hold_since, self._prompted = t, False
+    self.guard_hold = hold
+    self.hold = hold and self.config.hold
+    self.hold_prompt = self.hold and not self._prompted and t - self.hold_since >= self.config.prompt_s
+    self._prompted = self._prompted or self.hold_prompt
 
   def _update_yellow(self, v: float, state) -> None:
     light = self.map_valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
@@ -223,4 +261,8 @@ class WaitForGreen:
     wfg.yellowWouldBrake = self.yellow_would_brake
     wfg.yellowAccel = float(self.yellow_accel)
     wfg.mapHold = self.map_hold
+    wfg.guardHold = self.guard_hold
+    wfg.holdActive = self.hold
+    wfg.redLatch = self.red_latch
+    wfg.holdReleased = self.released
     wfg.active = True  # last: a fill that fails partway leaves it false

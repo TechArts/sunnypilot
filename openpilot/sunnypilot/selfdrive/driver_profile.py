@@ -17,7 +17,8 @@ a missing or empty DriverProfile drives exactly as the constants did.
 - Nothing here reaches the panda or opendbc: no key sets, clears or depends on a safetyParam bit. Hard limits stay constants next to their
   feature (LEAD_URGENT_DECEL and lead_needs_more(), the ACCEL_MIN clip, Genesis mode's Park / standstill / not-engaged conditions, the EPS
   2.2 deg/frame cap); the ranges below sit inside them. Longitudinal keys can only ease braking inside the gas-resume window (where
-  lead_needs_more() still forces full braking) or make braking firmer (low_speed_decel_gain >= 1.0).
+  lead_needs_more() still forces full braking), make braking firmer (low_speed_decel_gain >= 1.0) or keep a stopped car stopped
+  (wait_for_green.hold).
 
 This module imports only the standard library: the notes tool loads it straight from the fork's file.
 """
@@ -93,6 +94,14 @@ class GreenLight:
 
 
 @dataclass(frozen=True)
+class WaitForGreenHold:
+  """Start-on-red guard (openpilot longitudinal, wait_for_green.py): at a stop at a mapped light with no car ahead, the car stays stopped from
+  traffic_lightd's red to its green; the gas or RES+ releases it. Off: logged only (longitudinalPlanSP.waitForGreen.guardHold)."""
+  hold: bool = True  # on since 4d (the driver, 2026-12-09)
+  prompt_s: float = _num(90.0, 30.0, 300.0)  # one prompt chime this far into a hold (the guard never lets go by itself)
+
+
+@dataclass(frozen=True)
 class Cues:
   bookmark: bool = True
   in_dashcam_mode: bool = True
@@ -159,6 +168,7 @@ class DriverProfile:
   over_speed: OverSpeed = OverSpeed()
   gas_resume: GasResume = GasResume()
   soft_stop: SoftStop = SoftStop()
+  wait_for_green: WaitForGreenHold = WaitForGreenHold()
 
 
 DEFAULT_PROFILE = DriverProfile()

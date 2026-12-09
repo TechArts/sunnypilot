@@ -27,7 +27,9 @@ class FakeSM:
   """The SubMaster fields WaitForGreen reads."""
   def __init__(self):
     self.t = 100.0
-    self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0)
+    self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0, gasPressed=False,
+                              buttonEvents=[])
+    self.long_active = True
     self.lead = SimpleNamespace(present=False, dRel=0.0)
     self.light = SimpleNamespace(state=State.none, approachState=State.none)
     self.light_valid = True
@@ -60,7 +62,8 @@ class FakeSM:
                           hasFix=True)
     model = SimpleNamespace(position=SimpleNamespace(x=[0.0, 50.0], y=[0.0, 0.0]), orientation=SimpleNamespace(z=[0.0, 0.0]))
     return {'carState': self.cs, 'radarState': SimpleNamespace(leadOne=self.lead), 'trafficLightSP': self.light,
-            'radarTracks': SimpleNamespace(points=self.points), 'gpsLocationSP': gps, 'modelV2': model}[k]
+            'radarTracks': SimpleNamespace(points=self.points), 'gpsLocationSP': gps, 'modelV2': model,
+            'carControl': SimpleNamespace(longActive=self.long_active)}[k]
 
 
 class TestCrossingDetector(OpenpilotTestCase):
@@ -230,10 +233,125 @@ class TestWaitForGreen(OpenpilotTestCase):
     assert not self.w.crossing.hist
 
 
+class TestStartOnRedGuard(OpenpilotTestCase):
+  def setUp(self, hold=True):
+    self.signals = FakeSignals()
+    self.w = wfg.WaitForGreen(self.signals, config=wfg.WaitForGreenHold(hold=hold, prompt_s=30.0))
+    self.sm = FakeSM()
+
+  def frames(self, n, stop_dist=None):
+    for _ in range(n):
+      self.w.update(self.sm, stop_dist)
+      self.sm.step()
+
+  def stop_at_red(self, near_stop=LIGHT):
+    self.signals.result = Lookup(True, near_stop=near_stop)
+    self.frames(20, stop_dist=30.0)
+    self.sm.cs.vEgo = 0.0
+    self.sm.light.state = State.red
+    self.frames(2)
+
+  def test_holds_from_red_to_green_even_when_the_head_is_lost(self):
+    self.stop_at_red()
+    assert self.w.guard_hold and self.w.hold
+    self.sm.light.state = State.none  # traffic_lightd loses the head: the latch keeps the hold
+    self.frames(40)
+    assert self.w.hold
+    self.sm.light.state = State.green
+    self.frames(1)
+    assert not self.w.hold and not self.w.guard_hold
+    self.sm.light.state = State.red  # still stopped when the light cycles back to red: it holds again
+    self.frames(2)
+    assert self.w.hold
+
+  def test_gas_and_res_release_it_for_the_rest_of_the_stop(self):
+    for release in ("gas", "res"):
+      self.setUp()
+      self.stop_at_red()
+      assert self.w.hold
+      if release == "gas":
+        self.sm.cs.gasPressed = True
+      else:
+        self.sm.cs.buttonEvents = [SimpleNamespace(pressed=True, type=wfg.car.CarState.ButtonEvent.Type.resumeCruise)]
+      self.frames(1)
+      self.sm.cs.gasPressed, self.sm.cs.buttonEvents = False, []
+      self.frames(10)
+      assert not self.w.hold, release
+
+  def test_the_next_stop_arms_again_after_moving_off(self):
+    self.stop_at_red()
+    self.sm.cs.gasPressed = True
+    self.frames(1)
+    self.sm.cs.gasPressed = False
+    self.sm.cs.vEgo = 10.0
+    self.stop_at_red()
+    assert self.w.hold
+
+  def test_never_with_long_off_a_car_ahead_or_no_mapped_light(self):
+    self.sm.long_active = False
+    self.stop_at_red()
+    assert not self.w.guard_hold
+
+    self.setUp()
+    self.sm.lead.present, self.sm.lead.dRel = True, 8.0
+    self.stop_at_red()
+    self.frames(int(wfg.LEAD_STEADY_S / DT) + 2)
+    assert not self.w.guard_hold
+
+    self.setUp()
+    self.stop_at_red(near_stop=STOP_SIGN)
+    assert not self.w.guard_hold
+
+  def test_a_crossing_car_holds_only_before_a_green(self):
+    self.stop_at_red()
+    self.sm.light.state = State.green
+    for n in range(12):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.frames(1)
+    assert self.w.would_hold and not self.w.guard_hold  # the alarm's crossing hold, not the guard's
+
+  def test_off_it_is_logged_but_does_not_act(self):
+    self.setUp(hold=False)
+    self.stop_at_red()
+    assert self.w.guard_hold and not self.w.hold
+
+  def test_one_prompt_per_hold(self):
+    self.stop_at_red()
+    prompts = 0
+    for _ in range(int(60.0 / DT)):
+      self.frames(1)
+      prompts += self.w.hold_prompt
+    assert prompts == 1 and self.w.hold
+
+  def test_the_profile_default_holds(self):
+    assert wfg.WaitForGreenHold().hold
+
+
+class TestPlannerGuard(OpenpilotTestCase):
+  """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, the alert when the plan would go."""
+  def guard(self, hold, prompt=False, should_stop=False, a_target=0.6):
+    from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import EventNameSP, LongitudinalPlannerSP
+    events = []
+    w = None if hold is None else SimpleNamespace(hold=hold, hold_prompt=prompt)
+    planner = SimpleNamespace(wait_for_green=w, events_sp=SimpleNamespace(add=events.append))
+    return LongitudinalPlannerSP.start_on_red_guard(planner, should_stop, a_target), events, EventNameSP
+
+  def test_holding_turns_a_go_into_a_stop_with_the_alert(self):
+    out, events, E = self.guard(True)
+    assert out == (True, 0.0) and events == [E.waitForGreenHold]
+    out, events, E = self.guard(True, prompt=True, should_stop=True, a_target=-0.3)
+    assert out == (True, -0.3) and events == [E.waitForGreenPrompt]
+
+  def test_not_holding_or_no_shadow_leaves_the_plan(self):
+    for hold in (False, None):
+      out, events, _ = self.guard(hold)
+      assert out == (False, 0.6) and events == []
+
+
 class TestOnARealSubMaster(OpenpilotTestCase):
   def test_nothing_received_yet(self):
     from openpilot.cereal import messaging, custom
-    sm = messaging.SubMaster(['carState', 'radarState', 'radarTracks', 'modelV2', 'gpsLocationSP', 'trafficLightSP'])
+    sm = messaging.SubMaster(['carState', 'carControl', 'radarState', 'radarTracks', 'modelV2', 'gpsLocationSP', 'trafficLightSP'])
     sm.logMonoTime['modelV2'] = 10**9
     w = wfg.WaitForGreen(FakeSignals())
     w.update(sm, None)  # every message the default (stopped, no fix, no tracks, no light)
