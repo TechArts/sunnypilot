@@ -521,4 +521,22 @@ SCENARIOS: list[dict] = [
    # driver, 2026-12-09: the pause key resumes whatever was used last, here follow
    "expect": [_e("follow", r"follow \+10 set 50 limit 40", "61:21.2", 0.3)],
    "known_bad": None},
+  # pause-key resume (driver, 2026-12-09): back to whatever was used last, the follow (its offset, on the limit now) when the session before
+  # followed, else the fixed set speed the driver had
+  {"name": "cruisebtn_f6_1126", "kind": "pause_resume", "picture_checked": False,
+   "truth": [_t("11:07.3", "(log) follow +10 on a 35 (set 44.7) ends on the brake"),
+             _t("11:26.1", "(log) pause key at 41 mph: follow again, +15 on the 65, set 79.5")],
+   "expect": [_e("follow", r"follow \+15 set 80 limit 65", "11:26.3", 0.3),
+              _e("follow_alert", r"Following the speed limit \+15 mph", "11:26.3", 0.3)],
+   "known_bad": None},
+  {"name": "cruisebtn_101_3358", "kind": "pause_resume", "picture_checked": False,
+   "truth": [_t("33:58.3", "(log) plain cruise paused at set 75.1, limit 40: the pause key resumes 75.1"),
+             _t("33:59.2", "(log) the driver taps SET- 11 times down to 42.3")],
+   "expect": [_e("set_speed", "set 75 engaged", "33:58.5", 0.3), _e("follow", "follow", absent=True)],
+   "known_bad": None},
+  {"name": "cruisebtn_f5_0113", "kind": "pause_resume", "picture_checked": False,
+   "truth": [_t("1:09.7", "(log) plain cruise from the 0:26.1 MAIN (set 19.9) ends on the brake"),
+             _t("1:13.1", "(log) pause key at 25 mph, limit 40: set 19.9 kept")],
+   "expect": [_e("set_speed", "set 20 engaged", "1:13.3", 0.3), _e("follow", "follow", absent=True)],
+   "known_bad": None},
 ]
