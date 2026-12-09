@@ -147,7 +147,7 @@ class WaitForGreen:
     self.map_hold = False  # set by the planner (accel_boost.map_hold), logged here
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
-    self.released = False  # gas, RES+, a car ahead or long off at this stop
+    self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
     self.guard_hold = False  # the guard's hold, logged with the guard off too
     self.hold = False  # it acts (config.hold)
     self.hold_since = 0.0
