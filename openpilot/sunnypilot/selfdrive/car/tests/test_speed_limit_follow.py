@@ -252,12 +252,14 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
         events = mock.Mock()
         v_ms, in_force = (40 + saved) * CV.MPH_TO_MS, 40 * CV.MPH_TO_MS
         lag = 0
+        a_ego = 0.
         for frame in range(int(40 / DT_MDL)):
           if frame == 20:
             c.limit_mph = 25  # the early take
           if c.limit_mph == 25:
             lag += 1
             if lag > 0.5 / DT_MDL:
+              a_ego = -0.5 if v_ms > 30 * CV.MPH_TO_MS else 0.
               v_ms = max(30 * CV.MPH_TO_MS, v_ms - 0.5 * DT_MDL)
             if v_ms <= 30 * CV.MPH_TO_MS:
               in_force = 25 * CV.MPH_TO_MS  # openpilot is at the 25's set speed by its start
@@ -265,7 +267,7 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
           c.step()
           cs_sp = SimpleNamespace()
           c.f.publish(cs_sp)
-          sm = {'carState': SimpleNamespace(vEgo=v_ms), 'carStateSP': cs_sp}
+          sm = {'carState': SimpleNamespace(vEgo=v_ms, aEgo=a_ego), 'carStateSP': cs_sp}
           h.update(sm, in_force, events, c.limit_mph * CV.MPH_TO_MS if follow_limit_known else None)
         assert in_force == 25 * CV.MPH_TO_MS and c.set_mph() == 30
         assert events.add.called == chimes_expected, (saved, follow_limit_known)
