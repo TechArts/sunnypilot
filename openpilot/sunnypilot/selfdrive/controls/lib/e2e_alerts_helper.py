@@ -60,6 +60,7 @@ class E2EAlertsHelper:
     self.lead_depart_armed = False
 
     self.moving = False
+    self.long_active = False
     self.pending_frame: int | None = None  # frame of a trigger that waits go_wait_s before it chimes
     self.pending_green = False
     self.stop_chimed = False  # one chime per stop (green and lead-depart share it), cleared when the car moves
@@ -73,6 +74,9 @@ class E2EAlertsHelper:
 
   def update_alert_trigger(self, sm: messaging.SubMaster):
     CS = sm['carState']
+    # openpilot drives the speed: it follows the lead off by itself (or rightly stays put when the lead only creeps), so a lead-departure
+    # cue is noise (route f5 15:03.7). The green cue stays: openpilot may hold a red-light stop until the driver resumes.
+    self.long_active = sm['carControl'].longActive
 
     model_x = sm['modelV2'].position.x
     max_idx = len(model_x) - 1
@@ -192,7 +196,7 @@ class E2EAlertsHelper:
     self.lead_depart_state, self.lead_depart_alert = self.update_state_machine(
       self.lead_depart_state,
       self.lead_depart_alert_enabled,
-      self.allowed and self.lead_depart_armed,
+      self.allowed and self.lead_depart_armed and not self.long_active,
       lead_depart_trigger
     )
 
@@ -206,8 +210,9 @@ class E2EAlertsHelper:
       self.pending_frame = None
     elif triggered and self.pending_frame is None and not self.stop_chimed:
       self.pending_frame, self.pending_green = self.frame, self.green_light_alert
-    if self.pending_frame is not None and not (self.green_light_alert_enabled if self.pending_green else self.lead_depart_alert_enabled):
-      self.pending_frame = None  # its alert was turned off during the wait
+    if self.pending_frame is not None and not (self.green_light_alert_enabled if self.pending_green else
+                                               self.lead_depart_alert_enabled and not self.long_active):
+      self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
     due = self.pending_frame is not None and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
     if due and self._driver_released_brake(self.pending_frame):
       self.pending_frame = None  # decided at the deadline: the driver let go of the brake and has not pressed it again, already going

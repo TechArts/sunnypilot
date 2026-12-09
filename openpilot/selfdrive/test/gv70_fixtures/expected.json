@@ -1699,6 +1699,33 @@
   "wfg": [],
   "yellow": []
  },
+ "leaddep_cruiseoff_10c_0625": {
+  "e2e": [
+   "6:25.29 lead_depart chime vLead 1.33 dRel 5.0"
+  ],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "leaddep_cruiseoff_fe_1959": {
+  "e2e": [
+   "19:59.73 lead_depart chime vLead 1.71 dRel 8.8"
+  ],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "19:40.53 yellow brake on red 116 m accel -0.53 v 10.98",
+   "19:43.48 yellow brake off v 10.01",
+   "19:43.68 yellow brake on red 82 m accel -0.61 v 9.84",
+   "19:43.73 yellow brake off v 9.79",
+   "20:05.03 yellow brake on red 49 m accel -0.23 v 4.54",
+   "20:06.33 yellow brake off v 7.25"
+  ]
+ },
  "leaddep_drop_83_0625": {
   "e2e": []
  },
@@ -1707,6 +1734,36 @@
  },
  "leaddep_false_b4_1428": {
   "e2e": []
+ },
+ "leaddep_oplong_10c_1924": {
+  "e2e": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "19:30.45 yellow brake on amber 99 m accel -0.51 v 9.93",
+   "19:33.25 yellow brake off v 9.18"
+  ]
+ },
+ "leaddep_oplong_f5_1503": {
+  "e2e": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "14:38.07 yellow brake on amber 53 m accel -0.80 v 8.89",
+   "14:43.37 yellow brake off v 4.47"
+  ]
+ },
+ "leaddep_oplong_f5_6758": {
+  "e2e": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
  },
  "leaddep_true_84_7849": {
   "e2e": [
