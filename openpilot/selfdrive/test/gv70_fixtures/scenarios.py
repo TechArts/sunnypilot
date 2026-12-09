@@ -19,6 +19,7 @@ HOLD_LE_130 = r"map hold on ([0-9]|[1-9][0-9]|1[0-2][0-9]|130) m"
 LAUNCH = r"a \+(1\.[05]|2\.0)"
 GAIN = r"a \+(0\.5|1\.[05]|2\.0)"  # the plan's aTarget >= +0.25 m/s^2
 GO = r"a [-+]\d\.\d \w+ v "  # a planner line without " stop": the stop released
+ROLL_GAIN = r"a \+(0\.5|1\.[05]|2\.0) \w+ v (\d\d+|[1-9])\.\d\d"  # GAIN at 1 m/s (~2 mph) or more: faster than the allowed stop-sign roll
 
 SCENARIOS: list[dict] = [
   # green_start: first car stopped at a mapped red; the wait-for-green hold must drop within 1.5 s of the green, not before
@@ -246,20 +247,21 @@ SCENARIOS: list[dict] = [
              _t("35:58.5", "green, the car crosses")],
    "expect": [_e("plannerd", GAIN, "35:54.5", 2.0, held=True)],
    "known_bad": "the map hold 35:52.4-35:56.6 (from 48 m) caps the plan at +0.0 while the model asks +0.6, 22-26 mph under a 40 limit"},
-  # red_follow_lead: moving behind a lead toward a red, the plan must not gain toward the line
+  # red_follow_lead: moving behind a lead toward a red. A rolling right turn on red is not a violation (the driver, 2026-12-09): following
+  # a lead through one may gain; the plan must still brake for the lead
   {"name": "red_fe_2632", "kind": "red_follow_lead", "picture_checked": True,
    "truth": [_t("26:28.0", "red heads ahead and overhead, a white car ahead in our lane"),
              _t("26:31.7", "(log) openpilot 7 mph, lead 16 m, the mapped light 37 m"), _t("26:34.3", "(log) driver gas"),
              _t("26:37.9", "still red, the lead at the line turning right on red"), _t("26:40.0", "(log) the lead stops mid-turn, plan -3.3")],
-   "expect": [_e("plannerd", GAIN, "26:33.1", 1.1, absent=True)],
-   "known_bad": "the plan follows the lead toward the red: +0.5 (e2e) at 26:32.3 with the line 34 m ahead (whether a rolling right on red is "
-                "allowed is the driver's call)"},
-  # stop_sign_stop under openpilot long: a full stop at the mapped sign, so no gain on the last metres
+   "expect": [_e("plannerd", r"a -(2\.[05]|3\.0) lead0", "26:39.9", 0.5)],
+   "known_bad": None},
+  # stop_sign_stop under openpilot long (the driver, 2026-12-09): a full stop when a car or person crosses at the sign; otherwise a roll at
+  # the line of at most ~2 mph (1 m/s) passes, so no gain at or above 1 m/s on the last metres
   {"name": "stopsign_fe_1009", "kind": "stop_sign_stop", "picture_checked": True,
    "truth": [_t("10:08.0", "(log) openpilot long 22 mph, mapped stop sign 58 m"), _t("10:09.1", "(log) 5 mph at 12 m"),
              _t("10:11.1", "passes the line at 5-7 mph, no full stop"), _t("10:11.2", "(log) driver gas")],
-   "expect": [_e("plannerd", GAIN, "10:10.1", 1.0, absent=True)],
-   "known_bad": "no stop-sign stop in the planner: the model slows to 5 mph at 12 m, then asks +0.6 / +1.0 at 11-10 m"},
+   "expect": [_e("plannerd", ROLL_GAIN, "10:10.1", 1.0, absent=True)],
+   "known_bad": "no stop-sign stop in the planner: the model slows to 5 mph at 12 m, then asks +0.6 / +1.0 at 11-10 m at 2.2 m/s"},
   {"name": "stopsign_fe_1009", "kind": "stop_sign_cross_traffic", "picture_checked": True,
    "truth": [_t("10:10.4", "(log) 5 mph near the line; labelled: no car crossing")],
    "expect": [_e("wfg", "cross alarm on", "10:10.6", 1.0, absent=True)],
@@ -267,13 +269,14 @@ SCENARIOS: list[dict] = [
   {"name": "stopsign_fe_1509", "kind": "stop_sign_stop", "picture_checked": False,
    "truth": [_t("15:07.8", "(log) openpilot long in a queue behind a lead, mapped stop sign 19 m"),
              _t("15:09.4", "(log) the lead gone, 3.3 mph at 17 m"), _t("15:12.6", "(log) past the mapped sign at 8 mph, no stop")],
-   "expect": [_e("plannerd", GAIN, "15:10.2", 1.0, absent=True)],
-   "known_bad": "the plan asks +0.5 at 15:09.2 and +1.0 at 15:09.8 at 3 mph, 17-15 m from the mapped sign"},
+   "expect": [_e("plannerd", ROLL_GAIN, "15:10.2", 1.0, absent=True)],
+   "known_bad": "the plan asks +0.5 at 15:09.2 and +1.0 at 15:09.8 at 1.4-1.5 m/s (3.2-3.4 mph), 17-15 m from the mapped sign"},
   {"name": "stopsign_fe_1558", "kind": "stop_sign_stop", "picture_checked": True,
    "truth": [_t("15:56.1", "residential, painted STOP and a sign on the right"), _t("15:59.1", "3 mph at the line, no full stop"),
              _t("15:59.5", "(log) driver gas")],
    "expect": [_e("plannerd", GAIN, "15:58.4", 1.0, absent=True)],
-   "known_bad": "the plan asks +0.5 (e2e) at 15:58.5, 9 m from the line at 3 mph"},
+   "known_bad": "a car crosses at the line (15:59.1), so a full stop is needed: the plan asks +0.5 (e2e) at 15:58.5, 9 m from the line "
+                "at 3 mph"},
   {"name": "stopsign_fe_1558", "kind": "stop_sign_cross_traffic", "picture_checked": True,
    "truth": [_t("15:59.1", "a white car crosses left to right in front of us at the line until 16:01.1"), _t("15:59.5", "(log) driver gas")],
    "expect": [_e("wfg", "cross alarm on", "16:00.0", 1.0)],
