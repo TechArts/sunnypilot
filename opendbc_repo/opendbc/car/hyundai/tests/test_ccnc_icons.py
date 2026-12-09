@@ -78,6 +78,11 @@ class TestDashStates(unittest.TestCase):
     out = self._icons(lat_active=True, lane_change_left=True)
     self.assertEqual((out["LCA_LEFT_ICON"], out["LCA_LEFT_ARROW"]), (2, 2))
 
+  def test_camera_lead_departure_text_hidden_only_while_engaged(self):
+    self.cs.msg_161 = dict(_defaults("CCNC_0x161"), ALERTS_5=11)
+    self.assertEqual(self._icons(enabled=True)["ALERTS_5"], 0)
+    self.assertEqual(self._icons(enabled=False)["ALERTS_5"], 11)
+
 
 def _ccnc_0x161(lat_active=False, paused=False, passthrough_lat=False, camera_lfa_on=False, msg_161=None, out=None, msg_1b5=None, hud=None, cc=None):
   """The 0x161 frame create_ccnc_0x161 builds (openpilot long, main cruise on, not engaged)."""

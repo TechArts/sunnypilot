@@ -331,6 +331,10 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
     yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)
     mapHold @13 :Bool;  # active: no acceleration near a mapped light (accel_boost.map_hold)
+    guardHold @14 :Bool;  # the start-on-red guard would hold this frame (logged with DriverProfile wait_for_green.hold off too)
+    holdActive @15 :Bool;  # it holds: the plan is a stop with no positive accel
+    redLatch @16 :Bool;  # traffic_lightd read red at this stop and no green since
+    holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
   }
 }
 
@@ -386,6 +390,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     overSpeedAlert @29;
     speedLimitFollowActive @30;
     speedLimitSchoolZoneDEPRECATED @31;
+    waitForGreenHold @32;
+    waitForGreenPrompt @33;
   }
 }
 

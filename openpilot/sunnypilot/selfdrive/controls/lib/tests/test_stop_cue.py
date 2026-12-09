@@ -12,7 +12,8 @@ from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper, brake_now_needed, map_sign_too_fast, stop_sign_not_slowing
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MAP_SIGN_MIN_M, StopCueHelper, brake_now_needed,
+                                                                  map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.stop_cue
@@ -41,6 +42,23 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
     self.assertFalse(stop_sign_not_slowing(True, True, CFG.stop_sign_min_speed_mps - 0.1, 0.0, False))  # too slow
     self.assertFalse(stop_sign_not_slowing(True, True, V, -0.6, False))  # already slowing
     self.assertFalse(stop_sign_not_slowing(True, True, V, 0.0, True))  # braking
+
+  def test_openpilot_off_needs_a_mapped_sign_that_needs_hard_braking(self):
+    """f9 27:15 / 32:51, 107 28:28: manual, camera and map agree and the stop already needs > 1.2 m/s^2: cue. The camera alone (ramp-side
+    and parking-lot signs) or a mapped sign that is easy to stop for: no cue."""
+    rl = DEFAULT_PROFILE.red_light
+    hard = next(d for d in range(80, 9, -1) if map_sign_need(V, d, rl) > MANUAL_CAMERA_SIGN_NEED)
+    easy = next(d for d in range(int(MAP_SIGN_MIN_M), 81) if map_sign_need(V, d, rl) <= MANUAL_CAMERA_SIGN_NEED)
+    self.assertTrue(stop_sign_not_slowing(False, True, V, 0.0, False, sign_m=float(hard)))
+    self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, False, sign_m=float(easy)))
+    self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, False))  # camera only
+    self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, False, sign_m=MAP_SIGN_MIN_M - 1.0))  # at the line
+    self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, False, sign_m=rl.stop_dist_max_m + 1.0))  # too far for the map
+    self.assertFalse(stop_sign_not_slowing(False, False, V, 0.0, False, sign_m=float(hard)))  # map only: the map cue's job
+    self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, True, sign_m=float(hard)))  # braking
+
+  def test_openpilot_driving_ignores_the_map(self):
+    self.assertTrue(stop_sign_not_slowing(True, True, V, 0.0, False, sign_m=None))
 
 
 class TestStopSignLatch(OpenpilotTestCase):

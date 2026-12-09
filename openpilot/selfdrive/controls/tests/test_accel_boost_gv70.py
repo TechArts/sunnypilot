@@ -56,8 +56,8 @@ class TestCruiseGain(OpenpilotTestCase):
       'below 10 mph': sm(3.0, model(3.0)),
       'model braking': sm(14.7, model(14.7, a=-0.5)),
       'plan slows': sm(14.7, model(14.7, v_end=8.0)),
-      'slower lead': sm(14.7, model(14.7), SimpleNamespace(present=True, dRel=70.0, vLead=9.0)),
-      'lead at our speed': sm(14.7, model(14.7), SimpleNamespace(present=True, dRel=40.0, vLead=14.7)),
+      'slower lead within reach': sm(14.7, model(14.7), SimpleNamespace(present=True, dRel=40.0, vLead=9.0)),
+      'lead at our speed inside 2 s': sm(14.7, model(14.7), SimpleNamespace(present=True, dRel=30.0, vLead=14.7)),
     }
     for why, s in cases.items():
       assert self.run_frames(ab.AccelBoost(), s, 50) == 0.1, why
@@ -88,11 +88,45 @@ class TestCruiseGain(OpenpilotTestCase):
     # review: de 5:21.75, a lead at our speed crossing the 6 s gap dropped the old hard gate by 0.63 m/s^2 in a frame
     b = ab.AccelBoost()
     v = 13.3
-    prev = self.run_frames(b, sm(v, model(v), SimpleNamespace(present=True, dRel=90.0, vLead=13.8)), 100)
+    prev = self.run_frames(b, sm(v, model(v), SimpleNamespace(present=True, dRel=60.0, vLead=13.8)), 100)
     assert prev > 0.7
-    for d in np.arange(90.0, 50.0, -0.25):
+    for d in np.arange(60.0, 20.0, -0.25):
       out = self.run_frames(b, sm(v, model(v), SimpleNamespace(present=True, dRel=float(d), vLead=13.8)), 1)
       assert prev - out < 0.15, f"{d:.1f} m: {prev:+.2f} -> {out:+.2f}"
+      prev = out
+    assert out == 0.1
+
+  def test_closes_to_the_follow_gap_behind_a_lead_at_our_speed(self):
+    # 2026-12-07 SpeedGainAnalyst: the 6 s gate held the car 3.1 s behind leads at its own speed (up to 175 m at 65 mph)
+    v = 29.0
+    lead = SimpleNamespace(present=True, dRel=2.6 * v + 6.0, vLead=v)
+    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), lead), 100, v_cruise=35.0) > 0.5
+
+  def test_a_lead_pulling_away_keeps_it_until_under_the_lower_margin(self):
+    b = ab.AccelBoost()
+    v = 14.7
+    near = lambda dv: sm(v, model(v), SimpleNamespace(present=True, dRel=20.0, vLead=v + dv))
+    assert self.run_frames(b, near(1.2), 100) > 0.7
+    assert self.run_frames(b, near(0.6), 20) > 0.7  # radar dv noise under the +1.0 entry no longer shuts it
+    assert self.run_frames(b, near(0.2), 20) == 0.1
+
+  def test_a_closing_lead_fades_it_by_the_time_to_reach_the_follow_distance(self):
+    v, v_lead = 29.0, 24.0
+    d_follow = 1.25 * v + 6.0
+    far = SimpleNamespace(present=True, dRel=d_follow + 12.0 * (v - v_lead), vLead=v_lead)
+    near = SimpleNamespace(present=True, dRel=d_follow + 4.0 * (v - v_lead), vLead=v_lead)
+    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), far), 100, v_cruise=35.0) > 0.5
+    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), near), 100, v_cruise=35.0) == 0.1
+
+  def test_a_cut_in_fades_the_gain_over_half_a_second(self):
+    # 4c: a lead gate shutting dropped the plan by 0.36-0.45 m/s^2 in one frame, 1.0-1.6 times a minute (SpeedGainAnalyst)
+    b = ab.AccelBoost()
+    v = 14.7
+    prev = self.run_frames(b, sm(v, model(v)), 100)
+    cut_in = sm(v, model(v), SimpleNamespace(present=True, dRel=15.0, vLead=v))
+    for _ in range(int(0.5 / b.dt)):
+      out = self.run_frames(b, cut_in, 1)
+      assert prev - out < 0.15, f"{prev:+.2f} -> {out:+.2f}"
       prev = out
     assert out == 0.1
 

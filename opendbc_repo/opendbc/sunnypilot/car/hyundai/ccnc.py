@@ -121,10 +121,11 @@ def lateral_dash(lat_active, hud_control, out, msg_1b5, cc) -> dict:
 
 # ALERTS_2 values that are collision / emergency alerts in the CCNC_0x161 value table
 CCNC_COLLISION_ALERTS_2 = (7, 8, 9, 14, 21)
+ALERTS_5_LEAD_DEPARTING = 11  # "Leading vehicle is driving away": the camera's Leading Vehicle Departure Alert (and our cluster cue)
 # cluster text/chime pairs for the red/green-light cues: (alert field, text, sound field, chime)
 CCNC_CLUSTER_ALERTS = {
   "red": ("ALERTS_3", 18, "SOUNDS_3", 5),     # "Check surroundings" + single chime
-  "green": ("ALERTS_5", 11, "SOUNDS_2", 2),   # "Leading vehicle is driving away" + single chime
+  "green": ("ALERTS_5", ALERTS_5_LEAD_DEPARTING, "SOUNDS_2", 2),   # "Leading vehicle is driving away" + single chime
 }
 
 
@@ -179,6 +180,10 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
     })
 
   if long_enabled:
+    # the camera's own lead-departure alert does not know openpilot drives the speed: it comes ~3 s into openpilot's own launch
+    # (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while openpilot is engaged.
+    if enabled and values["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING:
+      values["ALERTS_5"] = 0
     override_blink = gas_override and frame % OVERRIDE_BLINK_FRAMES < OVERRIDE_BLINK_ON_FRAMES
     long_active = enabled and not gas_override
     hud_state = 2 if long_active else (3 if override_blink else 0) if enabled else 1 if main_cruise_enabled else 0
@@ -275,7 +280,10 @@ class LongMain:
     starting after LONG_MAIN_RETRY_LAST_FRAME. The camera's main seen on in the retry's first 10 ms (before the camera could answer the retry
     itself, >= 14 ms) is a late answer to the first short MAIN: the retry stops at once, its frame not yet out if that is an odd frame (CRUISE_BUTTONS
     copies on even frames only), so the camera gets no second press that would turn its main off again.
-  - From cruise main on: the camera gets the short MAIN at once and turns its main off, as for a short press (no retry)."""
+  - From cruise main on: the camera gets the short MAIN at once and turns its main off, as for a short press (no retry). The engine starts its
+    limiter on the long bit all the same (request 30 ms, on 50 ms) and keeps it on while the car sees main off (f6 31:44.9: 17.7 s, 107 11:28.3:
+    3.8 s, until the driver's next MAIN, which the camera then drops): while it is on the car is shown cruise main on, as from main off, until
+    the engine has turned it off; none seen within LONG_MAIN_LIMITER_WAIT_FRAMES, or still on at LONG_MAIN_TIMEOUT_FRAMES: nothing more."""
 
   def __init__(self):
     self.frames: int | None = None  # frames since the long MAIN started; None: none in progress
@@ -305,10 +313,11 @@ class LongMain:
     if self.frames is None:
       return
 
-    if self.short_main_start is None:
-      limiter = limiter_request or limiter_on
+    limiter = limiter_request or limiter_on
+    if self.short_main_start is None or not self.from_off:
       self.limiter_seen |= limiter
       self.limiter_on_seen |= limiter_on
+    if self.short_main_start is None:
       self.limiter_off_frames = -1 if limiter or not self.limiter_seen else self.limiter_off_frames + 1
       if (self.limiter_off_frames >= LONG_MAIN_LIMITER_OFF_FRAMES or (not self.limiter_seen and self.frames >= LONG_MAIN_LIMITER_WAIT_FRAMES) or
           self.frames >= LONG_MAIN_TIMEOUT_FRAMES):
@@ -325,8 +334,14 @@ class LongMain:
     since_last = self.frames - (self.short_main_start if self.retry_start is None else self.retry_start)
     self.retry_stopped |= self.retry_start is not None and self.camera_main_seen and since_last <= 1
     self.short_main = since_last < MAIN_PRESS_FRAMES and not self.retry_stopped
-    self.show_main = self.from_off and not camera_main and since_last < LONG_MAIN_SHOW_FRAMES
-    if not (self.short_main or self.show_main):
+    clearing = False  # from main on: the limiter may still come, or is up and being cleared
+    if self.from_off:
+      self.show_main = not camera_main and since_last < LONG_MAIN_SHOW_FRAMES
+    else:
+      in_time = self.frames < LONG_MAIN_TIMEOUT_FRAMES
+      self.show_main = in_time and self.limiter_on_seen and limiter
+      clearing = in_time and (limiter or (not self.limiter_seen and self.frames < LONG_MAIN_LIMITER_WAIT_FRAMES))
+    if not (self.short_main or self.show_main or clearing):
       self.frames = None
 
 

@@ -26,6 +26,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.models.helpers import get_active_bundle
 
 LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
+EventNameSP = custom.OnroadEventSP.EventName
 
 
 class NoCurveSpeed:
@@ -51,9 +52,10 @@ class LongitudinalPlannerSP:
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
     self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
-    # logged shadow (no hold, no alarm), plus the map lookup's light / stop sign ahead that gates the cruise gain (accel_boost.py);
+    # logged shadow (no alarm; the start-on-red hold acts only with the profile's wait_for_green.hold), plus the map lookup's light / stop
+    # sign ahead that gates the cruise gain (accel_boost.py);
     # plannerd turns it on (it subscribes the services it reads)
-    self.wait_for_green = WaitForGreen() if wait_for_green else None
+    self.wait_for_green = WaitForGreen(config=profile.wait_for_green) if wait_for_green else None
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
     # the car's soft-stop calibration (Hyundai SOFT_STOP flag: early stop, low-speed decel gain, v_desired bound); other cars keep upstream's
     self.soft_stop_car = bool(CP.openpilotLongitudinalControl and CP.brand == "hyundai" and CP_SP.flags & HyundaiFlagsSP.SOFT_STOP)
@@ -116,6 +118,18 @@ class LongitudinalPlannerSP:
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
+
+  def start_on_red_guard(self, should_stop: bool, a_target: float) -> tuple[bool, float]:
+    """The plan's (shouldStop, aTarget) with the wait-for-green hold: a stop with no positive accel while it holds. The alert says why when
+    the plan would have gone; one prompt after the profile's prompt_s."""
+    w = self.wait_for_green
+    if w is None or not w.hold:
+      return should_stop, a_target
+    if not should_stop:
+      self.events_sp.add(EventNameSP.waitForGreenHold)
+    if w.hold_prompt:
+      self.events_sp.add(EventNameSP.waitForGreenPrompt)
+    return True, min(a_target, 0.0)
 
   def map_signal_ahead_m(self) -> float | None:
     """m to a mapped light or stop sign ahead (the wait-for-green map lookup), None without one or without the lookup."""

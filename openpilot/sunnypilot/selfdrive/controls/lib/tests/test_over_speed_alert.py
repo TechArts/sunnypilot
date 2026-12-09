@@ -24,12 +24,12 @@ HOLD = round(CFG.hold_s / DT_MDL)
 REARM = round(CFG.rearm_clear_s / DT_MDL)
 
 
-def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False):
-  return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric) for _ in range(frames)]
+def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False, a_ego=0.):
+  return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric, a_ego) for _ in range(frames)]
 
 
 def sm_of(mph, follow=False, offset=0):
-  return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS),
+  return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS, aEgo=0.),
                                     'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
 
 
@@ -39,6 +39,40 @@ def helper_with(margin: int, cfg: OverSpeed | None = None, metric: bool = False)
   params.put("SpeedLimitOverSpeedAlert", margin, block=True)
   params.put_bool("IsMetric", metric, block=True)
   return OverSpeedAlertHelper(cfg or OverSpeed())
+
+
+class TestRampDrop(OpenpilotTestCase):
+  """Exit ramps (f5 54:01, ff 40:08, f9 42:51): the limit drops >= 10 mph and the driver is already braking for it, so the hold waits;
+  a real over-speed still chimes (f6 26:55 / 27:31 had no such drop)."""
+  GRACE = round(15. / DT_MDL)
+  HIGH = 55 * CV.MPH_TO_MS
+
+  def dropped(self):
+    a = OverSpeedAlert()
+    self.assertFalse(any(run(a, 10, 50, limit=self.HIGH)))
+    return a
+
+  def test_no_chime_while_braking_after_a_big_drop(self):
+    a = self.dropped()
+    self.assertFalse(any(run(a, self.GRACE - 10, 50, a_ego=-1.0)))
+
+  def test_the_hold_resumes_when_the_driver_stops_slowing(self):
+    a = self.dropped()
+    self.assertFalse(any(run(a, HOLD // 2, 50, a_ego=-1.0)))
+    out = run(a, HOLD + 5, 50, a_ego=-0.2)
+    self.assertEqual(out.index(True), HOLD - 1)
+
+  def test_the_pause_ends_after_the_grace_period(self):
+    a = self.dropped()
+    out = run(a, self.GRACE + HOLD, 50, a_ego=-1.0)
+    self.assertEqual(sum(out), 1)
+    self.assertGreaterEqual(out.index(True), self.GRACE - 10)
+
+  def test_a_small_drop_or_no_drop_chimes_as_before(self):
+    a = OverSpeedAlert()
+    run(a, 10, 50, limit=LIMIT + 5 * CV.MPH_TO_MS)
+    self.assertEqual(run(a, HOLD, 50, a_ego=-1.0).index(True), HOLD - 1)
+    self.assertEqual(run(OverSpeedAlert(), HOLD, 50, a_ego=-1.0).index(True), HOLD - 1)
 
 
 class TestOverSpeedAlert(OpenpilotTestCase):

@@ -50,10 +50,11 @@ def disable(helper, key):
   helper.lead_depart_alert_enabled = helper._params.get_bool("LeadDepartAlert")
 
 
-def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive):
+def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive, long_active=False):
   cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=gear, gasPressed=gas, brakePressed=brake)
   lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0, vLead=lead_v)
-  return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead)}
+  return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead),
+          'carControl': SimpleNamespace(longActive=long_active)}
 
 
 def run(helper, events, frames, **kw):
@@ -277,3 +278,25 @@ class TestForwardGearOnly:
     assert run(helper, events, frames(5.0), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, gear=gear) == []
     stop(helper, events, lead_d=1.6, gear=gear)
     assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear) == []
+
+
+class TestLeadDepartOnlyWithoutOpenpilotLong(OpenpilotTestCase):
+  """Route f5 15:03.7: openpilot cruise held the stop, the lead crept 2.8 m, openpilot rightly stayed put, and the chime rang anyway."""
+  def test_no_lead_depart_chime_while_openpilot_drives(self, helper):
+    events = FakeEvents()
+    run(helper, events, 20, v_ego=10.0, lead_d=4.0, long_active=True)
+    run(helper, events, frames(3.0), lead_d=4.0, long_active=True)
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
+
+  def test_openpilot_engaging_during_the_wait_drops_the_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
+    assert helper.pending_frame is not None and not helper.pending_green
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
+
+  def test_green_still_chimes_while_openpilot_holds_the_stop(self, helper):
+    events = FakeEvents()
+    run(helper, events, 20, v_ego=10.0, long_active=True)
+    run(helper, events, frames(3.0), long_active=True)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)) == 1
