@@ -36,7 +36,8 @@ class ShutdownFaultFilter:
     self.frames += 1
     if self.frames <= self.PARK_HOLD_FRAMES or ignition_off(panda_states):
       for e in present:
-        events.remove(e)
+        while e in events.names:  # add_from_msg can carry an event twice (car events and selfdrived's own canError)
+          events.remove(e)
 
 
 class ExcessiveActuationType(StrEnum):

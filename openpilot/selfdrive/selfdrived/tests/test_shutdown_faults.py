@@ -39,6 +39,13 @@ class TestShutdownFaultFilter(OpenpilotTestCase):
     for _ in range(50):
       assert self.frame(Gear.park, OFF, EventName.canError) == {EventName.doorOpen}
 
+  def test_every_copy_of_a_fault_is_dropped(self):
+    events = Events()
+    events.add(EventName.canError)
+    events.add(EventName.canError)
+    self.f.update(events, Gear.park, OFF)
+    assert EventName.canError not in events.names
+
   def test_a_real_fault_in_park_shows_after_the_hold(self):
     for _ in range(HOLD):
       assert EventName.canError not in self.frame(Gear.park, ON, EventName.canError)
