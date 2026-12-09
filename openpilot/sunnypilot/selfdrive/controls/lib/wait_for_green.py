@@ -249,6 +249,10 @@ class WaitForGreen:
       return None
     return self.ahead_distance
 
+  def light_ahead(self) -> bool:
+    """signal_ahead_m's signal is a light."""
+    return self.map_valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
+
   def stop_sign_ahead_m(self) -> float | None:
     """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map
     doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""

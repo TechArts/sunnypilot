@@ -1181,7 +1181,7 @@
   ],
   "map_hold": [
    "2:22.40 map hold on 127 m v 18.02",
-   "2:30.85 map hold off v 6.28"
+   "2:26.90 map hold off v 16.24"
   ],
   "stop_cue": [
    "2:28.55 BRAKE! cue 29 mph accel -2.80"
@@ -1231,9 +1231,9 @@
   ],
   "map_hold": [
    "19:35.08 map hold on 78 m v 18.06",
-   "19:39.23 map hold off v 17.13",
+   "19:36.33 map hold off v 17.78",
    "19:55.48 map hold on 116 m v 17.28",
-   "20:04.68 map hold off v 4.57"
+   "20:03.83 map hold off v 6.34"
   ],
   "stop_cue": [],
   "wfg": [
@@ -1251,7 +1251,7 @@
   ],
   "map_hold": [
    "3:42.42 map hold on 190 m v 22.13",
-   "3:52.87 map hold off v 6.96"
+   "3:48.12 map hold off v 19.50"
   ],
   "stop_cue": [
    "3:51.27 BRAKE! cue 27 mph accel -2.93"
@@ -2244,10 +2244,6 @@
   "map_hold": [
    "33:30.65 map hold on 140 m v 23.59",
    "33:32.10 map hold off v 21.43",
-   "33:34.00 map hold on 51 m v 17.17",
-   "33:34.06 map hold off v 16.96",
-   "33:34.21 map hold on 48 m v 16.37",
-   "33:34.26 map hold off v 16.21",
    "33:34.65 map hold on 41 m v 14.93",
    "33:34.71 map hold off v 14.75",
    "33:35.40 map hold on 38 m v 12.61",
@@ -2337,7 +2333,7 @@
    "54:00.98 map hold on 120 m v 20.66",
    "54:01.08 map hold off v 20.49",
    "54:05.78 map hold on 43 m v 11.72",
-   "54:09.83 map hold off v 7.76"
+   "54:08.28 map hold off v 9.68"
   ],
   "over_speed": [],
   "stop_cue": [],
@@ -2417,7 +2413,8 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [
-   "28:51.88 map hold on 226 m v 24.09"
+   "28:51.88 map hold on 226 m v 24.09",
+   "28:57.63 map hold off v 22.95"
   ],
   "over_speed": [
    "28:43.38 over-speed chime 58 mph in 45"
@@ -2510,7 +2507,7 @@
   ],
   "map_hold": [
    "7:25.15 map hold on 99 m v 15.80",
-   "7:29.15 map hold off v 14.31"
+   "7:29.00 map hold off v 14.52"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -2525,7 +2522,7 @@
   ],
   "map_hold": [
    "1:27.91 map hold on 42 m v 10.04",
-   "1:32.41 map hold off v 9.67"
+   "1:30.66 map hold off v 8.88"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -2542,9 +2539,9 @@
   ],
   "map_hold": [
    "4:47.05 map hold on 69 m v 18.10",
-   "4:49.50 map hold off v 17.97",
+   "4:47.75 map hold off v 18.06",
    "5:06.10 map hold on 128 m v 18.04",
-   "5:13.15 map hold off v 18.14"
+   "5:10.00 map hold off v 18.09"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -2588,7 +2585,7 @@
   ],
   "map_hold": [
    "11:21.14 map hold on 169 m v 20.86",
-   "11:31.39 map hold off v 4.58"
+   "11:27.39 map hold off v 15.86"
   ],
   "planner": [
    "11:00.04 a +0.0 lead0 v 17.15",
@@ -2688,10 +2685,7 @@
  "red_fe_2632": {
   "early_stop": [],
   "guard": [],
-  "map_hold": [
-   "26:05.09 map hold on 32 m v 15.52",
-   "26:07.24 map hold off v 14.61"
-  ],
+  "map_hold": [],
   "planner": [
    "26:05.09 a -0.5 cruise v 15.52",
    "26:05.29 a +0.0 cruise v 15.40",
@@ -2760,7 +2754,7 @@
   "guard": [],
   "map_hold": [
    "82:32.99 map hold on 39 m v 9.76",
-   "82:37.59 map hold off v 4.48"
+   "82:35.54 map hold off v 8.47"
   ],
   "planner": [
    "82:10.09 a +0.0 stop e2e v 0.00",
@@ -3090,7 +3084,7 @@
    "1:10.12 map hold on 81 m v 14.25",
    "1:11.72 map hold off v 12.12",
    "1:12.02 map hold on 56 m v 11.74",
-   "1:17.77 map hold off v 4.40"
+   "1:16.82 map hold off v 6.33"
   ],
   "planner": [
    "1:05.07 a -0.5 cruise v 17.07",
@@ -3250,7 +3244,7 @@
   ],
   "map_hold": [
    "6:56.62 map hold on 99 m v 15.79",
-   "7:04.97 map hold off v 4.41"
+   "7:04.07 map hold off v 6.12"
   ],
   "planner": [
    "6:53.07 a +0.0 cruise v 16.78",
@@ -3529,7 +3523,7 @@
   "guard": [],
   "map_hold": [
    "35:52.36 map hold on 48 m v 10.80",
-   "35:56.61 map hold off v 11.62"
+   "35:54.36 map hold off v 11.53"
   ],
   "planner": [
    "35:35.06 a -0.5 cruise v 15.07",
@@ -4079,9 +4073,9 @@
   ],
   "map_hold": [
    "4:35.09 map hold on 119 m v 23.01",
-   "4:39.94 map hold off v 23.91",
+   "4:36.14 map hold off v 23.52",
    "4:48.89 map hold on 206 m v 22.96",
-   "4:57.49 map hold off v 23.27"
+   "4:53.64 map hold off v 23.48"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4118,7 +4112,7 @@
   ],
   "map_hold": [
    "2:22.40 map hold on 127 m v 18.02",
-   "2:30.85 map hold off v 6.28"
+   "2:26.90 map hold off v 16.24"
   ],
   "stop_cue": [
    "2:28.55 BRAKE! cue 29 mph accel -2.80"
@@ -4141,7 +4135,7 @@
   ],
   "map_hold": [
    "3:31.61 map hold on 157 m v 20.07",
-   "3:40.96 map hold off v 4.45"
+   "3:37.21 map hold off v 16.29"
   ],
   "stop_cue": [],
   "wfg": [
@@ -4162,7 +4156,7 @@
   ],
   "map_hold": [
    "3:57.13 map hold on 138 m v 18.78",
-   "4:04.88 map hold off v 17.25"
+   "4:01.73 map hold off v 17.77"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4181,9 +4175,13 @@
   ],
   "map_hold": [
    "6:17.28 map hold on 122 m v 17.58",
-   "6:25.83 map hold off v 15.59",
+   "6:21.48 map hold off v 16.80",
    "6:33.03 map hold on 85 m v 14.60",
-   "6:39.88 map hold off v 16.62"
+   "6:35.38 map hold off v 16.38",
+   "6:35.78 map hold on 67 m v 16.49",
+   "6:35.83 map hold off v 16.50",
+   "6:35.93 map hold on 65 m v 16.56",
+   "6:36.88 map hold off v 16.64"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4199,7 +4197,9 @@
    "25:57.37 map hold on 212 m v 23.33",
    "26:01.22 map hold off v 21.53",
    "26:01.27 map hold on 123 m v 21.50",
-   "26:11.22 map hold off v 7.92"
+   "26:07.12 map hold off v 11.50",
+   "26:09.07 map hold on 24 m v 9.49",
+   "26:09.92 map hold off v 8.82"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4212,7 +4212,7 @@
   "guard": [],
   "map_hold": [
    "3:54.86 map hold on 195 m v 22.35",
-   "4:04.01 map hold off v 20.12"
+   "4:00.86 map hold off v 19.71"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4230,7 +4230,7 @@
   ],
   "map_hold": [
    "25:59.29 map hold on 132 m v 18.38",
-   "26:07.24 map hold off v 14.61"
+   "26:04.19 map hold off v 16.11"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4246,7 +4246,7 @@
   ],
   "map_hold": [
    "81:26.99 map hold on 197 m v 22.49",
-   "81:36.59 map hold off v 17.56",
+   "81:33.44 map hold off v 18.87",
    "81:39.49 map hold on 105 m v 16.31",
    "81:39.74 map hold off v 16.18",
    "81:39.99 map hold on 90 m v 15.97",

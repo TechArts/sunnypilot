@@ -137,26 +137,34 @@ SCENARIOS: list[dict] = [
    "truth": [_t("4:00.0", "day, sunlit trees, openpilot 40 mph"), _t("4:04.0", "green heads visible"), _t("4:07.0", "passes on green")],
    "expect": [_e("yellow", "yellow brake on", absent=True), _e("light", "approach (amber|red)", absent=True)],
    "known_bad": "traffic_lightd calls red at 4:03.4 26 m out at a green"},
-  # green passes: the map hold engages from <= 130 m and nothing cues
-  {"name": "pass_de_0128", "kind": "green_pass_map_hold",
+  # green_pass: approaching a mapped light below the limit, the plan doesn't speed up while a yellow would still be a comfortable stop (the
+  # map hold: a stop at the line needs 1.3-3.0 m/s^2, from <= 130 m at 40 mph), and the model's accel comes back once a stop would need more
+  # than 3.0 m/s^2 (the go side: a yellow there is driven through, so speeding up can't lead to braking). Nothing cues at a green. The
+  # "map hold off" times are that 3.0 m/s^2 point from the fixture's speed and mapped distance (MapHoldExperiment 2026-12-09); 4c's hold
+  # instead lasts to the line (off at the crossing: de 1:32.4, de 5:13.2, e0 6:39.9, e0 4:04.9, 101 35:56.6)
+  {"name": "pass_de_0128", "kind": "green_pass",
    "truth": [_t("1:25.0", "night, reds ahead, openpilot slows 27 -> 20 mph"), _t("1:31.0", "green"), _t("1:34.0", "drives through")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "1:30.7", 0.5), _e("stop_cue", ".", absent=True),
+              _e("red_cue", ".", absent=True)],
    "known_bad": None},
-  {"name": "pass_dc_0725", "kind": "green_pass_map_hold",
+  {"name": "pass_dc_0725", "kind": "green_pass",
    "truth": [_t("7:27.8", "night, green ahead, openpilot 35 mph behind a lead at 28 m"), _t("7:28.0", "driver brakes")],
    "expect": [_e("map_hold", HOLD_LE_130), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
    "known_bad": None},
-  {"name": "pass_de_0506", "kind": "green_pass_map_hold",
+  {"name": "pass_de_0506", "kind": "green_pass",
    "truth": [_t("5:10.0", "night, green ahead, openpilot 40 mph"), _t("5:14.9", "driver brakes past the light")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "5:10.0", 0.5), _e("stop_cue", ".", absent=True),
+              _e("red_cue", ".", absent=True)],
    "known_bad": None},
-  {"name": "yellowgo_e0_0634", "kind": "green_pass_map_hold",
+  {"name": "yellowgo_e0_0634", "kind": "green_pass",
    "truth": [_t("6:38.6", "green heads visible, 37 mph"), _t("6:40.0", "passes under the green")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "6:35.4", 0.5), _e("stop_cue", ".", absent=True),
+              _e("red_cue", ".", absent=True)],
    "known_bad": None},
-  {"name": "yellowgo_e0_0400", "kind": "green_pass_map_hold",
+  {"name": "yellowgo_e0_0400", "kind": "green_pass",
    "truth": [_t("4:04.0", "green heads visible, 39 mph"), _t("4:07.0", "passes on green")],
-   "expect": [_e("map_hold", "map hold on"), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", "map hold on"), _e("map_hold", "map hold off", "4:01.7", 0.5), _e("stop_cue", ".", absent=True),
+              _e("red_cue", ".", absent=True)],
    "known_bad": None},
   # open road: set 47, clear road, the plan should gain
   {"name": "slowgain_de_0438", "kind": "open_road_gain",
@@ -239,13 +247,14 @@ SCENARIOS: list[dict] = [
              _t("28:28.0", "closing on the work truck")],
    "expect": [_e("planner", r"a -1\.0", "28:24.5", 0.5), _e("planner", GAIN, "28:27.5", 2.5, absent=True, held=True)],
    "known_bad": None},
-  # green_pass_gain: below the limit through a green behind a lead that goes through, no map hold cap (analyst's rule, new; it conflicts
-  # with green_pass_map_hold, which expects the hold at green passes: the driver decides)
-  {"name": "slowgain_101_3554", "kind": "green_pass_gain", "picture_checked": True,
+  # green_pass (the rule above): below the limit through a green behind a lead that goes through. No gain while a yellow would still be a
+  # comfortable stop (the hold from 48 m at 24 mph, 35:52.4); the model's +0.5 comes back on the go side, 25 m out (35:54.4)
+  {"name": "slowgain_101_3554", "kind": "green_pass", "picture_checked": True,
    "truth": [_t("35:54.0", "traffic light ahead, cars passing through"), _t("35:57.0", "green heads at the intersection"),
              _t("35:58.5", "green, the car crosses")],
-   "expect": [_e("plannerd", GAIN, "35:54.5", 2.0, held=True)],
-   "known_bad": "the map hold 35:52.4-35:56.6 (from 48 m) caps the plan at +0.0 while the model asks +0.6, 22-26 mph under a 40 limit"},
+   "expect": [_e("plannerd", GAIN, "35:53.3", 0.8, absent=True, held=True), _e("map_hold", "map hold off", "35:54.4", 0.5),
+              _e("plannerd", GAIN, "35:55.2", 0.7, held=True)],
+   "known_bad": None},
   # red_follow_lead: moving behind a lead toward a red. A rolling right turn on red is not a violation (the driver, 2026-12-09): following
   # a lead through one may gain; the plan must still brake for the lead
   {"name": "red_fe_2632", "kind": "red_follow_lead", "picture_checked": True,
