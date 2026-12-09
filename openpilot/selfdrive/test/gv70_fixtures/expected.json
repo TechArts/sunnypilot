@@ -736,6 +736,10 @@
   ]
  },
  "green_dc_3217": {
+  "guard": [
+   "32:03.83 guard hold on v 0.28",
+   "32:17.33 guard hold off v -0.00"
+  ],
   "light": [
    "32:08.08 stopped collecting red heads 0",
    "32:10.08 stopped red red heads 7",
@@ -754,6 +758,12 @@
   "yellow": []
  },
  "green_dd_0242": {
+  "guard": [
+   "2:33.25 guard hold on v 0.30",
+   "2:36.75 guard hold off v 0.01",
+   "2:37.20 guard hold on v 0.01",
+   "2:41.95 guard hold off v -0.00"
+  ],
   "light": [
    "2:35.05 stopped collecting red heads 0",
    "2:37.20 stopped red red heads 4",
@@ -778,6 +788,12 @@
   "yellow": []
  },
  "green_de_0411": {
+  "guard": [
+   "4:10.95 guard hold on v 0.27",
+   "4:11.00 guard hold off v 0.24",
+   "4:13.05 guard hold on v 0.02",
+   "4:21.85 guard hold off v 0.00"
+  ],
   "light": [
    "4:10.95 stopped collecting red heads 0",
    "4:13.05 stopped red red heads 4",
@@ -797,6 +813,7 @@
   "yellow": []
  },
  "green_de_2015": {
+  "guard": [],
   "light": [
    "20:07.33 stopped collecting red heads 0",
    "20:09.33 stopped red red heads 3",
@@ -817,6 +834,12 @@
   "yellow": []
  },
  "green_f5_0358": {
+  "guard": [
+   "3:55.97 guard hold on v 0.28",
+   "3:56.12 guard hold off v 0.15",
+   "3:58.02 guard hold on v 0.02",
+   "4:01.62 guard hold off v -0.00"
+  ],
   "map_hold": [
    "3:42.42 map hold on 190 m v 22.13",
    "3:52.87 map hold off v 6.96"
@@ -837,6 +860,10 @@
   ]
  },
  "green_f5_3129": {
+  "guard": [
+   "31:26.72 guard hold on v 0.28",
+   "31:40.37 guard hold off v -0.00"
+  ],
   "map_hold": [
    "31:13.12 map hold on 126 m v 17.88",
    "31:22.97 map hold off v 4.42"
@@ -859,6 +886,10 @@
   ]
  },
  "green_f6_1055": {
+  "guard": [
+   "10:19.16 guard hold on v 0.03",
+   "10:50.16 guard hold off v 0.20"
+  ],
   "map_hold": [],
   "stop_cue": [],
   "wfg": [
@@ -868,6 +899,7 @@
   "yellow": []
  },
  "green_fe_0322": {
+  "guard": [],
   "map_hold": [],
   "stop_cue": [],
   "wfg": [
@@ -1604,12 +1636,14 @@
   ]
  },
  "lead_da_1410": {
+  "guard": [],
   "map_hold": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": []
  },
  "lead_de_1724": {
+  "guard": [],
   "map_hold": [],
   "stop_cue": [],
   "wfg": [],
@@ -1759,6 +1793,7 @@
  "overspeed_fe_3739": {
   "follow": [],
   "follow_alert": [],
+  "guard": [],
   "map_hold": [],
   "over_speed": [
    "37:39.76 over-speed chime 60 mph in 40",
@@ -1774,6 +1809,7 @@
   "yellow": []
  },
  "pass_dc_0725": {
+  "guard": [],
   "light": [
    "7:22.60 approach green 141 m",
    "7:30.10 approach none"
@@ -1787,6 +1823,7 @@
   "yellow": []
  },
  "pass_de_0128": {
+  "guard": [],
   "light": [
    "1:24.86 approach red 77 m",
    "1:29.36 approach green 28 m",
@@ -1804,6 +1841,7 @@
   ]
  },
  "pass_de_0506": {
+  "guard": [],
   "light": [
    "5:06.85 approach green 115 m",
    "5:13.90 approach none"
@@ -1849,6 +1887,7 @@
  },
  "red_da_1128": {
   "early_stop": [],
+  "guard": [],
   "light": [
    "11:23.49 approach amber 121 m",
    "11:27.44 approach red 45 m"
@@ -1906,6 +1945,7 @@
    "2:02.43 fires v 0.00",
    "2:02.98 releases v 0.00"
   ],
+  "guard": [],
   "light": [
    "1:54.42 stopped collecting red heads 0"
   ],
@@ -1953,6 +1993,7 @@
  },
  "red_fe_2632": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [
    "26:05.09 map hold on 32 m v 15.52",
    "26:07.24 map hold off v 14.61"
@@ -2018,6 +2059,7 @@
  },
  "redcue_fe_8233": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [
    "82:32.99 map hold on 39 m v 9.76",
    "82:37.59 map hold off v 4.48"
@@ -2123,6 +2165,105 @@
   ],
   "red_cue": [],
   "stop_cue": []
+ },
+ "relaunch_107_1148": {
+  "e2e": [],
+  "early_stop": [
+   "11:47.65 fires v 0.98",
+   "11:50.70 releases v 0.02",
+   "11:50.75 fires v 0.02",
+   "11:50.80 releases v 0.02",
+   "11:51.10 fires v 0.01",
+   "11:53.90 releases v 0.00",
+   "11:58.60 fires v -0.00",
+   "11:59.45 releases v 0.00"
+  ],
+  "guard": [
+   "11:48.54 guard hold on v 0.28",
+   "11:49.84 guard hold off v 0.02",
+   "11:50.69 guard hold on v 0.02",
+   "12:04.19 guard hold off v 1.00"
+  ],
+  "map_hold": [
+   "11:38.39 map hold on 59 m v 12.11",
+   "11:44.24 map hold off v 4.46"
+  ],
+  "planner": [
+   "11:29.04 a -0.5 cruise v 16.45",
+   "11:29.19 a +0.0 cruise v 16.42",
+   "11:29.34 a -0.5 cruise v 16.37",
+   "11:29.69 a +0.0 cruise v 16.26",
+   "11:29.89 a -0.5 cruise v 16.21",
+   "11:30.04 a -1.0 cruise v 16.07",
+   "11:30.09 a -0.5 cruise v 16.05",
+   "11:30.24 a +0.0 e2e v 16.06",
+   "11:30.49 a -0.5 cruise v 16.01",
+   "11:30.89 a +0.0 cruise v 15.84",
+   "11:31.14 a -0.5 cruise v 15.77",
+   "11:31.54 a +0.0 cruise v 15.60",
+   "11:31.89 a -0.5 cruise v 15.54",
+   "11:31.94 a +0.0 cruise v 15.52",
+   "11:31.99 a -0.5 cruise v 15.50",
+   "11:32.34 a +0.0 cruise v 15.34",
+   "11:32.74 a -0.5 cruise v 15.23",
+   "11:32.99 a +0.0 cruise v 15.11",
+   "11:33.19 a -0.5 cruise v 15.07",
+   "11:33.79 a +0.0 e2e v 14.84",
+   "11:33.94 a -0.5 cruise v 14.79",
+   "11:36.09 a -1.0 e2e v 13.93",
+   "11:36.44 a -0.5 e2e v 13.71",
+   "11:36.49 a -1.0 e2e v 13.66",
+   "11:37.39 a -0.5 e2e v 12.95",
+   "11:37.44 a -1.0 e2e v 12.92",
+   "11:40.04 a -1.5 e2e v 10.41",
+   "11:45.19 a -1.0 e2e v 2.97",
+   "11:47.59 a -0.5 e2e v 1.03",
+   "11:47.69 a -0.5 stop e2e v 0.96",
+   "11:48.54 a +0.0 stop e2e v 0.28",
+   "12:01.84 a +0.0 e2e v 0.00",
+   "12:01.94 a +0.0 stop e2e v 0.00",
+   "12:02.04 a +0.0 e2e v 0.00",
+   "12:02.14 a +0.0 stop e2e v -0.00",
+   "12:02.30 a +0.0 e2e v -0.00",
+   "12:02.49 a +0.5 e2e v 0.00",
+   "12:02.69 a +0.0 e2e v 0.15",
+   "12:02.74 a +0.5 e2e v 0.17",
+   "12:02.84 a +0.0 stop e2e v 0.23",
+   "12:02.89 a +0.0 e2e v 0.31",
+   "12:04.64 a -0.5 e2e v 1.13",
+   "12:04.69 a +0.0 e2e v 1.13",
+   "12:05.09 a -0.5 e2e v 1.12",
+   "12:05.69 a +0.0 e2e v 0.97",
+   "12:05.84 a +0.5 e2e v 0.91",
+   "12:06.04 a +1.0 e2e v 0.86",
+   "12:06.84 a +1.5 e2e v 1.06",
+   "12:07.64 a +0.5 cruise v 1.36",
+   "12:07.94 a +1.0 cruise v 1.54",
+   "12:08.09 a +1.5 e2e v 1.75",
+   "12:11.19 a +1.0 cruise v 7.61",
+   "12:11.49 a +1.5 cruise v 7.93",
+   "12:11.54 a +1.0 cruise v 7.98",
+   "12:11.59 a +1.5 e2e v 8.06",
+   "12:11.94 a +1.0 cruise v 8.55",
+   "12:14.64 a +0.5 e2e v 11.51"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "11:48.54 would hold on light none crossing 0.0 s",
+   "11:49.84 would hold off v 0.02",
+   "11:50.69 would hold on light red crossing 1.8 s",
+   "12:02.89 would hold off v 0.31",
+   "12:03.39 cross alarm on v 0.63 a 0.61",
+   "12:04.74 cross alarm off v 1.13 a 0.08"
+  ],
+  "yellow": [
+   "11:30.14 yellow brake on amber 179 m accel -0.73 v 16.04",
+   "11:31.74 yellow brake on red 153 m accel -0.81 v 15.59",
+   "11:32.34 yellow brake on amber 144 m accel -0.83 v 15.34",
+   "11:34.59 yellow brake on red 111 m accel -0.98 v 14.56",
+   "11:43.09 yellow brake on amber 15 m accel -1.48 v 6.04",
+   "11:43.64 yellow brake off v 5.31"
+  ]
  },
  "relaunch_63_2538": {
   "e2e": [],
@@ -2243,6 +2384,10 @@
    "1:23.58 fires v 0.01",
    "1:24.08 releases v 0.01"
   ],
+  "guard": [
+   "1:21.07 guard hold on v 0.28",
+   "1:27.02 guard hold off v 1.02"
+  ],
   "map_hold": [
    "1:10.12 map hold on 81 m v 14.25",
    "1:11.72 map hold off v 12.12",
@@ -2322,6 +2467,10 @@
    "2:37.98 fires v 0.01",
    "2:38.03 releases v 0.01"
   ],
+  "guard": [
+   "2:25.52 guard hold on v 0.02",
+   "2:32.07 guard hold off v 1.01"
+  ],
   "map_hold": [
    "2:08.67 map hold on 153 m v 19.78",
    "2:19.52 map hold off v 4.45"
@@ -2397,6 +2546,10 @@
    "7:13.53 fires v 0.01",
    "7:16.08 releases v 0.00"
   ],
+  "guard": [
+   "7:09.17 guard hold on v 0.07",
+   "7:18.97 guard hold off v 1.01"
+  ],
   "map_hold": [
    "6:56.62 map hold on 99 m v 15.79",
    "7:04.97 map hold off v 4.41"
@@ -2455,6 +2608,10 @@
    "7:09.12 releases v 0.02",
    "7:09.17 fires v 0.02",
    "7:14.07 releases v 0.00"
+  ],
+  "guard": [
+   "7:06.81 guard hold on v 0.28",
+   "7:16.66 guard hold off v 1.02"
   ],
   "map_hold": [
    "7:00.31 map hold on 19 m v 6.57",
@@ -2533,6 +2690,7 @@
   ]
  },
  "school_fe_2114": {
+  "guard": [],
   "map_hold": [
    "20:48.78 map hold on 121 m v 17.57",
    "20:56.19 map hold off v 5.26",
@@ -2599,6 +2757,7 @@
  },
  "slowgain_101_2616": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [],
   "planner": [
    "25:58.54 a +0.0 cruise v 19.83",
@@ -2622,6 +2781,7 @@
  },
  "slowgain_101_2808": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [],
   "planner": [
    "27:51.04 a +0.0 lead0 v 4.57",
@@ -2684,6 +2844,7 @@
  },
  "slowgain_101_3554": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [
    "35:52.36 map hold on 48 m v 10.80",
    "35:56.61 map hold off v 11.62"
@@ -2907,6 +3068,7 @@
  },
  "slowgain_fe_7924": {
   "early_stop": [],
+  "guard": [],
   "map_hold": [],
   "planner": [
    "78:59.09 a +0.0 cruise v 30.53",
@@ -3093,6 +3255,7 @@
   "stop_cue": []
  },
  "stopsign_da_0029": {
+  "guard": [],
   "map_hold": [
    "0:36.10 map hold on 16 m v 5.91",
    "0:38.10 map hold off v 5.64"
@@ -3108,6 +3271,7 @@
   "yellow": []
  },
  "stopsign_dd_0917": {
+  "guard": [],
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [
@@ -3117,6 +3281,7 @@
   "yellow": []
  },
  "stopsign_de_0033": {
+  "guard": [],
   "light": [],
   "map_hold": [
    "0:35.06 map hold on 21 m v 6.80",
@@ -3135,6 +3300,7 @@
   "yellow": []
  },
  "stopsign_e0_0022": {
+  "guard": [],
   "map_hold": [
    "0:22.39 map hold on 33 m v 8.94",
    "0:25.79 map hold off v 6.86"
@@ -3147,6 +3313,7 @@
   "yellow": []
  },
  "stopsign_e5_0036": {
+  "guard": [],
   "map_hold": [
    "0:33.59 map hold on 31 m v 8.47",
    "0:37.24 map hold off v 4.49"
@@ -3159,6 +3326,7 @@
   "yellow": []
  },
  "stopsign_fb_0031": {
+  "guard": [],
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
@@ -3169,6 +3337,7 @@
   "yellow": []
  },
  "stopsign_fe_0103": {
+  "guard": [],
   "map_hold": [
    "1:03.10 map hold on 26 m v 7.87",
    "1:06.10 map hold off v 5.82"
@@ -3191,6 +3360,7 @@
   ]
  },
  "stopsign_fe_1009": {
+  "guard": [],
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
@@ -3203,6 +3373,7 @@
   ]
  },
  "stopsign_fe_1509": {
+  "guard": [],
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
@@ -3210,6 +3381,7 @@
   "yellow": []
  },
  "stopsign_fe_1558": {
+  "guard": [],
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
@@ -3217,6 +3389,7 @@
   "yellow": []
  },
  "stopsign_fe_2150": {
+  "guard": [],
   "map_hold": [
    "21:29.49 map hold on 91 m v 15.17",
    "21:35.34 map hold off v 5.25"
@@ -3233,6 +3406,7 @@
   "yellow": []
  },
  "wronghead_fb_0455": {
+  "guard": [],
   "light": [
    "4:54.54 approach green 75 m",
    "4:58.44 approach none"
@@ -3248,6 +3422,7 @@
   "yellow": []
  },
  "wronghead_fe_2756": {
+  "guard": [],
   "light": [
    "27:57.10 approach red 23 m",
    "27:59.25 approach none"
@@ -3264,6 +3439,10 @@
   ]
  },
  "yellow_dd_0223": {
+  "guard": [
+   "2:33.25 guard hold on v 0.30",
+   "2:36.75 guard hold off v 0.01"
+  ],
   "light": [
    "2:21.80 approach green 139 m",
    "2:22.45 approach amber 127 m",
@@ -3288,6 +3467,7 @@
   ]
  },
  "yellow_e4_0334": {
+  "guard": [],
   "light": [
    "3:34.16 approach green 106 m",
    "3:34.81 approach amber 93 m",
@@ -3309,6 +3489,7 @@
   ]
  },
  "yellowgo_e0_0400": {
+  "guard": [],
   "light": [
    "4:02.88 approach green 35 m",
    "4:03.38 approach red 26 m"
@@ -3322,6 +3503,7 @@
   "yellow": []
  },
  "yellowgo_e0_0634": {
+  "guard": [],
   "light": [
    "6:35.13 approach green 52 m",
    "6:35.88 approach amber 40 m",
@@ -3346,6 +3528,7 @@
   ]
  },
  "yellowgo_f9_2601": {
+  "guard": [],
   "map_hold": [
    "25:57.37 map hold on 212 m v 23.33",
    "26:01.22 map hold off v 21.53",
@@ -3360,6 +3543,7 @@
   ]
  },
  "yellowgo_fe_0355": {
+  "guard": [],
   "map_hold": [
    "3:54.86 map hold on 195 m v 22.35",
    "4:04.01 map hold off v 20.12"
@@ -3372,6 +3556,7 @@
   ]
  },
  "yellowgo_fe_2602": {
+  "guard": [],
   "light": [
    "26:00.44 approach green 112 m",
    "26:03.44 approach amber 59 m",
@@ -3389,6 +3574,7 @@
   ]
  },
  "yellowgo_fe_8129": {
+  "guard": [],
   "light": [
    "81:28.79 approach amber 158 m"
   ],
