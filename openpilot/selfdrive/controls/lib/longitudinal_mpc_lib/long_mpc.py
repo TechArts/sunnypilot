@@ -319,11 +319,12 @@ class LongitudinalMpc:
       lead_xv = self.integrate_lead(x_lead, v_lead, a_lead_traj)
 
       # GV70 fork: while a radar lead brakes, per step the more pessimistic of the fused and the radar trajectory, blended in from
-      # LEAD_BRAKING_ACCEL (upstream blends toward it only when the lead, braking at its measured rate, stops inside ego's
-      # LEAD_FALLBACK_RANGE stopping distance). On the GV70's drives the model under-predicts a braking lead (median -1.0 vs the radar's
-      # -1.4 m/s^2) and braked late (2026-12-03, route da 14:44: -0.95 where the radar trajectory asks -2.6). A lead pulling away keeps
-      # upstream's rule: there the radar trajectory, its accel fading, would hold back the launch by 1-2.5 s. A vision-only lead's accel
-      # is the model's own, so it keeps upstream's rule too.
+      # LEAD_BRAKING_ACCEL. Upstream blends toward it only when the lead, assumed to brake at max(-ACCEL_MIN, -a_lead), would stop inside
+      # ego's LEAD_FALLBACK_RANGE stopping distance; from 0 m/s that includes a lead closer than about STOP_DISTANCE, pulling away or not.
+      # On the GV70's drives the model under-predicts a braking lead (median -1.0 vs the radar's -1.4 m/s^2) and braked late (2026-12-03,
+      # route da 14:44: -0.95 where the radar trajectory asks -2.6). A lead pulling away gets nothing extra from this rule: there the radar
+      # trajectory, its accel fading, would hold back the launch by 1-2.5 s. A vision-only lead's accel is the model's own, so it keeps
+      # upstream's rule too.
       x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
       x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
       pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
