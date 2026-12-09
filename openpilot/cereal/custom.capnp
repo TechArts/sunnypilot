@@ -324,7 +324,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     mappedLight @4 :Bool;  # this stop is at a mapped light
     lightState @5 :TrafficLightSP.State;
     crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
-    wouldHold @7 :Bool;
+    wouldHoldDEPRECATED @7 :Bool;
     wouldAlarm @8 :Bool;
     active @9 :Bool;  # false: the shadow is off (plannerd without it, or it hit an error this drive); the other fields are defaults
     yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead

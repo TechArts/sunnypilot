@@ -12,8 +12,9 @@ One pass per fixture (simulate) drives, like the device does:
   recorded inputs and the card's speed-limit follow state. Its map lookup runs on fixtures with gpsLocationSP and $GV70_SIGNALS (the
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
-  resolver), early_stop, wfg (would hold, cross alarm), guard (the start-on-red guard's hold), map_hold (AccelBoost), yellow
-  (yellowWouldBrake) and planner (its aTarget, shouldStop and source; "plannerd" is the same channel).
+  resolver), early_stop, wfg (the cross alarm), guard (the start-on-red guard's hold; on a drive openpilot long never drove, a second
+  pass as if engaged), map_hold (AccelBoost), yellow (yellowWouldBrake) and planner (its aTarget, shouldStop and source; "plannerd" is the
+  same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
 Params are the planner's own, under an OpenpilotPrefix: PARAMS (the alerts on, SpeedLimitOverSpeedAlert 10, imperial, the vote policy)
@@ -289,7 +290,7 @@ class _PlannerLines:
     from openpilot.cereal import custom, log
     self.sources = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
     self.map_source = custom.LongitudinalPlanSP.SpeedLimit.Source.map
-    self.shadow = (False, False, False, (False, "none"), False)
+    self.shadow = (False, False, (False, "none"), False)
     self.early_stop = False
     self.plan = self.vote = None
 
@@ -316,10 +317,7 @@ class _PlannerLines:
         pending_alerts.append("follow")
 
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
-    hold, alarm, map_hold, yellow_prev, guard = self.shadow
-    if w.would_hold != hold:
-      out.wfg.append(f"{fmt(t)} would hold on light {_tl_state(w.light_state)} crossing {min(w.crossing_age(), 99.):.1f} s" if w.would_hold
-                     else f"{fmt(t)} would hold off v {v:.2f}")
+    alarm, map_hold, yellow_prev, guard = self.shadow
     if w.would_alarm != alarm:
       out.wfg.append(f"{fmt(t)} cross alarm {'on' if w.would_alarm else 'off'} v {v:.2f} a {cs.aEgo:.2f}")
     if boost.hold != map_hold:
@@ -329,7 +327,7 @@ class _PlannerLines:
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if w.guard_hold != guard:
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
-    self.shadow = (w.would_hold, w.would_alarm, boost.hold, yellow, w.guard_hold)
+    self.shadow = (w.would_alarm, boost.hold, yellow, w.guard_hold)
 
     if p.early_stop != self.early_stop:
       out.early_stop.append(f"{fmt(t)} fires v {v:.2f}" if p.early_stop else
@@ -352,7 +350,8 @@ class _PlannerLines:
       self.vote = key
 
 
-def simulate(name: str, profile=None) -> Output:
+def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
+  """as_engaged: the planner sees carControl.longActive on throughout (the guard channel on a drive openpilot long never drove)."""
   from opendbc.car.hyundai.tests.gv70 import car_params
   from openpilot.common.params import Params
   from openpilot.common.prefix import OpenpilotPrefix
@@ -447,6 +446,8 @@ def simulate(name: str, profile=None) -> Output:
         sm["carStateSP"] = _Override(latest["carStateSP"], speedLimitFollow=card.out.speedLimitFollow,
                                      speedLimitFollowOffset=card.out.speedLimitFollowOffset, speedLimitFollowClass=card.out.speedLimitFollowClass,
                                      speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
+        if as_engaged:
+          sm["carControl"] = _Override(latest["carControl"], longActive=True)
         clock.now = t
         in_force = planner.resolver.speed_limit_in_force
         planner.sla.update_buttons(sm["selfdriveStateSP"].buttonsReleaseToggle)
@@ -459,11 +460,23 @@ def simulate(name: str, profile=None) -> Output:
 _SIM_CACHE: dict = {}
 
 
-def _sim(name: str) -> Output:
-  if name not in _SIM_CACHE:
-    _SIM_CACHE.clear()
-    _SIM_CACHE[name] = simulate(name)
-  return _SIM_CACHE[name]
+def _sim(name: str, as_engaged: bool = False) -> Output:
+  if (name, as_engaged) not in _SIM_CACHE:
+    if not any(k[0] == name for k in _SIM_CACHE):
+      _SIM_CACHE.clear()
+    _SIM_CACHE[name, as_engaged] = simulate(name, as_engaged=as_engaged)
+  return _SIM_CACHE[name, as_engaged]
+
+
+def manual(name: str) -> bool:
+  """openpilot long never active in the window: the driver drove it."""
+  return not any(w == "carControl" and m.longActive for _, w, m in fixtures.events(name))
+
+
+def guard(name: str) -> list[str]:
+  """The start-on-red guard's hold (wait_for_green.guard_hold): "m:ss.ss guard hold on|off v <vEgo>". On a drive openpilot long never drove
+  (manual), as if engaged (carControl.longActive on), so its stops at mapped reds show what the guard would do."""
+  return list(_sim(name, as_engaged=manual(name)).guard)
 
 
 def plan(name: str) -> list[tuple[float, float, float]]:
@@ -522,7 +535,7 @@ REPLAYS = {
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
   "wfg": _channel("wfg"),
-  "guard": _channel("guard"),
+  "guard": guard,
   "map_hold": _channel("map_hold"),
   "yellow": _channel("yellow"),
   "light": _channel("light"),

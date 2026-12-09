@@ -131,43 +131,43 @@ class TestWaitForGreen(OpenpilotTestCase):
     assert self.w.mapped_light
     self.sm.light.state = State.collecting
     self.frames(2)
-    assert not self.w.would_hold
+    assert not self.w.guard_hold
     self.sm.light.state = State.red
     self.frames(2)
-    assert self.w.would_hold
+    assert self.w.guard_hold
     self.sm.light.state = State.green
     self.frames(2)
-    assert not self.w.would_hold
+    assert not self.w.guard_hold
 
-  def test_holds_after_a_crossing_car_even_on_green(self):
+  def test_holds_after_a_crossing_car_before_a_green(self):
     self.approach_and_stop()
-    self.sm.light.state = State.green
+    self.sm.light.state = State.collecting
     for n in range(12):
       self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
       self.frames(1)
-    assert self.w.would_hold
+    assert self.w.guard_hold
     self.sm.points = []
     self.frames(int(wfg.CROSSING_HOLD_S / DT) + 2)
-    assert not self.w.would_hold
+    assert not self.w.guard_hold
 
   def test_no_hold_behind_a_car_without_a_mapped_light_or_with_a_stale_light(self):
     self.approach_and_stop()
     self.sm.light.state = State.red
     self.sm.lead.present, self.sm.lead.dRel = True, 8.0
     self.frames(int(wfg.LEAD_STEADY_S / DT) - 5)
-    assert self.w.would_hold  # a car crossing through the lane is the lead only briefly
+    assert self.w.guard_hold  # a car crossing through the lane is the lead only briefly
     self.frames(10)
-    assert not self.w.would_hold  # a car stopped ahead: it is followed
+    assert not self.w.guard_hold  # a car stopped ahead: it is followed
     self.sm.lead.present = False
     self.sm.light_valid = False
     self.frames(2)
-    assert not self.w.would_hold
+    assert not self.w.guard_hold
 
     self.setUp()
     self.approach_and_stop(near_stop=STOP_SIGN)
     self.sm.light.state = State.red
     self.frames(2)
-    assert not self.w.mapped_light and not self.w.would_hold
+    assert not self.w.mapped_light and not self.w.guard_hold
 
   def test_a_light_seen_ahead_on_the_approach_counts(self):
     self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 25.0))
@@ -214,19 +214,19 @@ class TestWaitForGreen(OpenpilotTestCase):
     self.frames(2)
     msg = custom.LongitudinalPlanSP.new_message()
     self.w.fill(msg.waitForGreen)
-    assert msg.waitForGreen.wouldHold and msg.waitForGreen.mappedLight and msg.waitForGreen.lightState == State.red
+    assert msg.waitForGreen.guardHold and msg.waitForGreen.mappedLight and msg.waitForGreen.lightState == State.red
     assert msg.waitForGreen.active and not custom.LongitudinalPlanSP.new_message().waitForGreen.active  # off reads as off
     assert msg.waitForGreen.mapNearStopKind == LIGHT  # the last lookup, made on the approach, is kept while stopped
 
   def test_the_stop_latch_survives_a_creep(self):
     self.approach_and_stop()
     self.sm.light.state = State.red
-    self.sm.cs.vEgo = 0.6  # creeping up to the line: neither stopped nor moving
+    self.sm.cs.vEgo = 0.6  # creeping up to the line: neither stopped nor moving, the latch holds
     self.frames(10)
-    assert not self.w.would_hold
+    assert self.w.guard_hold
     self.sm.cs.vEgo = 0.0
     self.frames(1)
-    assert self.w.mapped_light and self.w.would_hold
+    assert self.w.mapped_light and self.w.guard_hold
 
   def test_crossing_history_is_dropped_at_speed_and_for_a_vanished_track(self):
     self.sm.cs.vEgo = 2.0
@@ -335,7 +335,7 @@ class TestStartOnRedGuard(OpenpilotTestCase):
     for n in range(12):
       self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
       self.frames(1)
-    assert self.w.would_hold and not self.w.guard_hold  # the alarm's crossing hold, not the guard's
+    assert not self.w.guard_hold  # after the green a crossing car is the alarm's, not the guard's
 
   def test_off_it_is_logged_but_does_not_act(self):
     self.setUp(hold=False)
@@ -384,7 +384,7 @@ class TestOnARealSubMaster(OpenpilotTestCase):
     w.update(sm, None)  # every message the default (stopped, no fix, no tracks, no light)
     msg = custom.LongitudinalPlanSP.new_message()
     w.fill(msg.waitForGreen)
-    assert not w.would_hold and not w.would_alarm and w.light_state == State.none
+    assert not w.guard_hold and not w.would_alarm and w.light_state == State.none
 
   def test_an_unreadable_signals_file_turns_the_map_off(self):
     import os

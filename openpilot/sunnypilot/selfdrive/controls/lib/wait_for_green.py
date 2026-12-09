@@ -4,16 +4,15 @@ Copyright (c) 2021-, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
-Wait for green at a mapped light, and the cross-traffic alarm: SHADOW ONLY, logged in longitudinalPlanSP.waitForGreen, no effect on
-driving. At a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach and kept while stopped), the hold
-would keep the car stopped while the road camera sees a red head with no green under it (traffic_lightd) or a car crossed ahead on the
-radar in the last CROSSING_HOLD_S. The alarm would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight,
-in drive) while a car is crossing toward or across its path ahead.
+Wait for green at a mapped light, logged in longitudinalPlanSP.waitForGreen. The start-on-red guard (DriverProfile wait_for_green.hold;
+computed and logged as guardHold either way): at a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach
+and kept while stopped), with openpilot longitudinal active, a red from traffic_lightd latches until its green; while latched, or before
+any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
+(LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
+No timeout: after prompt_s one prompt chime, the hold stays.
 
-The start-on-red guard (DriverProfile wait_for_green.hold; computed and logged as guardHold either way): at the same stop, with openpilot
-longitudinal active, a red from traffic_lightd latches until its green; while latched, or before any green within CROSSING_HOLD_S of a
-crossing car, the planner keeps the plan a stop with no positive accel (LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+, a car
-ahead or openpilot long off release it until the car next moves. No timeout: after prompt_s one prompt chime, the hold stays.
+The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
+straight, in drive) while a car is crossing toward or across its path ahead.
 """
 import math
 from collections import defaultdict, deque
@@ -139,7 +138,6 @@ class WaitForGreen:
     self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
     self.ahead_clear = True
     self.light_state = TrafficLightState.none
-    self.would_hold = False
     self.would_alarm = False
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
@@ -198,8 +196,6 @@ class WaitForGreen:
     else:
       self.lead_since = None
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
-    self.would_hold = bool(self.stopped and v < STOPPED_SPEED and self.mapped_light and not car_ahead and
-                           (self.light_state == TrafficLightState.red or self.crossing_age(t) <= CROSSING_HOLD_S))
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
                             CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
                             t - self.last_toward_t <= CROSS_WINDOW_S)
@@ -266,7 +262,6 @@ class WaitForGreen:
     wfg.mappedLight = self.mapped_light
     wfg.lightState = self.light_state
     wfg.crossingAge = float(self.crossing_age()) if math.isfinite(self.crossing_age()) else NEVER
-    wfg.wouldHold = self.would_hold
     wfg.wouldAlarm = self.would_alarm
     wfg.yellowState = self.yellow_state
     wfg.yellowWouldBrake = self.yellow_would_brake

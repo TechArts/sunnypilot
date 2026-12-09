@@ -253,9 +253,7 @@
    "1:13.33 set 20 engaged"
   ],
   "stop_cue": [],
-  "wfg": [
-   "1:21.07 would hold on light none crossing 0.0 s"
-  ],
+  "wfg": [],
   "yellow": [
    "1:06.97 yellow brake on amber 129 m accel -1.03 v 16.12",
    "1:07.77 yellow brake on red 116 m accel -1.09 v 15.70",
@@ -374,10 +372,6 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "32:03.48 would hold on light red crossing 99.0 s",
-   "32:15.72 would hold off v -0.00",
-   "32:17.97 would hold on light green crossing 0.0 s",
-   "32:18.42 would hold off v 0.31",
    "32:18.42 cross alarm on v 0.31 a 1.33",
    "32:18.63 cross alarm off v 0.76 a 2.05",
    "32:19.93 cross alarm on v 3.43 a 2.41",
@@ -1429,10 +1423,7 @@
    "31:59.28 map hold off v 4.45"
   ],
   "stop_cue": [],
-  "wfg": [
-   "32:03.83 would hold on light none crossing 0.0 s",
-   "32:17.88 would hold off v 0.37"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "green_dd_0242": {
@@ -1456,10 +1447,6 @@
    "2:28.55 BRAKE! cue 29 mph accel -2.80"
   ],
   "wfg": [
-   "2:33.25 would hold on light none crossing 0.0 s",
-   "2:36.75 would hold off v 0.01",
-   "2:37.20 would hold on light red crossing 1.5 s",
-   "2:41.95 would hold off v -0.00",
    "2:45.20 cross alarm on v 4.41 a 1.49",
    "2:45.30 cross alarm off v 4.53 a 1.30"
   ],
@@ -1482,16 +1469,14 @@
    "4:06.90 map hold off v 4.98"
   ],
   "stop_cue": [],
-  "wfg": [
-   "4:10.95 would hold on light collecting crossing 1.0 s",
-   "4:11.00 would hold off v 0.24",
-   "4:13.05 would hold on light red crossing 3.1 s",
-   "4:21.85 would hold off v 0.00"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "green_de_2015": {
-  "guard": [],
+  "guard": [
+   "20:07.33 guard hold on v 0.27",
+   "20:15.78 guard hold off v 0.00"
+  ],
   "light": [
    "20:07.33 stopped collecting red heads 0",
    "20:09.33 stopped red red heads 3",
@@ -1505,10 +1490,7 @@
    "20:03.83 map hold off v 6.34"
   ],
   "stop_cue": [],
-  "wfg": [
-   "20:07.33 would hold on light collecting crossing 0.0 s",
-   "20:15.78 would hold off v 0.00"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "green_f5_0358": {
@@ -1525,12 +1507,7 @@
   "stop_cue": [
    "3:51.27 BRAKE! cue 27 mph accel -2.93"
   ],
-  "wfg": [
-   "3:55.97 would hold on light none crossing 0.9 s",
-   "3:56.12 would hold off v 0.15",
-   "3:58.02 would hold on light red crossing 3.0 s",
-   "4:01.62 would hold off v -0.00"
-  ],
+  "wfg": [],
   "yellow": [
    "3:42.92 yellow brake on amber 179 m accel -1.40 v 22.23",
    "3:47.77 yellow brake on red 73 m accel -2.87 v 20.10",
@@ -1548,8 +1525,6 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "31:26.72 would hold on light none crossing 0.0 s",
-   "31:40.93 would hold off v 0.34",
    "31:40.93 cross alarm on v 0.34 a 1.25",
    "31:41.12 cross alarm off v 0.54 a 0.94",
    "31:41.27 cross alarm on v 0.73 a 1.30",
@@ -1570,10 +1545,7 @@
   ],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [
-   "10:19.16 would hold on light collecting crossing 0.0 s",
-   "10:50.16 would hold off v 0.20"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "green_fe_0322": {
@@ -2554,7 +2526,9 @@
  "overspeed_f5_5401": {
   "follow": [],
   "follow_alert": [],
-  "guard": [],
+  "guard": [
+   "54:15.13 guard hold on v 0.25"
+  ],
   "map_hold": [
    "53:56.43 map hold on 226 m v 24.15",
    "53:57.28 map hold off v 23.90",
@@ -2585,9 +2559,7 @@
    "53:17.33 limit 65 car at 70 mph",
    "53:59.63 limit 30 car at 50 mph"
   ],
-  "wfg": [
-   "54:15.13 would hold on light none crossing 0.0 s"
-  ],
+  "wfg": [],
   "yellow": [
    "54:06.18 yellow brake on red 39 m accel -1.77 v 11.38",
    "54:08.28 yellow brake off v 9.68"
@@ -2857,11 +2829,7 @@
   "stop_cue": [
    "11:28.34 BRAKE! cue 31 mph accel -2.61"
   ],
-  "wfg": [
-   "11:34.14 would hold on light none crossing 0.0 s",
-   "11:35.14 would hold off v 0.02",
-   "11:36.09 would hold on light none crossing 0.0 s"
-  ],
+  "wfg": [],
   "yellow": [
    "11:23.49 yellow brake on amber 120 m accel -1.87 v 20.86",
    "11:27.39 yellow brake off v 15.86"
@@ -3179,10 +3147,6 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "11:48.54 would hold on light none crossing 0.0 s",
-   "11:49.84 would hold off v 0.02",
-   "11:50.69 would hold on light red crossing 1.8 s",
-   "12:02.89 would hold off v 0.31",
    "12:03.39 cross alarm on v 0.63 a 0.61",
    "12:04.74 cross alarm off v 1.13 a 0.08"
   ],
@@ -3350,10 +3314,7 @@
    "1:39.17 a +0.5 e2e v 14.01"
   ],
   "stop_cue": [],
-  "wfg": [
-   "1:21.07 would hold on light none crossing 0.0 s",
-   "1:26.07 would hold off v 0.34"
-  ],
+  "wfg": [],
   "yellow": [
    "1:06.97 yellow brake on amber 129 m accel -1.03 v 16.12",
    "1:07.77 yellow brake on red 116 m accel -1.09 v 15.70",
@@ -3435,8 +3396,6 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "2:25.52 would hold on light red crossing 99.0 s",
-   "2:30.82 would hold off v 0.33",
    "2:31.07 cross alarm on v 0.49 a 0.66",
    "2:32.37 cross alarm off v 1.07 a 0.22"
   ],
@@ -3486,8 +3445,6 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "7:09.17 would hold on light collecting crossing 0.0 s",
-   "7:17.87 would hold off v 0.34",
    "7:17.87 cross alarm on v 0.34 a 1.05",
    "7:18.12 cross alarm off v 0.51 a 0.66",
    "7:19.07 cross alarm on v 1.06 a 0.50",
@@ -3549,15 +3506,10 @@
   ],
   "stop_cue": [],
   "wfg": [
-   "7:06.81 would hold on light none crossing 0.0 s",
-   "7:15.41 would hold off v 0.31",
    "7:15.41 cross alarm on v 0.31 a 1.20",
    "7:15.56 cross alarm off v 0.43 a 0.83",
    "7:16.76 cross alarm on v 1.07 a 0.48",
-   "7:18.26 cross alarm off v 1.62 a 0.25",
-   "7:19.36 would hold on light none crossing 0.4 s",
-   "7:19.91 would hold off v 0.06",
-   "7:21.61 would hold on light red crossing 2.7 s"
+   "7:18.26 cross alarm off v 1.62 a 0.25"
   ],
   "yellow": [
    "6:54.21 yellow brake on red 71 m accel -0.76 v 10.19",
@@ -4331,17 +4283,16 @@
   "stop_cue": [
    "2:28.55 BRAKE! cue 29 mph accel -2.80"
   ],
-  "wfg": [
-   "2:33.25 would hold on light none crossing 0.0 s",
-   "2:36.75 would hold off v 0.01"
-  ],
+  "wfg": [],
   "yellow": [
    "2:22.45 yellow brake on amber 126 m accel -1.32 v 18.03",
    "2:26.90 yellow brake off v 16.24"
   ]
  },
  "yellow_e4_0334": {
-  "guard": [],
+  "guard": [
+   "3:42.61 guard hold on v 0.14"
+  ],
   "light": [
    "3:34.16 approach green 106 m",
    "3:34.81 approach amber 93 m",
@@ -4352,9 +4303,7 @@
    "3:37.21 map hold off v 16.29"
   ],
   "stop_cue": [],
-  "wfg": [
-   "3:42.61 would hold on light none crossing 0.0 s"
-  ],
+  "wfg": [],
   "yellow": [
    "3:34.81 yellow brake on amber 92 m accel -2.21 v 19.84",
    "3:37.21 yellow brake off v 16.29",

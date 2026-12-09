@@ -193,7 +193,7 @@ def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=N
     rows['a_target'].append(float(planner.output_a_target))
     rows['lead_source'].append(planner.mpc.source in (LongitudinalPlanSource.lead0, LongitudinalPlanSource.lead1))
     rows['hold'].append(planner.accel_boost.hold)
-    rows['would_hold'].append(bool(w and w.would_hold))
+    rows['guard_hold'].append(bool(w and w.guard_hold))
     rows['mapped_light'].append(bool(w and w.mapped_light))
     rows['alarm'].append(bool(w and w.would_alarm))
     rows['yellow'].append(bool(w and w.yellow_would_brake))
@@ -299,8 +299,8 @@ class TestMapHoldLeadBraking(unittest.TestCase):
 
 class TestWaitForGreenAtRed(unittest.TestCase):
   """(3) Stopped first at a mapped red (25 mph, a stop 1 m short of the line; traffic_lightd: collecting 2 s, then red, green at T_GREEN):
-  would_hold on with the first red message, off within 0.5 s of the green, never while moving. Behind a car stopped at the line: no hold
-  (the light still mapped). Fails without `not car_ahead`."""
+  the start-on-red guard holds from the first red message, lets go within 0.5 s of the green, never while moving. Behind a car stopped at
+  the line: no hold (the light still mapped). Fails without `not car_ahead`."""
   LINE, T_GREEN = 45.0, 14.0
 
   def light(self, t, x, v, stopped_s):
@@ -323,14 +323,14 @@ class TestWaitForGreenAtRed(unittest.TestCase):
     self.assertTrue(r['mapped_light'][stop])
     red = first(t >= t[stop] + 2.0)  # the first red message: 2 s collecting
     red = red + (-red) % LIGHT_EVERY
-    self.assertFalse(r['would_hold'][:red].any())
-    on = first(r['would_hold'])
+    self.assertFalse(r['guard_hold'][:red].any())
+    on = first(r['guard_hold'])
     self.assertEqual(on, red)
     green = first(t >= self.T_GREEN)
-    self.assertTrue(r['would_hold'][on:green].all())
-    off = first((t >= self.T_GREEN) & ~r['would_hold'])
+    self.assertTrue(r['guard_hold'][on:green].all())
+    off = first((t >= self.T_GREEN) & ~r['guard_hold'])
     self.assertLessEqual(t[off] - self.T_GREEN, 0.5)
-    self.assertFalse(r['would_hold'][off:].any())
+    self.assertFalse(r['guard_hold'][off:].any())
     self.assertGreater(r['v'][-1], 2.0)  # it went
 
   def test_no_hold_behind_a_car(self):
@@ -339,7 +339,7 @@ class TestWaitForGreenAtRed(unittest.TestCase):
     stop = first(r['v'] < 0.01)
     self.assertIsNotNone(stop)
     self.assertTrue(r['mapped_light'][stop])
-    self.assertFalse(r['would_hold'].any())
+    self.assertFalse(r['guard_hold'].any())
 
 
 class TestCrossAlarmAtStopSign(unittest.TestCase):
