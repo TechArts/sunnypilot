@@ -3,8 +3,9 @@ messages go in, in log order; what the helpers decide comes out as compact event
 
 One pass per fixture (simulate) drives, like the device does:
 - card, per carState (100 Hz): VCruiseHelper + SpeedLimitFollow on the recorded buttons, cruise state and carControl.enabled, with the limit
-  of the vote below. A follow already running at the fixture's first frame is warm-started from the recorded carStateSP, its saved offset
-  for that limit's class from the recorded offset, the other class from the drive's initData params.
+  of the vote below (channels follow, and set_speed: the set speed and engagement). A follow already running at the fixture's first frame is
+  warm-started from the recorded carStateSP, its saved offset for that limit's class from the recorded offset, the other class from the
+  drive's initData params.
 - planner, per modelV2 (20 Hz): E2EAlertsHelper (lead-depart / green), RedLightAlertHelper, StopCueHelper, OverSpeedAlertHelper (on the
   limit in force from the previous frame, as LongitudinalPlannerSP.update runs before update_targets), the speed-limit follow events and
   their alert text, then SpeedLimitVote on the dash / nav / OSM (valid and at most LIMIT_MAX_MAP_DATA_AGE old) / school sign, with OSM's
@@ -104,7 +105,8 @@ def _int_param(raw: bytes | None, default: int) -> int:
 class Card:
   """card.py's set-speed path: SpeedLimitFollow.card_step / publish.
   Until the replay has seen a MAIN press of its own, a recorded follow is adopted (the long MAIN that started it came before the window):
-  following, its saved offset for the limit's class from the recorded offset (builds before the low-limit cap published the saved one)."""
+  following, its saved offset for the limit's class from the recorded offset (builds before the low-limit cap published the saved one). On a
+  low limit the recorded offset is the capped one, so the saved offsets stay the drive's initData params (f5 59:25.7: +5 on a 25, saved +10)."""
 
   def __init__(self, name: str, params: FakeParams, profile):
     from opendbc.car.hyundai.tests.gv70 import car_params
@@ -131,7 +133,8 @@ class Card:
     f.enabled_prev = True
     f.applied_kph = cs.vCruise if self.cs_prev is None else None
     limit_u = round(resolver.speedLimitLast * CV.MS_TO_MPH)
-    f.offsets[limit_u >= freeway_min(f.speed_limit_cfg, False)] = round(cs_sp.speedLimitFollowOffset)
+    if limit_u > f.low_limit[False][0]:
+      f.offsets[limit_u >= freeway_min(f.speed_limit_cfg, False)] = round(cs_sp.speedLimitFollowOffset)
 
   def step(self, cs, cs_sp, enabled, resolver):
     from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import ButtonType
@@ -188,6 +191,7 @@ class Output:
   map_hold: list = dataclasses.field(default_factory=list)
   yellow: list = dataclasses.field(default_factory=list)
   light: list = dataclasses.field(default_factory=list)
+  set_speed: list = dataclasses.field(default_factory=list)
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
@@ -212,9 +216,12 @@ def map_replayed(name: str) -> bool:
 
 def skip_reason(name: str, replay: str) -> str | None:
   """Why a replay's output can't be compared on this fixture in this environment: the map channels (and the stop cue on a fixture with
-  gpsLocationSP, whose map half they feed) without $GV70_SIGNALS, light without the fixture's clip; None when it can."""
+  gpsLocationSP, whose map half they feed) without $GV70_SIGNALS, light without the fixture's clip, long_main without its CAN; None when it
+  can."""
   if replay == "light" and not fixtures.has_clip(name):
     return f"no {fixtures.CLIP}"
+  if replay == "long_main" and not fixtures.index().get(name, {}).get("can"):
+    return "no CAN in the fixture"
   if signals_path() is None and (replay in MAP_CHANNELS or (replay == "stop_cue" and "gpsLocationSP" in fixtures.services(name))):
     return f"${SIGNALS_ENV} not set"
   return None
@@ -398,7 +405,7 @@ def simulate(name: str, profile=None) -> Output:
     follow_alert = None  # the planner's follow alert, started from the card's state on the first model frame (no warm-start alert)
     latest: dict = {}
     t_of: dict = {}
-    vote_prev = follow_prev = None
+    vote_prev = follow_prev = set_prev = None
     latched = False
     # alert texts are rendered as selfdrived does: with the carState of its first step after the plan carrying the event was published
     # (route ab 1:15.6: event at the 75.577 model frame, plan out at 75.595, rendered at 75.605 with cruise already shown off)
@@ -430,6 +437,11 @@ def simulate(name: str, profile=None) -> Output:
             if state != follow_prev and (follow_prev is not None or f.follow):
               out.follow.append(f"{fmt(t)} follow off" if not f.follow else f"{fmt(t)} follow {state[1]:+d} set {state[2]} limit {state[3]}")
             follow_prev = state
+            v_set = round(card.vch.v_cruise_kph / CV.MPH_TO_KPH) if card.vch.v_cruise_initialized else None
+            engaged = latest["carControl"].enabled
+            if (v_set, engaged) != set_prev:
+              out.set_speed.append(f"{fmt(t)} set {'none' if v_set is None else v_set} {'engaged' if engaged else 'off'}")
+              set_prev = (v_set, engaged)
         if pending_alerts and plan_out:
           cs_now = _Override(msg, vCruise=card.vch.v_cruise_kph, vCruiseCluster=card.vch.v_cruise_cluster_kph)
           sm_now = {"carStateSP": _Override(latest["carStateSP"], speedLimitFollowOffset=card.out.speedLimitFollowOffset),
@@ -616,6 +628,13 @@ def fault(name: str) -> list[str]:
   return out
 
 
+def long_main(name: str) -> list[str]:
+  """The car-side long MAIN on the fixture's CAN (opendbc's recorded.long_main through the current CarInterface): the car's long bit, the
+  engine's limiter, the camera's main, the main openpilot shows the car (show_main) and our short MAIN runs. Needs a fixture with CAN."""
+  from opendbc.sunnypilot.car.hyundai.tests import recorded
+  return recorded.long_main(name)
+
+
 def _channel(channel: str):
   def replay(name: str) -> list[str]:
     return list(getattr(_sim(name), channel))
@@ -630,6 +649,7 @@ REPLAYS = {
   "red_cue": _channel("red_cue"),
   "stop_cue": _channel("stop_cue"),
   "follow": _channel("follow"),
+  "set_speed": _channel("set_speed"),
   "follow_alert": _channel("follow_alert"),
   "early_stop": _channel("early_stop"),
   "wfg": _channel("wfg"),
@@ -638,6 +658,7 @@ REPLAYS = {
   "yellow": _channel("yellow"),
   "light": _channel("light"),
   "planner": planner,
+  "long_main": long_main,
   "plannerd": plannerd,
   "fault": fault,
 }
@@ -656,6 +677,8 @@ def applicable(name: str) -> list[str]:
     out += ["vote", "over_speed"]
   if name.startswith(FOLLOW):
     out += ["follow", "follow_alert"]
+  if name.startswith("cruisebtn_"):
+    out += ["follow", "follow_alert", "set_speed"]
   if name.startswith("fault_"):
     out.append("fault")
   if name.startswith(E2E):
