@@ -22,13 +22,18 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 MAP_SIGN_MIN_M = 10.0  # m: closer, the lookup is about to drop the sign and the car is at the line
 MAP_SIGN_MARGIN_M = 3.0  # m short of the mapped line
 MAP_SIGN_SLOWING_SHARE = 0.6  # the car decelerating at this share of the stop's need counts as slowing for it
+MANUAL_CAMERA_SIGN_NEED = 1.2  # m/s^2: openpilot off, a camera stop sign cues only with a mapped sign ahead whose stop needs more than this
 
 
 def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
-                          red_light: RedLight = DEFAULT_PROFILE.red_light) -> bool:
-  """The camera flags a stop sign, openpilot drives, and nothing shows the car is slowing down (same semantics as red_ahead_not_slowing)."""
-  return (long_active and sign and v_ego > cfg.stop_sign_min_speed_mps and a_ego > red_light.not_slowing_accel_mps2 and
-          not brake_pressed)
+                          red_light: RedLight = DEFAULT_PROFILE.red_light, sign_m: float | None = None) -> bool:
+  """The camera flags a stop sign and nothing shows the car is slowing down (same semantics as red_ahead_not_slowing). openpilot off: only
+  when a mapped stop sign ahead confirms it and a stop at its line already needs more than MANUAL_CAMERA_SIGN_NEED (the camera alone also
+  flags ramp-side and parking-lot signs; replay f0-10e 2026-12-08)."""
+  if not (sign and v_ego > cfg.stop_sign_min_speed_mps and a_ego > red_light.not_slowing_accel_mps2 and not brake_pressed):
+    return False
+  return long_active or (sign_m is not None and MAP_SIGN_MIN_M <= sign_m <= red_light.stop_dist_max_m and
+                         map_sign_need(v_ego, sign_m, red_light) > MANUAL_CAMERA_SIGN_NEED)
 
 
 def map_sign_need(v_ego: float, sign_m: float, red_light: RedLight = DEFAULT_PROFILE.red_light) -> float:
@@ -85,7 +90,7 @@ class StopCueHelper:
       return
 
     sign = sm['carStateSP'].cameraStopSign
-    slowing_cond = stop_sign_not_slowing(long_active, sign, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light)
+    slowing_cond = stop_sign_not_slowing(long_active, sign, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light, sign_m)
     if sign_m is not None:
       # the next sign: the last one reached its line and the lookup moved on (back-to-back stops keep it busy, so `present` never clears);
       # a one-frame jump while still approaching (a missed gate on a curve) is the same sign

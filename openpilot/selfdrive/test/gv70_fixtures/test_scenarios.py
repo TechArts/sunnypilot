@@ -17,7 +17,7 @@ from openpilot.selfdrive.test.gv70_fixtures.testing import events, matching, nee
 KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "stop_sign_cross_traffic", "stop_then_start", "red_stop",
          "red_late", "yellow_stop", "yellow_go", "green_pass_map_hold", "open_road_gain", "red_relaunch", "red_follow_lead", "far_lead_gain",
          "green_pass_gain", "stop_sign_ok", "red_cue_good", "speed_limit_school", "over_speed_false", "wrong_head",
-         "fault", "lead_depart_chime"}
+         "fault", "lead_depart_chime", "stop_sign_false_cue"}
 TOL = 0.5  # s, an expectation without its own
 CONTEXT_S = 10.0  # s of the channel shown around a failed expectation
 

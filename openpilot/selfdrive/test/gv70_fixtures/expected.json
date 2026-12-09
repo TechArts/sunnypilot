@@ -111,6 +111,145 @@
    "6:41.34 a +0.0 stop e2e v 0.45"
   ]
  },
+ "cue_107_2828": {
+  "early_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "planner": [
+   "27:53.25 a +0.5 e2e v 3.02",
+   "27:53.55 a +0.0 cruise v 3.07",
+   "27:54.25 a -0.5 cruise v 3.02",
+   "27:54.45 a +0.0 cruise v 2.96",
+   "27:54.70 a -0.5 cruise v 2.89",
+   "27:55.35 a +0.0 cruise v 2.66",
+   "27:55.40 a -0.5 cruise v 2.63",
+   "27:56.00 a +0.0 cruise v 2.42",
+   "27:56.15 a -0.5 cruise v 2.38",
+   "27:56.25 a +0.0 cruise v 2.35",
+   "27:56.35 a -0.5 cruise v 2.32",
+   "27:56.40 a +0.0 cruise v 2.31",
+   "27:56.80 a -0.5 cruise v 2.22",
+   "27:57.00 a +0.0 cruise v 2.16",
+   "27:58.55 a +0.5 e2e v 2.08",
+   "27:58.75 a +0.0 e2e v 2.18",
+   "27:58.80 a +0.5 e2e v 2.21",
+   "27:59.00 a +0.0 e2e v 2.34",
+   "27:59.85 a -1.0 lead0 v 2.91",
+   "27:59.90 a +0.5 e2e v 2.94",
+   "27:59.95 a +0.0 e2e v 2.98",
+   "28:01.60 a -0.5 e2e v 3.71",
+   "28:03.10 a -1.0 lead0 v 3.64",
+   "28:03.70 a +0.0 cruise v 3.64",
+   "28:04.05 a -3.5 lead0 v 3.67",
+   "28:04.10 a -1.0 lead0 v 3.68",
+   "28:04.25 a -1.5 lead0 v 3.68",
+   "28:04.55 a -0.5 lead0 v 3.69",
+   "28:04.65 a -1.5 lead0 v 3.70",
+   "28:04.75 a -2.0 lead0 v 3.70",
+   "28:04.90 a -2.5 lead0 v 3.71",
+   "28:04.95 a -3.0 lead0 v 3.71",
+   "28:05.15 a -3.5 lead0 v 3.72",
+   "28:05.25 a -0.5 lead0 v 3.71",
+   "28:05.30 a -3.5 lead0 v 3.70",
+   "28:05.35 a -3.0 lead0 v 3.69",
+   "28:05.45 a -3.5 lead0 v 3.69",
+   "28:05.75 a -3.0 lead0 v 3.67",
+   "28:05.80 a -3.5 lead0 v 3.67",
+   "28:06.05 a -2.5 lead0 v 3.64",
+   "28:06.25 a -3.0 lead0 v 3.58",
+   "28:06.40 a -3.5 lead0 v 3.54",
+   "28:06.55 a -2.0 lead0 v 3.48",
+   "28:06.65 a -3.5 lead0 v 3.42",
+   "28:06.70 a -0.5 cruise v 3.39",
+   "28:06.75 a -3.5 lead0 v 3.34",
+   "28:06.85 a -0.5 cruise v 3.27",
+   "28:06.90 a -1.0 cruise v 3.22",
+   "28:07.10 a -0.5 cruise v 3.06",
+   "28:07.40 a -3.5 lead0 v 2.90",
+   "28:07.45 a -2.0 lead0 v 2.87",
+   "28:07.80 a -1.0 e2e v 2.75",
+   "28:08.25 a -2.5 lead0 v 2.60",
+   "28:08.80 a -3.0 lead0 v 2.38",
+   "28:10.00 a -2.5 lead0 v 2.26",
+   "28:10.15 a -2.0 lead0 v 2.37",
+   "28:10.40 a -1.5 lead0 v 2.46",
+   "28:10.50 a -2.0 lead0 v 2.52",
+   "28:10.60 a -2.5 lead0 v 2.61",
+   "28:10.65 a -3.0 lead0 v 2.62",
+   "28:10.70 a -3.5 lead0 v 2.63",
+   "28:11.10 a -0.5 lead0 v 2.72",
+   "28:11.35 a +0.0 lead0 v 2.88",
+   "28:11.40 a -0.5 lead0 v 2.84",
+   "28:11.80 a -1.0 lead0 v 3.03",
+   "28:12.05 a +0.5 lead0 v 3.19",
+   "28:12.10 a -0.5 lead0 v 3.23",
+   "28:12.15 a +0.5 lead0 v 3.28",
+   "28:12.20 a -1.0 lead0 v 3.34",
+   "28:12.35 a -1.5 lead0 v 3.50",
+   "28:12.65 a -2.0 lead0 v 3.75",
+   "28:12.75 a -1.0 lead0 v 3.84",
+   "28:12.80 a -1.5 lead0 v 3.87",
+   "28:12.95 a +0.0 lead0 v 3.97",
+   "28:13.00 a -0.5 lead0 v 4.01",
+   "28:13.05 a +1.0 cruise v 4.06",
+   "28:16.30 a +0.5 e2e v 7.22",
+   "28:17.80 a +0.0 cruise v 7.95",
+   "28:18.70 a -0.5 cruise v 7.87",
+   "28:18.75 a +0.0 cruise v 7.86",
+   "28:19.45 a +0.5 cruise v 7.82",
+   "28:21.60 a +0.0 cruise v 9.55",
+   "28:21.70 a +0.5 cruise v 9.57",
+   "28:21.75 a +0.0 cruise v 9.55",
+   "28:21.80 a +0.5 cruise v 9.58",
+   "28:22.15 a +0.0 cruise v 9.75",
+   "28:22.40 a +0.5 e2e v 9.80",
+   "28:22.85 a +0.0 e2e v 9.91",
+   "28:25.90 a -0.5 cruise v 10.23",
+   "28:26.15 a +0.0 cruise v 10.16",
+   "28:26.30 a -0.5 cruise v 10.10",
+   "28:27.00 a +0.0 e2e v 9.86",
+   "28:27.05 a -0.5 cruise v 9.83",
+   "28:27.40 a +0.0 e2e v 9.65",
+   "28:27.60 a -0.5 cruise v 9.59",
+   "28:27.90 a +0.0 e2e v 9.47",
+   "28:28.10 a -0.5 cruise v 9.41",
+   "28:28.20 a +0.0 e2e v 9.39",
+   "28:28.25 a -0.5 e2e v 9.39",
+   "28:29.70 a -1.0 e2e v 9.26",
+   "28:30.50 a -1.5 e2e v 9.16",
+   "28:31.05 a -2.0 e2e v 8.94",
+   "28:32.00 a -2.5 e2e v 8.01",
+   "28:32.20 a -2.0 e2e v 7.81",
+   "28:32.30 a -2.5 e2e v 7.70",
+   "28:32.55 a -2.0 e2e v 7.41",
+   "28:33.45 a -1.5 e2e v 5.84",
+   "28:33.85 a -2.0 cruise v 5.13",
+   "28:34.05 a -1.5 cruise v 4.77",
+   "28:34.10 a -1.0 cruise v 4.75",
+   "28:34.35 a -0.5 cruise v 4.56",
+   "28:34.95 a +0.0 cruise v 4.35",
+   "28:35.25 a +0.5 e2e v 4.44",
+   "28:35.90 a +1.0 cruise v 4.81",
+   "28:36.00 a +0.5 cruise v 4.87",
+   "28:36.20 a +1.0 cruise v 5.00",
+   "28:36.50 a +0.5 cruise v 5.23",
+   "28:36.55 a +1.0 cruise v 5.27",
+   "28:36.80 a +0.5 cruise v 5.44",
+   "28:36.90 a +1.0 cruise v 5.52",
+   "28:37.25 a +1.5 cruise v 5.95",
+   "28:39.10 a +1.0 e2e v 8.61",
+   "28:40.65 a +0.5 e2e v 9.91"
+  ],
+  "red_cue": [],
+  "stop_cue": [
+   "28:29.25 stop sign cue 21 mph"
+  ],
+  "wfg": [
+   "27:59.85 cross alarm on v 2.91 a 0.57",
+   "28:00.35 cross alarm off v 3.17 a 0.52"
+  ],
+  "yellow": []
+ },
  "cue_93_1032": {
   "early_stop": [],
   "planner": [
@@ -495,6 +634,212 @@
    "23:40.89 red cue 32 mph a 0.15"
   ],
   "stop_cue": []
+ },
+ "cue_f9_2715": {
+  "early_stop": [],
+  "guard": [],
+  "map_hold": [
+   "27:16.52 map hold on 29 m v 8.29",
+   "27:20.12 map hold off v 4.70"
+  ],
+  "planner": [
+   "26:40.57 a +1.0 e2e v 8.99",
+   "26:40.77 a +0.5 e2e v 9.28",
+   "26:40.97 a +1.0 e2e v 9.59",
+   "26:41.47 a +0.5 e2e v 10.12",
+   "26:43.22 a +0.0 e2e v 11.21",
+   "26:44.27 a -1.0 lead0 v 11.49",
+   "26:44.32 a +0.0 e2e v 11.49",
+   "26:50.42 a -0.5 cruise v 12.44",
+   "26:50.67 a +0.0 cruise v 12.36",
+   "26:50.77 a -0.5 cruise v 12.31",
+   "26:50.92 a +0.0 cruise v 12.26",
+   "26:51.17 a -0.5 cruise v 12.21",
+   "26:52.22 a +0.0 cruise v 11.77",
+   "26:52.47 a -0.5 cruise v 11.69",
+   "26:52.52 a -1.0 cruise v 11.62",
+   "26:52.62 a -0.5 cruise v 11.56",
+   "26:52.77 a +0.0 e2e v 11.55",
+   "26:53.03 a -0.5 cruise v 11.50",
+   "26:53.37 a +0.0 e2e v 11.36",
+   "26:53.62 a -0.5 cruise v 11.28",
+   "26:53.97 a +0.0 cruise v 11.12",
+   "26:54.07 a -0.5 cruise v 11.08",
+   "26:54.37 a +0.0 cruise v 10.98",
+   "26:54.52 a -0.5 cruise v 10.94",
+   "26:54.57 a +0.0 cruise v 10.93",
+   "26:54.62 a -0.5 cruise v 10.91",
+   "26:55.02 a +0.0 e2e v 10.84",
+   "26:55.72 a -0.5 e2e v 10.75",
+   "26:55.77 a +0.0 e2e v 10.76",
+   "26:59.28 a -0.5 cruise v 10.75",
+   "26:59.57 a +0.0 cruise v 10.66",
+   "26:59.72 a -0.5 cruise v 10.61",
+   "26:59.92 a +0.0 cruise v 10.55",
+   "26:59.97 a -0.5 cruise v 10.53",
+   "27:00.02 a +0.0 cruise v 10.52",
+   "27:00.07 a -0.5 cruise v 10.50",
+   "27:00.32 a -1.0 cruise v 10.30",
+   "27:00.52 a -1.5 cruise v 10.03",
+   "27:01.07 a -2.0 cruise v 9.14",
+   "27:01.72 a -1.5 cruise v 7.87",
+   "27:01.92 a -2.0 cruise v 7.50",
+   "27:02.12 a -1.0 cruise v 7.21",
+   "27:02.72 a -1.5 cruise v 6.83",
+   "27:02.92 a -0.5 cruise v 6.59",
+   "27:02.97 a +0.0 e2e v 6.66",
+   "27:03.07 a +0.5 e2e v 6.85",
+   "27:03.32 a -0.5 cruise v 6.87",
+   "27:03.37 a -1.0 cruise v 6.80",
+   "27:03.52 a -0.5 cruise v 6.67",
+   "27:03.57 a +0.0 cruise v 6.68",
+   "27:03.72 a +0.5 e2e v 6.82",
+   "27:03.92 a +0.0 cruise v 6.85",
+   "27:03.97 a +0.5 e2e v 6.86",
+   "27:04.02 a +0.0 e2e v 6.88",
+   "27:04.17 a +0.5 e2e v 7.00",
+   "27:05.12 a +0.0 cruise v 7.55",
+   "27:05.42 a +0.5 cruise v 7.60",
+   "27:05.67 a +0.0 cruise v 7.66",
+   "27:10.12 a -0.5 cruise v 8.16",
+   "27:10.57 a -1.0 cruise v 7.88",
+   "27:10.77 a -1.5 cruise v 7.55",
+   "27:11.07 a -2.0 cruise v 7.10",
+   "27:11.27 a -1.5 cruise v 6.72",
+   "27:11.42 a -1.0 cruise v 6.53",
+   "27:11.47 a -0.5 cruise v 6.53",
+   "27:11.52 a -1.0 cruise v 6.48",
+   "27:11.57 a -0.5 cruise v 6.45",
+   "27:11.87 a +0.0 e2e v 6.39",
+   "27:12.07 a -0.5 cruise v 6.34",
+   "27:12.27 a -1.0 cruise v 6.14",
+   "27:12.42 a -0.5 cruise v 6.04",
+   "27:12.47 a +0.0 e2e v 6.11",
+   "27:12.57 a +0.5 e2e v 6.29",
+   "27:12.92 a +0.0 cruise v 6.59",
+   "27:13.32 a +0.5 e2e v 6.84",
+   "27:14.22 a +0.0 e2e v 7.42",
+   "27:14.87 a -0.5 e2e v 7.86",
+   "27:16.17 a -1.0 e2e v 8.39",
+   "27:16.57 a -1.5 e2e v 8.28",
+   "27:16.62 a -1.0 e2e v 8.28",
+   "27:16.92 a -1.5 e2e v 8.27",
+   "27:17.72 a -2.0 e2e v 7.58",
+   "27:19.87 a -1.5 e2e v 4.83",
+   "27:20.27 a -1.0 e2e v 4.67",
+   "27:20.52 a -0.5 e2e v 4.80",
+   "27:20.82 a +0.0 e2e v 5.08",
+   "27:21.02 a +0.5 e2e v 5.36",
+   "27:21.42 a +1.0 e2e v 5.86",
+   "27:23.27 a +0.5 e2e v 7.91",
+   "27:23.52 a +1.0 e2e v 8.14",
+   "27:23.72 a +0.5 cruise v 8.28",
+   "27:23.77 a +1.0 e2e v 8.32",
+   "27:23.82 a +0.5 e2e v 8.37",
+   "27:25.52 a +0.0 e2e v 9.70",
+   "27:26.07 a +0.5 e2e v 10.07",
+   "27:26.22 a +0.0 e2e v 10.17",
+   "27:26.57 a +0.5 e2e v 10.38",
+   "27:26.87 a +0.0 e2e v 10.60",
+   "27:27.32 a +0.5 e2e v 10.87",
+   "27:27.47 a +0.0 e2e v 10.96"
+  ],
+  "red_cue": [],
+  "stop_cue": [
+   "27:15.62 stop sign cue 18 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "cue_f9_3251": {
+  "early_stop": [],
+  "guard": [],
+  "map_hold": [
+   "32:51.93 map hold on 45 m v 10.42",
+   "32:56.48 map hold off v 4.50"
+  ],
+  "planner": [
+   "32:16.08 a +0.0 stop cruise v 0.00",
+   "32:18.48 a +0.0 cruise v 0.02",
+   "32:18.53 a +0.5 cruise v 0.03",
+   "32:18.58 a +0.0 cruise v 0.04",
+   "32:18.64 a +0.5 e2e v 0.17",
+   "32:19.33 a +1.0 e2e v 0.94",
+   "32:19.98 a +1.5 e2e v 1.72",
+   "32:20.93 a +1.0 cruise v 3.38",
+   "32:21.13 a +0.5 cruise v 3.50",
+   "32:21.83 a +1.0 cruise v 3.83",
+   "32:22.13 a +0.5 cruise v 4.07",
+   "32:22.33 a +1.0 cruise v 4.18",
+   "32:22.38 a +0.5 cruise v 4.21",
+   "32:22.58 a +0.0 e2e v 4.26",
+   "32:22.68 a +0.5 cruise v 4.29",
+   "32:22.73 a +0.0 cruise v 4.29",
+   "32:22.78 a +0.5 e2e v 4.36",
+   "32:22.83 a +1.0 e2e v 4.43",
+   "32:23.03 a +1.5 cruise v 4.70",
+   "32:23.08 a +1.0 cruise v 4.75",
+   "32:23.28 a +1.5 e2e v 5.00",
+   "32:23.38 a +1.0 cruise v 5.08",
+   "32:23.43 a +0.5 cruise v 5.10",
+   "32:23.63 a +1.0 cruise v 5.21",
+   "32:23.83 a +1.5 e2e v 5.49",
+   "32:23.93 a +1.0 cruise v 5.59",
+   "32:24.33 a +1.5 cruise v 6.01",
+   "32:24.43 a +1.0 cruise v 6.16",
+   "32:26.08 a +0.5 cruise v 7.61",
+   "32:28.14 a +0.0 e2e v 8.93",
+   "32:29.93 a -0.5 e2e v 9.33",
+   "32:31.03 a -1.0 e2e v 8.72",
+   "32:31.73 a -0.5 e2e v 8.46",
+   "32:33.03 a +0.0 e2e v 8.00",
+   "32:33.38 a -0.5 cruise v 7.92",
+   "32:33.58 a +0.0 cruise v 7.86",
+   "32:33.88 a -0.5 cruise v 7.78",
+   "32:34.53 a +0.0 cruise v 7.42",
+   "32:34.93 a -0.5 cruise v 7.32",
+   "32:34.98 a +0.0 cruise v 7.32",
+   "32:37.58 a +0.5 e2e v 7.33",
+   "32:38.78 a +0.0 cruise v 7.73",
+   "32:39.03 a +0.5 e2e v 7.77",
+   "32:40.08 a +0.0 e2e v 8.16",
+   "32:40.68 a +0.5 e2e v 8.45",
+   "32:40.78 a +0.0 e2e v 8.51",
+   "32:41.78 a +0.5 e2e v 8.80",
+   "32:42.03 a +0.0 e2e v 8.91",
+   "32:48.48 a -0.5 cruise v 10.76",
+   "32:48.53 a +0.0 cruise v 10.76",
+   "32:50.08 a -0.5 cruise v 10.91",
+   "32:50.18 a +0.0 cruise v 10.88",
+   "32:50.68 a -0.5 cruise v 10.79",
+   "32:50.73 a +0.0 cruise v 10.78",
+   "32:51.08 a -0.5 e2e v 10.72",
+   "32:51.98 a -1.0 e2e v 10.39",
+   "32:53.23 a -1.5 cruise v 9.39",
+   "32:53.28 a -1.0 cruise v 9.33",
+   "32:53.33 a -1.5 cruise v 9.25",
+   "32:53.49 a -1.0 cruise v 9.06",
+   "32:53.88 a -1.5 e2e v 8.55",
+   "32:54.63 a -2.0 e2e v 7.63",
+   "32:55.88 a -2.5 cruise v 5.30",
+   "32:56.18 a -2.0 cruise v 4.66",
+   "32:56.63 a -1.5 e2e v 4.48",
+   "32:56.98 a -1.0 e2e v 4.46",
+   "32:57.28 a -0.5 e2e v 4.64",
+   "32:57.44 a +0.0 e2e v 4.80",
+   "32:57.73 a +0.5 e2e v 5.22",
+   "32:58.48 a +1.0 e2e v 6.10",
+   "32:58.78 a +0.5 e2e v 6.44",
+   "33:02.03 a +0.0 cruise v 9.41",
+   "33:02.38 a +0.5 e2e v 9.50",
+   "33:02.59 a +0.0 e2e v 9.56"
+  ],
+  "red_cue": [],
+  "stop_cue": [
+   "32:51.08 stop sign cue 24 mph"
+  ],
+  "wfg": [],
+  "yellow": []
  },
  "curve_b2_4021": {
   "over_speed": [],
@@ -1832,6 +2177,29 @@
    "51:31.44 limit 40 car at 50 mph"
   ]
  },
+ "nocue_107_2353": {
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "nocue_10e_0133": {
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [
+   "1:20.64 cross alarm on v 3.02 a 0.19",
+   "1:20.69 cross alarm off v 3.01 a 0.03",
+   "1:20.74 cross alarm on v 3.03 a 0.19",
+   "1:20.84 cross alarm off v 3.03 a 0.00",
+   "1:22.94 cross alarm on v 3.00 a 0.14",
+   "1:23.54 cross alarm off v 3.09 a 0.18"
+  ],
+  "yellow": []
+ },
  "nocue_ad_0142": {
   "red_cue": [],
   "stop_cue": []
@@ -1843,6 +2211,14 @@
  "nocue_b5_0810": {
   "red_cue": [],
   "stop_cue": []
+ },
+ "nocue_ff_2215": {
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
  },
  "offramp_b3_1912": {
   "follow": [
@@ -1859,6 +2235,45 @@
   "vote": [
    "18:57.58 limit 65 car at 48 mph",
    "19:14.68 limit 30 car at 46 mph"
+  ]
+ },
+ "overspeed_101_3333": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "33:30.65 map hold on 140 m v 23.59",
+   "33:32.10 map hold off v 21.43",
+   "33:34.00 map hold on 51 m v 17.17",
+   "33:34.06 map hold off v 16.96",
+   "33:34.21 map hold on 48 m v 16.37",
+   "33:34.26 map hold off v 16.21",
+   "33:34.65 map hold on 41 m v 14.93",
+   "33:34.71 map hold off v 14.75",
+   "33:35.40 map hold on 38 m v 12.61",
+   "33:35.51 map hold off v 12.33",
+   "33:35.55 map hold on 43 m v 12.18",
+   "33:35.80 map hold off v 11.57",
+   "33:36.91 map hold on 29 m v 8.77",
+   "33:36.96 map hold off v 8.63"
+  ],
+  "over_speed": [
+   "33:09.21 over-speed chime 75 mph in 65",
+   "33:33.41 over-speed chime 42 mph in 20"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "32:49.65 limit 65 car at 72 mph",
+   "33:31.41 limit 20 car at 50 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "33:35.71 yellow brake on red 40 m accel -1.87 v 11.79",
+   "33:35.80 yellow brake off v 11.57",
+   "33:37.76 yellow brake on red 31 m accel -0.86 v 6.95",
+   "33:38.46 yellow brake off v 5.65",
+   "33:38.51 yellow brake on red 29 m accel -0.59 v 5.57",
+   "33:38.71 yellow brake off v 5.24"
   ]
  },
  "overspeed_b2_2846": {
@@ -1897,6 +2312,152 @@
    "9:59.52 limit 45 car at 57 mph"
   ]
  },
+ "overspeed_f5_5401": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "53:56.43 map hold on 226 m v 24.15",
+   "53:57.28 map hold off v 23.90",
+   "53:57.33 map hold on 203 m v 23.85",
+   "53:57.38 map hold off v 23.81",
+   "53:57.53 map hold on 198 m v 23.73",
+   "53:57.58 map hold off v 23.71",
+   "53:57.63 map hold on 197 m v 23.71",
+   "53:57.83 map hold off v 23.64",
+   "53:58.03 map hold on 185 m v 23.54",
+   "53:58.08 map hold off v 23.51",
+   "53:58.63 map hold on 170 m v 23.21",
+   "53:58.73 map hold off v 23.18",
+   "53:58.78 map hold on 166 m v 23.14",
+   "53:58.83 map hold off v 23.13",
+   "54:00.38 map hold on 132 m v 21.64",
+   "54:00.43 map hold off v 21.58",
+   "54:00.78 map hold on 124 m v 21.02",
+   "54:00.83 map hold off v 20.93",
+   "54:00.98 map hold on 120 m v 20.66",
+   "54:01.08 map hold off v 20.49",
+   "54:05.78 map hold on 43 m v 11.72",
+   "54:09.83 map hold off v 7.76"
+  ],
+  "over_speed": [
+   "54:01.63 over-speed chime 44 mph in 30"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "53:17.33 limit 65 car at 70 mph",
+   "53:59.63 limit 30 car at 50 mph"
+  ],
+  "wfg": [
+   "54:15.13 would hold on light none crossing 0.0 s"
+  ],
+  "yellow": [
+   "54:06.18 yellow brake on red 39 m accel -1.77 v 11.38",
+   "54:08.28 yellow brake off v 9.68"
+  ]
+ },
+ "overspeed_f6_2655": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "26:18.13 map hold on 182 m v 23.64",
+   "26:18.38 map hold off v 23.68",
+   "26:18.78 map hold on 165 m v 23.74",
+   "26:18.93 map hold off v 23.77",
+   "26:19.43 map hold on 151 m v 23.80",
+   "26:19.53 map hold off v 23.79",
+   "26:19.78 map hold on 142 m v 23.76",
+   "26:19.83 map hold off v 23.74",
+   "26:19.93 map hold on 139 m v 23.72",
+   "26:20.63 map hold off v 23.53",
+   "26:22.03 map hold on 89 m v 23.17",
+   "26:22.08 map hold off v 23.16",
+   "26:22.58 map hold on 77 m v 23.02",
+   "26:22.68 map hold off v 23.00",
+   "26:22.78 map hold on 72 m v 22.96",
+   "26:22.88 map hold off v 22.92",
+   "26:22.93 map hold on 69 m v 22.91",
+   "26:23.08 map hold off v 22.88",
+   "26:23.18 map hold on 63 m v 22.87",
+   "26:23.68 map hold off v 22.73",
+   "26:23.73 map hold on 50 m v 22.71",
+   "26:23.88 map hold off v 22.68"
+  ],
+  "over_speed": [
+   "26:55.58 over-speed chime 49 mph in 35"
+  ],
+  "stop_cue": [
+   "26:23.63 stop sign cue 51 mph map 53 m"
+  ],
+  "vote": [
+   "26:11.08 limit 65 car at 56 mph",
+   "26:33.83 limit 35 car at 45 mph",
+   "27:03.03 limit 55 car at 53 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "overspeed_f6_2731": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [
+   "26:55.58 over-speed chime 49 mph in 35",
+   "27:19.78 over-speed chime 67 mph in 55"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "26:47.08 limit 35 car at 39 mph",
+   "27:03.03 limit 55 car at 53 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "overspeed_f6_2843": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "28:51.88 map hold on 226 m v 24.09"
+  ],
+  "over_speed": [
+   "28:43.38 over-speed chime 58 mph in 45"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "27:59.08 limit 55 car at 65 mph",
+   "28:20.18 limit 45 map in_force 55 at 55 mph",
+   "28:29.18 limit 45 map at 53 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "overspeed_f9_4251": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "43:01.20 map hold on 79 m v 14.03",
+   "43:05.50 map hold off v 8.35",
+   "43:05.60 map hold on 27 m v 8.13",
+   "43:05.85 map hold off v 7.65"
+  ],
+  "over_speed": [
+   "42:11.65 over-speed chime 76 mph in 65",
+   "42:51.35 over-speed chime 43 mph in 30",
+   "42:55.25 over-speed chime 38 mph in 25"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "42:06.80 limit 65 car at 74 mph",
+   "42:49.35 limit 30 car at 47 mph",
+   "42:53.25 limit 25 car at 41 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
  "overspeed_fe_3739": {
   "follow": [],
   "follow_alert": [],
@@ -1914,6 +2475,39 @@
   ],
   "wfg": [],
   "yellow": []
+ },
+ "overspeed_ff_4008": {
+  "follow": [],
+  "follow_alert": [],
+  "guard": [],
+  "map_hold": [
+   "40:04.56 map hold on 213 m v 26.45",
+   "40:04.66 map hold off v 26.37",
+   "40:04.71 map hold on 209 m v 26.33",
+   "40:04.86 map hold off v 26.26",
+   "40:04.91 map hold on 203 m v 26.27",
+   "40:05.01 map hold off v 26.32",
+   "40:05.16 map hold on 212 m v 26.38",
+   "40:05.26 map hold off v 26.40",
+   "40:05.41 map hold on 190 m v 26.42",
+   "40:05.46 map hold off v 26.44",
+   "40:05.61 map hold on 185 m v 26.50",
+   "40:14.26 map hold off v 6.72"
+  ],
+  "over_speed": [
+   "40:08.61 over-speed chime 51 mph in 30"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "39:24.11 limit 65 car at 60 mph",
+   "40:06.61 limit 30 car at 59 mph",
+   "40:12.91 limit 35 car at 25 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "40:11.91 yellow brake on red 46 m accel -2.49 v 14.57",
+   "40:13.36 yellow brake off v 9.50"
+  ]
  },
  "pass_dc_0725": {
   "guard": [],
@@ -3341,7 +3935,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "0:35.95 stop sign cue 13 mph map 17 m"
+   "0:34.80 stop sign cue 14 mph"
   ],
   "wfg": [
    "0:25.65 cross alarm on v 4.23 a 1.25",
@@ -3386,7 +3980,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "0:22.74 stop sign cue 20 mph map 30 m"
+   "0:21.44 stop sign cue 20 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3399,7 +3993,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "0:33.59 stop sign cue 19 mph"
+   "0:32.49 stop sign cue 19 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3423,7 +4017,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "1:03.30 stop sign cue 17 mph map 25 m"
+   "1:02.20 stop sign cue 17 mph"
   ],
   "wfg": [
    "0:54.05 cross alarm on v 3.21 a 1.42",

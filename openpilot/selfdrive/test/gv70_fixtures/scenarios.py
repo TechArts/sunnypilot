@@ -85,7 +85,7 @@ SCENARIOS: list[dict] = [
   {"name": "stopsign_e5_0036", "kind": "stop_sign_stop",
    "truth": [_t("0:33.6", "(log) openpilot 19 mph, the car's camera flags a stop sign"), _t("0:40.0", "(log) openpilot crawls 3.5 mph"),
              _t("0:43.3", "(log) driver brakes to a stop at the sign")],
-   "expect": [_e("stop_cue", "stop sign cue", "0:34.0", 1.5), _e("planner", r"stop", "0:42.0", 3.0)],
+   "expect": [_e("stop_cue", "stop sign cue", "0:33.5", 2.0), _e("planner", r"stop", "0:42.0", 3.0)],
    "known_bad": None},
   {"name": "stopsign_e5_0036", "kind": "stop_then_start",
    "truth": [_t("0:43.3", "(log) stopped at the sign 1.2 s"), _t("0:44.0", "(log) driver gas, drives off")],
@@ -284,7 +284,7 @@ SCENARIOS: list[dict] = [
   {"name": "stopsign_fe_0103", "kind": "stop_sign_too_fast", "picture_checked": True,
    "truth": [_t("1:03.2", "(log) manual 17 mph, mapped stop sign 25 m"), _t("1:05.1", "STOP sign and limit line on the right"),
              _t("1:05.4", "(log) 15 mph 9 m from the mapped line, stops 1:12.8")],
-   "expect": [_e("stop_cue", "stop sign cue", "1:03.3", 1.0)],
+   "expect": [_e("stop_cue", "stop sign cue", "1:02.8", 1.5)],  # 4d: the camera cue (map-confirmed) comes 1.1 s before the map cue
    "known_bad": None},
   {"name": "stopsign_fe_2150", "kind": "stop_sign_too_fast", "picture_checked": True,
    "truth": [_t("21:50.8", "(log) manual 28 mph, mapped stop sign 54 m, lead slowing"), _t("21:52.1", "STOP sign and painted STOP ahead"),
@@ -403,5 +403,32 @@ SCENARIOS: list[dict] = [
   {"name": "leaddep_cruiseoff_10c_0625", "kind": "lead_depart_chime",
    "truth": [_t("5:41.5", "cruise off, long stop on the brake 2.7 m behind a lead"), _t("6:25.2", "lead departs, our chime")],
    "expect": [_e("e2e", "lead_depart chime", "6:25.2", 1.0)],
+   "known_bad": None},
+  # stop_sign_too_fast with openpilot long off (AlertAuditor follow-up A, 2026-12-08): a camera stop sign cues only with a mapped sign 10-80 m
+  # ahead whose stop needs > 1.2 m/s^2; 4c never cued with openpilot long off
+  {"name": "cue_f9_3251", "kind": "stop_sign_too_fast", "picture_checked": True,
+   "truth": [_t("32:47.5", "manual, a stop sign ahead taken too fast (video)"), _t("32:51.0", "(log) camera stop sign flag, mapped sign, 24 mph")],
+   "expect": [_e("stop_cue", "stop sign cue", "32:51.0", 1.0)],
+   "known_bad": None},  # 4c: no cue (long_active gate)
+  {"name": "cue_f9_2715", "kind": "stop_sign_too_fast", "picture_checked": False,
+   "truth": [_t("27:07.3", "(log) manual, mapped stop sign ahead, no cue"), _t("27:15.5", "(log) camera stop sign flag, 18 mph")],
+   "expect": [_e("stop_cue", "stop sign cue", "27:15.5", 1.0)],
+   "known_bad": None},  # 4c: no cue
+  {"name": "cue_107_2828", "kind": "stop_sign_too_fast", "picture_checked": False,
+   "truth": [_t("28:24.7", "(log) manual, mapped stop sign ahead, no cue"), _t("28:28.2", "(log) camera stop sign flag, 21 mph")],
+   "expect": [_e("stop_cue", "stop sign cue", "28:28.7", 1.2)],
+   "known_bad": None},  # 4c: no cue
+  # stop_sign_false_cue: the camera flags a sign that is not ours; with openpilot long off no cue may come (the map must confirm it)
+  {"name": "nocue_ff_2215", "kind": "stop_sign_false_cue", "picture_checked": True,
+   "truth": [_t("22:15.6", "freeway tunnel at 58-74 mph (Arroyo Seco), a side-ramp stop sign")],
+   "expect": [_e("stop_cue", "stop sign cue", absent=True)],
+   "known_bad": None},
+  {"name": "nocue_107_2353", "kind": "stop_sign_false_cue", "picture_checked": True,
+   "truth": [_t("23:53.4", "painted STOP in a parking lot")],
+   "expect": [_e("stop_cue", "stop sign cue", absent=True)],
+   "known_bad": None},
+  {"name": "nocue_10e_0133", "kind": "stop_sign_false_cue", "picture_checked": True,
+   "truth": [_t("1:33.0", "painted STOP in a parking lot")],
+   "expect": [_e("stop_cue", "stop sign cue", absent=True)],
    "known_bad": None},
 ]
