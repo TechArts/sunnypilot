@@ -31,6 +31,13 @@ MAX_HALF_WIDTH = 20.0  # m
 # crossing lights +5.2 m over 5 m, n = 5; stop signs 0.0 m over 5 m, n = 15)
 STOP_LINE_OFFSET = {LIGHT: 23.0, STOP_SIGN: 5.0, CROSSING_LIGHT: 10.0}
 OFFSETS = np.array([STOP_LINE_OFFSET[k] for k in (LIGHT, STOP_SIGN, CROSSING_LIGHT)])
+LINE_MARGIN_M = 3.0  # m short of a mapped line: where a stop for it ends
+GO_SIDE_DECEL = 3.0  # m/s^2: the hardest stop a yellow still gets; needing more, the car is on the go side of the dilemma zone and goes on
+
+
+def stop_decel(v: float, d: float, reaction_s: float = 0.0, margin: float = LINE_MARGIN_M) -> float:
+  """m/s^2 a stop d m ahead, margin short of it, needs from v, braking after reaction_s (v^2 / 2d; the distance left floors at 1 m)."""
+  return v * v / (2.0 * max(d - margin - v * reaction_s, 1.0))
 
 
 def cell_key(lat, lon):

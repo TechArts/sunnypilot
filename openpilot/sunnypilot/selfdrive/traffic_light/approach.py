@@ -16,7 +16,7 @@ from openpilot.common.transformations.camera import view_frame_from_device_frame
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 
-NONE, RED, GREEN, AMBER = 0, 3, 4, 5  # custom.TrafficLightSP.State
+NONE, RED, GREEN, AMBER = lc.NONE, lc.RED, lc.GREEN, lc.AMBER
 AMBER_HUE = (25.0, 55.0)  # deg
 MIN_S_AMBER = 0.5
 APPROACH_M = 200.0  # m: a mapped light this close ahead opens the window
@@ -55,20 +55,12 @@ def nv12_box_rgb(data: np.ndarray, stride: int, uv_offset: int, box: tuple[int, 
   x0, y0, x1, y1 = box
   data = np.asarray(data)
   yp = data[2 * y0 * stride:2 * y1 * stride].reshape(-1, stride)[:, 2 * x0:2 * x1].astype(np.float32)
-  y = (yp[0::2, 0::2] + yp[0::2, 1::2] + yp[1::2, 0::2] + yp[1::2, 1::2]) * 0.25
   uv = data[uv_offset + y0 * stride:uv_offset + y1 * stride].reshape(-1, stride)[:, 2 * x0:2 * x1].astype(np.float32) - 128.0
-  u, v = uv[:, 0::2], uv[:, 1::2]
-  c = 1.164 * (y - 16.0)
-  return np.stack((c + 1.596 * v, c - 0.391 * u - 0.813 * v, c + 2.018 * u), axis=-1).clip(0, 255).astype(np.uint8)
+  return lc._nv12_to_rgb(yp, uv)
 
 
 def amber_mask(rgb: np.ndarray) -> np.ndarray:
-  img = rgb.astype(np.float32) / 255.0
-  r, g, b = img[..., 0], img[..., 1], img[..., 2]
-  mx, mn = img.max(axis=2), img.min(axis=2)
-  d = np.maximum(mx - mn, 1e-6)
-  s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
-  hue = np.where(mx == r, (60 * (g - b) / d) % 360, np.where(mx == g, 60 * (b - r) / d + 120, 60 * (r - g) / d + 240))
+  hue, s, mx = lc.hsv(rgb)
   return (hue >= AMBER_HUE[0]) & (hue <= AMBER_HUE[1]) & (s >= MIN_S_AMBER) & (mx >= lc.MIN_V)
 
 

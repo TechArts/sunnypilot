@@ -1,5 +1,5 @@
 """GV70 launch from a stop, closed loop: behind a car that creeps forward and stops again (route 7d 20:48-20:57) and behind a car that
-drives away, with the real planner, LongControl and a lossy actuator (Maneuver, car "gv70", the model predicting the lead at its current speed).
+drives away, with the real planner, LongControl and a lossy actuator (GV70Maneuver, the model predicting the lead at its current speed).
 
 Result 2026-11-26 (the old plant simulator): on the creep-and-stop leads the smallest gap was 4.14 m, drive-away launches lost at most 0.3 m,
 and the logged launches the old build closed to 1.45-2.8 m kept 3.8-9.1 m (3.47 m on the 0.80/0.7 stress row, `4a` 5:51). A dedicated launch
@@ -11,7 +11,7 @@ import unittest
 
 import numpy as np
 
-from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
+from openpilot.selfdrive.test.longitudinal_maneuvers.gv70_maneuver import GV70Maneuver
 
 ROWS = [(1.0, 0.0), (0.88, 0.6), (0.80, 0.7)]  # (decel delivery, lag s): ideal, the GV70's measured worst, the soft-stop stress row
 MIN_CREEP_GAP = 3.8  # m: behind a car that creeps forward and stops again (route 7d: the old build closed to 1.45 m)
@@ -47,9 +47,9 @@ SCENARIOS = {
 def run(scenario, delivery, lag, duration=25.0, v_cruise=36.0):
   """The smallest gap, the gap at the end, the highest request and speed, and the time to 3 m/s."""
   gap0, bps, vls = SCENARIOS[scenario]
-  m = Maneuver(scenario, duration, lead_relevancy=True, initial_distance_lead=gap0, breakpoints=bps, speed_lead_values=vls,
-               cruise_values=[v_cruise] * len(bps), car="gv70", use_long_control=True, model_lead_now=True, actuator_delivery=delivery,
-               actuator_lag=lag)
+  m = GV70Maneuver(scenario, duration, lead_relevancy=True, initial_distance_lead=gap0, breakpoints=bps, speed_lead_values=vls,
+                   cruise_values=[v_cruise] * len(bps), use_long_control=True, model_lead_now=True, actuator_delivery=delivery,
+                   actuator_lag=lag)
   m.evaluate()
   gaps, vs, reqs, ts = m.x_lead[1:len(m.t)] - m.x_ego[1:], m.v_ego[1:], m.a_req[1:], m.t[1:]
   fast = np.where(vs >= 3.0)[0]

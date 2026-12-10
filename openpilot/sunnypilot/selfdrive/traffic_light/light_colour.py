@@ -27,9 +27,11 @@ SAME_PX = 6.0  # px at SCALE_REF_W: the same blob in another frame
 HEAD_DX, HEAD_DY = 12.0, 30.0  # px at SCALE_REF_W: a green lamp sits under its red lamp
 RED_OFF_PX = 4.0  # px at SCALE_REF_W: a red head counts as off with no red blob this close
 GREEN_FRAMES = 2
+STOPPED_SPEED = 0.3  # m/s: below this the car is stopped for traffic light detection
 
 # the published state (custom.TrafficLightSP.State)
-NONE, COLLECTING, NO_RED, RED, GREEN = range(5)
+NONE, COLLECTING, NO_RED, RED, GREEN, AMBER = range(6)
+STATES = {v: n for v, n in enumerate((None, 'collecting', 'noRed', 'red', 'green', 'amber')) if n}
 
 
 @dataclass(frozen=True)
@@ -61,14 +63,20 @@ def components(mask: np.ndarray) -> list[tuple[float, float, int]]:
   return out
 
 
-def colour_masks(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-  """Bright saturated red and green pixels of an RGB uint8 image."""
+def hsv(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+  """Hue (deg, 0-360, wraps through 0), saturation (0-1) and value (0-1, max channel) of an RGB uint8 image."""
   img = rgb.astype(np.float32) / 255.0
   r, g, b = img[..., 0], img[..., 1], img[..., 2]
   mx, mn = img.max(axis=2), img.min(axis=2)
   d = np.maximum(mx - mn, 1e-6)
   s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0.0)
   hue = np.where(mx == r, (60 * (g - b) / d) % 360, np.where(mx == g, 60 * (b - r) / d + 120, 60 * (r - g) / d + 240))
+  return hue, s, mx
+
+
+def colour_masks(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+  """Bright saturated red and green pixels of an RGB uint8 image."""
+  hue, s, mx = hsv(rgb)
   bright = mx >= MIN_V
   red = ((hue >= RED_HUE[0]) | (hue <= RED_HUE[1])) & (s >= MIN_S_RED) & bright
   green = (hue >= GREEN_HUE[0]) & (hue <= GREEN_HUE[1]) & (s >= MIN_S_GREEN) & bright
@@ -92,18 +100,22 @@ def blobs_in(top: np.ndarray, scale: float = 1.0) -> list[Blob] | None:
   return out
 
 
+def _nv12_to_rgb(yp: np.ndarray, uv: np.ndarray) -> np.ndarray:
+  """BT.601 limited-range NV12 chroma planes to RGB uint8. yp: luma (H x W), uv: chroma (H/2 x W, interleaved UV)."""
+  y = (yp[0::2, 0::2] + yp[0::2, 1::2] + yp[1::2, 0::2] + yp[1::2, 1::2]) * 0.25
+  u, v = uv[:, 0::2], uv[:, 1::2]
+  c = 1.164 * (y - 16.0)
+  return np.stack((c + 1.596 * v, c - 0.391 * u - 0.813 * v, c + 2.018 * u), axis=-1).clip(0, 255).astype(np.uint8)
+
+
 def nv12_top_rgb(data: np.ndarray, width: int, height: int, stride: int, uv_offset: int, roi: float = ROI_Y) -> np.ndarray:
   """The top roi of an NV12 frame as RGB at its chroma resolution (width/2 x height/2): the colour detail there is. camerad's NV12 is
   BT.601 limited range (common/yuv.cc); luma is averaged over each 2 x 2 block of its chroma sample."""
   rows = int(height * roi) // 2  # chroma rows
   cols = width // 2
   yp = np.asarray(data[:uv_offset]).reshape(-1, stride)[:rows * 2, :cols * 2].astype(np.float32)
-  y = (yp[0::2, 0::2] + yp[0::2, 1::2] + yp[1::2, 0::2] + yp[1::2, 1::2]) * 0.25
   uv = np.asarray(data[uv_offset:uv_offset + rows * stride]).reshape(rows, stride)[:, :cols * 2].astype(np.float32) - 128.0
-  u, v = uv[:, 0::2], uv[:, 1::2]
-  c = 1.164 * (y - 16.0)
-  rgb = np.stack((c + 1.596 * v, c - 0.391 * u - 0.813 * v, c + 2.018 * u), axis=-1)
-  return rgb.clip(0, 255).astype(np.uint8)
+  return _nv12_to_rgb(yp, uv)
 
 
 def _near(p: tuple[float, float], pts: list[tuple[float, float]], dist: float) -> bool:

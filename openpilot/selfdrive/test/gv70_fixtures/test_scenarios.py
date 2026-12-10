@@ -3,7 +3,7 @@
 none when it is `absent`. A `held` one is on the state the channel's lines describe (each line holds until the next): every line in force
 over at +- tol (the last one before the span and those in it) matches, or with `absent` none does. A scenario the current code fails is
 known_bad: an expected failure, so the database keeps the gap and a fix shows as an unexpected success (then drop its known_bad). Skipped
-without $GV70_FIXTURES; expectations on the map lookup (replays.MAP_CHANNELS, and the stop cue on a fixture with gpsLocationSP) without
+without $GV70_FIXTURES; expectations on the map lookup (replays.MAP_CHANNELS, and replays.PLAN_CHANNELS on a fixture with gpsLocationSP) without
 $GV70_SIGNALS."""
 import re
 import unittest
@@ -17,7 +17,8 @@ from openpilot.selfdrive.test.gv70_fixtures.testing import events, matching, nee
 KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "stop_sign_cross_traffic", "stop_then_start", "red_stop",
          "red_late", "yellow_stop", "yellow_go", "green_pass", "open_road_gain", "red_relaunch", "red_follow_lead", "far_lead_gain",
          "stop_sign_ok", "red_cue_good", "speed_limit_school", "over_speed_false", "wrong_head",
-         "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted"}
+         "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted",
+         "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop"}
 TOL = 0.5  # s, an expectation without its own
 CONTEXT_S = 10.0  # s of the channel shown around a failed expectation
 

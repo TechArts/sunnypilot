@@ -1,4 +1,4 @@
-"""GV70 approach to a stopped lead, closed loop: the real planner, LongControl and a lossy actuator (Maneuver, car "gv70").
+"""GV70 approach to a stopped lead, closed loop: the real planner, LongControl and a lossy actuator (GV70Maneuver).
 
 The A/B study behind the soft-stop calibration (V_DESIRED_BOUND_SPEED and soft_stop.low_speed_decel_gain against the baseline) is archived
 in the notes (tools/analysis/oneoff/study_soft_stop.py).
@@ -8,7 +8,7 @@ import unittest
 
 import numpy as np
 
-from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
+from openpilot.selfdrive.test.longitudinal_maneuvers.gv70_maneuver import GV70Maneuver
 
 # (actuator delivery, lag s): ideal car, a good car, the GV70 as fitted from logged drives
 REALISTIC_ROWS = [(1.0, 0.0), (0.97, 0.2), (0.88, 0.6)]
@@ -19,8 +19,9 @@ LEAD_DISTANCE = 6.0 + 10.0 * 15.0 + 20.0  # far enough for the planner to settle
 def run(speed, delivery, lag, duration=60.0):
   """Final and min gap, max (real - planner speed) over the last 8 m, min request and max |jerk| below 5 m/s, and the time from 1 m/s to
   standstill, up to the first standstill after 2 s."""
-  m = Maneuver("soft stop", duration, initial_speed=speed, lead_relevancy=True, initial_distance_lead=LEAD_DISTANCE if speed >= 10 else 80.0,
-               car="gv70", use_long_control=True, model_lead_now=True, actuator_delivery=delivery, actuator_lag=lag)
+  m = GV70Maneuver("soft stop", duration, initial_speed=speed, lead_relevancy=True,
+                   initial_distance_lead=LEAD_DISTANCE if speed >= 10 else 80.0, use_long_control=True, model_lead_now=True,
+                   actuator_delivery=delivery, actuator_lag=lag)
   m.evaluate()
   stopped = np.where((m.v_ego == 0.0) & (m.t > 2.0))[0]
   end = stopped[0] + 1 if len(stopped) else len(m.t)

@@ -4,16 +4,15 @@ Copyright (c) 2021-, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 
-Wait for green at a mapped light, and the cross-traffic alarm: SHADOW ONLY, logged in longitudinalPlanSP.waitForGreen, no effect on
-driving. At a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach and kept while stopped), the hold
-would keep the car stopped while the road camera sees a red head with no green under it (traffic_lightd) or a car crossed ahead on the
-radar in the last CROSSING_HOLD_S. The alarm would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight,
-in drive) while a car is crossing toward or across its path ahead.
+Wait for green at a mapped light, logged in longitudinalPlanSP.waitForGreen. The start-on-red guard (DriverProfile wait_for_green.hold;
+computed and logged as guardHold either way): at a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach
+and kept while stopped), with openpilot longitudinal active, a red from traffic_lightd latches until its green; while latched, or before
+any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
+(LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
+No timeout: after prompt_s one prompt chime, the hold stays.
 
-The start-on-red guard (DriverProfile wait_for_green.hold; computed and logged as guardHold either way): at the same stop, with openpilot
-longitudinal active, a red from traffic_lightd latches until its green; while latched, or before any green within CROSSING_HOLD_S of a
-crossing car, the planner keeps the plan a stop with no positive accel (LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+, a car
-ahead or openpilot long off release it until the car next moves. No timeout: after prompt_s one prompt chime, the hold stays.
+The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
+straight, in drive) while a car is crossing toward or across its path ahead.
 """
 import math
 from collections import defaultdict, deque
@@ -25,8 +24,10 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from opendbc.car.structs import car
 from openpilot.common.swaglog import cloudlog
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix, MapSignals
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
+                                                                      MapSignals, stop_decel)
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
+from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 TrafficLightState = custom.TrafficLightSP.State
 GearShifter = structs.CarState.GearShifter
@@ -44,7 +45,6 @@ CROSS_MAX_RESIDUAL = 1.0
 CROSS_MAX_D_SPREAD = 3.0
 
 MOVING_SPEED = 1.0  # m/s: the map lookup runs above this (the GPS bearing at a crawl is noise)
-STOPPED_SPEED = 0.3  # m/s
 APPROACH_S = 5.0  # s: a light seen this long before the stop counts for the stop
 AHEAD_LIGHT_M = 40.0  # m: a light on the path this close to its stop line counts as the stop's light
 LEAD_AHEAD_M = 30.0  # m: a radar lead this close, steadily for LEAD_STEADY_S, is a car ahead (it is followed, no hold)
@@ -63,10 +63,8 @@ RESUME_BUTTONS = (car.CarState.ButtonEvent.Type.accelCruise, car.CarState.Button
 RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
-# most YELLOW_MAX_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
+# most map_signals.GO_SIDE_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
 YELLOW_MIN_SPEED = 4.5  # m/s
-YELLOW_STOP_MARGIN_M = 3.0  # m short of the mapped stop line
-YELLOW_MAX_DECEL = 3.0  # m/s^2
 
 
 @dataclass(frozen=True)
@@ -139,7 +137,6 @@ class WaitForGreen:
     self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
     self.ahead_clear = True
     self.light_state = TrafficLightState.none
-    self.would_hold = False
     self.would_alarm = False
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
@@ -198,8 +195,6 @@ class WaitForGreen:
     else:
       self.lead_since = None
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
-    self.would_hold = bool(self.stopped and v < STOPPED_SPEED and self.mapped_light and not car_ahead and
-                           (self.light_state == TrafficLightState.red or self.crossing_age(t) <= CROSSING_HOLD_S))
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
                             CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
                             t - self.last_toward_t <= CROSS_WINDOW_S)
@@ -235,8 +230,8 @@ class WaitForGreen:
     self.yellow_state = state if light else TrafficLightState.none
     self.yellow_would_brake, self.yellow_accel = False, 0.0
     if self.yellow_state in (TrafficLightState.amber, TrafficLightState.red) and v > YELLOW_MIN_SPEED:
-      need = v * v / (2.0 * max(self.ahead_distance - YELLOW_STOP_MARGIN_M, 1.0))
-      if need <= YELLOW_MAX_DECEL:
+      need = stop_decel(v, self.ahead_distance)
+      if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
 
   def crossing_age(self, t: float | None = None) -> float:
@@ -266,7 +261,6 @@ class WaitForGreen:
     wfg.mappedLight = self.mapped_light
     wfg.lightState = self.light_state
     wfg.crossingAge = float(self.crossing_age()) if math.isfinite(self.crossing_age()) else NEVER
-    wfg.wouldHold = self.would_hold
     wfg.wouldAlarm = self.would_alarm
     wfg.yellowState = self.yellow_state
     wfg.yellowWouldBrake = self.yellow_would_brake

@@ -46,9 +46,14 @@ def fill_model_leads(model, prob=0.0, d_rel=0.0, v_lead=0.0, a_lead=0.0):
     lead.a = [float(a_lead)] * len(t)
 
 
-def gv70_planner(profile: DriverProfile = DEFAULT_PROFILE, init_v: float = 0.0, init_a: float = 0.0):
-  """The GV70's LongitudinalPlanner as plannerd builds it: CarParams as card detects the car (openpilot longitudinal, LFA_ALT, CCNC)."""
+def gv70_planner(profile: DriverProfile = DEFAULT_PROFILE, init_v: float = 0.0, init_a: float = 0.0, signals=None):
+  """The GV70's LongitudinalPlanner as plannerd builds it: CarParams as card detects the car (openpilot longitudinal, LFA_ALT, CCNC).
+  signals: a map_signals.MapSignals for its wait-for-green lookup, as plannerd runs it (without: no WaitForGreen)."""
   from opendbc.car.hyundai.tests.gv70 import car_params
   from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+  from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
   CP, CP_SP = car_params()
-  return LongitudinalPlanner(CP, CP_SP, init_v=init_v, init_a=init_a, profile=profile)
+  planner = LongitudinalPlanner(CP, CP_SP, init_v=init_v, init_a=init_a, profile=profile)
+  if signals is not None:
+    planner.wait_for_green = WaitForGreen(signals, config=profile.wait_for_green)
+  return planner
