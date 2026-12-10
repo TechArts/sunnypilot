@@ -27,6 +27,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
                                                                       MapSignals, stop_decel)
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
+from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 TrafficLightState = custom.TrafficLightSP.State
 GearShifter = structs.CarState.GearShifter
@@ -44,7 +45,6 @@ CROSS_MAX_RESIDUAL = 1.0
 CROSS_MAX_D_SPREAD = 3.0
 
 MOVING_SPEED = 1.0  # m/s: the map lookup runs above this (the GPS bearing at a crawl is noise)
-STOPPED_SPEED = 0.3  # m/s
 APPROACH_S = 5.0  # s: a light seen this long before the stop counts for the stop
 AHEAD_LIGHT_M = 40.0  # m: a light on the path this close to its stop line counts as the stop's light
 LEAD_AHEAD_M = 30.0  # m: a radar lead this close, steadily for LEAD_STEADY_S, is a car ahead (it is followed, no hold)

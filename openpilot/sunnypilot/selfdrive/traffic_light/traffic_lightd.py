@@ -25,10 +25,10 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT
 from openpilot.sunnypilot.selfdrive.traffic_light import approach as ap
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
+from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 READ_HZ = 5.0
 IDLE_HZ = 1.0
-STOPPED_SPEED = 0.3  # m/s
 NICE = 10
 ERROR_LOG_S = 60.0
 
