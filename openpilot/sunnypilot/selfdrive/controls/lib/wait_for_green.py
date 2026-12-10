@@ -24,7 +24,8 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from opendbc.car.structs import car
 from openpilot.common.swaglog import cloudlog
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix, MapSignals
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
+                                                                      MapSignals, stop_decel)
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
 
 TrafficLightState = custom.TrafficLightSP.State
@@ -62,10 +63,8 @@ RESUME_BUTTONS = (car.CarState.ButtonEvent.Type.accelCruise, car.CarState.Button
 RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
-# most YELLOW_MAX_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
+# most map_signals.GO_SIDE_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
 YELLOW_MIN_SPEED = 4.5  # m/s
-YELLOW_STOP_MARGIN_M = 3.0  # m short of the mapped stop line
-YELLOW_MAX_DECEL = 3.0  # m/s^2
 
 
 @dataclass(frozen=True)
@@ -231,8 +230,8 @@ class WaitForGreen:
     self.yellow_state = state if light else TrafficLightState.none
     self.yellow_would_brake, self.yellow_accel = False, 0.0
     if self.yellow_state in (TrafficLightState.amber, TrafficLightState.red) and v > YELLOW_MIN_SPEED:
-      need = v * v / (2.0 * max(self.ahead_distance - YELLOW_STOP_MARGIN_M, 1.0))
-      if need <= YELLOW_MAX_DECEL:
+      need = stop_decel(v, self.ahead_distance)
+      if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
 
   def crossing_age(self, t: float | None = None) -> float:

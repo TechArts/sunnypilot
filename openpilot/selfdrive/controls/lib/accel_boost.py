@@ -4,6 +4,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE, get_T_FOLLOW
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import GO_SIDE_DECEL, stop_decel
 
 # GV70 fork: cruise gain, in place of upstream's accel boost (a standing bias plus a fraction of the model's accel whenever its 10 s plan
 # runs ahead of the speed). On a clear road the planner's e2e candidate is the driving model's own accel, which sits at +0.03 to +0.1
@@ -31,23 +32,20 @@ GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps 
 # map hold: approaching a mapped light or stop sign, once a stop at its line would take more than MAP_HOLD_DECEL, the cruise and model
 # candidates get no positive accel (the car holds its speed; nothing brakes). A light that turns yellow then stays stoppable without the
 # late hard stop of routes dd 2:31 and da 11:30 (2026-12-03, BRAKE! cues: openpilot +0.3 m/s^2 at 124 m, then -3 m/s^2). For a light the
-# hold ends for good once the stop would take more than MAP_HOLD_GO_DECEL: a yellow there is driven through anyway (the go side of the
+# hold ends for good once the stop would take more than GO_SIDE_DECEL: a yellow there is driven through anyway (the go side of the
 # dilemma zone), so the model's accel comes back for the last metres (MapHoldExperiment 2026-12-09, 636 logged approaches: the same stop
 # decels and counterfactual-yellow exposure as the hold to the line, the cap on for 39 % less time). A stop sign keeps it to the line.
 MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
-MAP_HOLD_GO_DECEL = 3.0  # m/s^2: wait_for_green.YELLOW_MAX_DECEL, the stop a yellow still gets
-MAP_HOLD_MARGIN_M = 3.0  # m short of the mapped line
 MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
 
 
 def map_hold(v_ego: float, map_m: float | None) -> bool:
-  return map_m is not None and map_m > 0.0 and v_ego > GAIN_MIN_SPEED and \
-    v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_DECEL
+  return map_m is not None and map_m > 0.0 and v_ego > GAIN_MIN_SPEED and stop_decel(v_ego, map_m) > MAP_HOLD_DECEL
 
 
 def go_side(v_ego: float, map_m: float) -> bool:
-  """Too close to stop for a yellow at MAP_HOLD_GO_DECEL: the car goes through."""
-  return v_ego ** 2 / (2.0 * max(map_m - MAP_HOLD_MARGIN_M, 1.0)) > MAP_HOLD_GO_DECEL
+  """Too close to stop for a yellow at GO_SIDE_DECEL: the car goes through."""
+  return stop_decel(v_ego, map_m) > GO_SIDE_DECEL
 
 
 def lead_factor(lead, v_ego: float, t_follow: float) -> float:

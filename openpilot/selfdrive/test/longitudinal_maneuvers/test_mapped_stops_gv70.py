@@ -24,8 +24,9 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
 from openpilot.sunnypilot.selfdrive.controls.lib import stop_cue as sc
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (AHEAD_MAX_M, AHEAD_MIN_M, INVALID, LIGHT, MAX_POS_ACC_AHEAD, NEAR_STOP_M,
-                                                                      STOP_LINE_OFFSET, STOP_SIGN, Lookup, SignalAhead)
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (AHEAD_MAX_M, AHEAD_MIN_M, GO_SIDE_DECEL, INVALID, LIGHT, LINE_MARGIN_M,
+                                                                      MAX_POS_ACC_AHEAD, NEAR_STOP_M, STOP_LINE_OFFSET, STOP_SIGN, Lookup,
+                                                                      SignalAhead)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 State = wfg.TrafficLightState
@@ -216,13 +217,13 @@ def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=N
 
 
 def hold_distance(v):
-  """m to the line from which map_hold caps the accel at v (accel_boost: a stop at the line, MAP_HOLD_MARGIN_M short, needs MAP_HOLD_DECEL)."""
-  return v * v / (2.0 * ab.MAP_HOLD_DECEL) + ab.MAP_HOLD_MARGIN_M
+  """m to the line from which map_hold caps the accel at v (accel_boost: a stop at the line, LINE_MARGIN_M short, needs MAP_HOLD_DECEL)."""
+  return v * v / (2.0 * ab.MAP_HOLD_DECEL) + LINE_MARGIN_M
 
 
 def go_distance(v):
-  """m to the line from which a light's hold is over at v (accel_boost.go_side: a stop would need more than MAP_HOLD_GO_DECEL)."""
-  return v * v / (2.0 * ab.MAP_HOLD_GO_DECEL) + ab.MAP_HOLD_MARGIN_M
+  """m to the line from which a light's hold is over at v (accel_boost.go_side: a stop would need more than GO_SIDE_DECEL)."""
+  return v * v / (2.0 * GO_SIDE_DECEL) + LINE_MARGIN_M
 
 
 def first(mask):
@@ -380,7 +381,7 @@ class TestStopSignCue(unittest.TestCase):
 
   def cue_distance(self):
     """m to the line where map_sign_too_fast first holds at V (need > late_decel), less hold_s of driving."""
-    d_need = sc.MAP_SIGN_MARGIN_M + self.V * RED.reaction_s + self.V ** 2 / (2.0 * RED.late_decel_mps2)
+    d_need = LINE_MARGIN_M + self.V * RED.reaction_s + self.V ** 2 / (2.0 * RED.late_decel_mps2)
     return d_need - self.V * (round(CUE.stop_sign_hold_s / DT) - 1) * DT
 
   def fires(self, r):
@@ -439,8 +440,8 @@ class TestQueueLaunch(unittest.TestCase):
 
 class TestYellowWindow(unittest.TestCase):
   """(7) 40 mph at a mapped light, amber in the approach window from AMBER_M out: at 80 m the stop needs about 2.1 m/s^2 (under
-  YELLOW_MAX_DECEL), so yellowWouldBrake, until the need passes YELLOW_MAX_DECEL (the dilemma zone, about 56 m); from 40 m it needs about 4.3:
-  never. Shadow only: aTarget is the same with and without the amber. Fails with YELLOW_MAX_DECEL 5.0 (the 40 m amber brakes)."""
+  GO_SIDE_DECEL), so yellowWouldBrake, until the need passes GO_SIDE_DECEL (the dilemma zone, about 56 m); from 40 m it needs about 4.3:
+  never. Shadow only: aTarget is the same with and without the amber. Fails with GO_SIDE_DECEL 5.0 (the 40 m amber brakes)."""
   LINE, V = 150.0, 40 * MPH
 
   def run_amber(self, amber_m):
@@ -453,10 +454,10 @@ class TestYellowWindow(unittest.TestCase):
     on = first(r80['yellow'])
     self.assertIsNotNone(on)
     self.assertTrue(80.0 - self.V * LIGHT_EVERY * DT <= d[on] <= 80.0, d[on])
-    need = v[on] ** 2 / (2.0 * (d[on] - wfg.YELLOW_STOP_MARGIN_M))
+    need = v[on] ** 2 / (2.0 * (d[on] - LINE_MARGIN_M))
     self.assertAlmostEqual(r80['yellow_accel'][on], -need, places=6)
     self.assertAlmostEqual(need, 2.1, delta=0.1)
-    d_dz = self.V ** 2 / (2.0 * wfg.YELLOW_MAX_DECEL) + wfg.YELLOW_STOP_MARGIN_M
+    d_dz = self.V ** 2 / (2.0 * GO_SIDE_DECEL) + LINE_MARGIN_M
     off = first((np.arange(len(d)) > on) & ~r80['yellow'])
     self.assertTrue(r80['yellow'][on:off].all())
     self.assertAlmostEqual(d[off], d_dz, delta=self.V * DT + 1e-6)

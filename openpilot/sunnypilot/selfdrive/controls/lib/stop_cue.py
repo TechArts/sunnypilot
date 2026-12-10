@@ -7,6 +7,7 @@ See the LICENSE.md file in the root directory for more details.
 from openpilot.cereal import messaging, custom
 
 from openpilot.common.constants import CV
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile, RedLight, StopCue
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
@@ -20,7 +21,6 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 #   flags on routes d8-de were with openpilot off (silent); de 0:34 went from 31 mph at 68 m (gas) to the line at ~18 mph under openpilot.
 # Brake now: the model asks for a hard stop that the driver has to start (a late red light).
 MAP_SIGN_MIN_M = 10.0  # m: closer, the lookup is about to drop the sign and the car is at the line
-MAP_SIGN_MARGIN_M = 3.0  # m short of the mapped line
 MAP_SIGN_SLOWING_SHARE = 0.6  # the car decelerating at this share of the stop's need counts as slowing for it
 MANUAL_CAMERA_SIGN_NEED = 1.2  # m/s^2: openpilot off, a camera stop sign cues only with a mapped sign ahead whose stop needs more than this
 
@@ -38,7 +38,7 @@ def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: fl
 
 def map_sign_need(v_ego: float, sign_m: float, red_light: RedLight = DEFAULT_PROFILE.red_light) -> float:
   """m/s^2 a stop at the mapped line needs, braking after the reaction time."""
-  return v_ego * v_ego / (2.0 * max(sign_m - MAP_SIGN_MARGIN_M - v_ego * red_light.reaction_s, 1.0))
+  return stop_decel(v_ego, sign_m, red_light.reaction_s)
 
 
 def map_sign_too_fast(sign_m: float | None, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,

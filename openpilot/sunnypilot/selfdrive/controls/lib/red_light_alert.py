@@ -12,6 +12,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, RedLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -90,8 +91,8 @@ def red_ahead_not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, stop_
   the last frame with the brake / gas pressed (0 while pressed); long_active: openpilot controls the speed (its planner brakes for the stop)."""
   if stop_dist is None or v_ego <= cfg.min_speed_mph * CV.MPH_TO_MS or a_ego <= cfg.not_slowing_accel_mps2 or brake_pressed:
     return False
-  d_left = stop_dist - (v_ego * cfg.reaction_s if a_ego >= 0.0 else 0.0)
-  if v_ego ** 2 / (2.0 * max(d_left, 1.0)) > cfg.late_decel_mps2:
+  # the model's stop point is where the car stops: no line margin
+  if stop_decel(v_ego, stop_dist, cfg.reaction_s if a_ego >= 0.0 else 0.0, margin=0.0) > cfg.late_decel_mps2:
     return True
   easing_in = since_brake < min(since_gas, cfg.brake_recent_s) or (0.0 < since_gas < cfg.gas_lift_s and a_ego < 0.0)
   return not (long_active or easing_in)
