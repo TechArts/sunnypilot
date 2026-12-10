@@ -413,6 +413,12 @@ SCENARIOS: list[dict] = [
    "truth": [_t("5:41.5", "cruise off, long stop on the brake 2.7 m behind a lead"), _t("6:25.2", "lead departs, our chime")],
    "expect": [_e("e2e", "lead_depart chime", "6:25.2", 1.0)],
    "known_bad": None},
+  {"name": "green_oplaunch_113_2803", "kind": "lead_depart_chime",
+   "truth": [_t("27:56.1", "(log) openpilot stops at a mapped red, no lead"), _t("27:58.1", "(log) red, guard holds"),
+             _t("28:03.1", "(log) green, guard off, openpilot commands +0.6 m/s^2 and pulls away by itself"),
+             _t("28:03.4", "(log) 10a chimed our green cue, shown as \"Leading vehicle is driving away\" (driver report 2026-12-10)")],
+   "expect": [_e("e2e", "green chime", "28:03.4", 3.0, absent=True), _e("guard", "guard hold off", "28:03.0", 1.0)],
+   "picture_checked": False, "known_bad": None},
   # stop_sign_too_fast with openpilot long off (AlertAuditor follow-up A, 2026-12-08): a camera stop sign cues only with a mapped sign 10-80 m
   # ahead whose stop needs > 1.2 m/s^2; 4c never cued with openpilot long off
   {"name": "cue_f9_3251", "kind": "stop_sign_too_fast", "picture_checked": True,

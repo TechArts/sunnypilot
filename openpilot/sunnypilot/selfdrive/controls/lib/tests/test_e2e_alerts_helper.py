@@ -51,11 +51,11 @@ def disable(helper, key):
   helper.lead_depart_alert_enabled = helper._params.get_bool("LeadDepartAlert")
 
 
-def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive, long_active=False):
+def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive, long_active=False, accel=-2.0):
   cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=gear, gasPressed=gas, brakePressed=brake)
   lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0, vLead=lead_v)
   return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead),
-          'carControl': SimpleNamespace(longActive=long_active)}
+          'carControl': SimpleNamespace(longActive=long_active, actuators=SimpleNamespace(accel=accel))}
 
 
 def run(helper, events, frames, **kw):
@@ -109,6 +109,20 @@ class TestGreenChimeUniversal(OpenpilotTestCase):
     run(helper, events, round(0.5 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0)
     assert run(helper, events, round(1.0 / DT_MDL), gas=True, path_end=GREEN_LIGHT_X_THRESHOLD + 20.0) == []
     assert helper.pending_frame is None
+
+  def test_no_chime_when_openpilot_pulls_away_within_the_wait(self, helper):
+    """openpilot drives the speed and asks to go while the car is still stopped (it moves ~0.5 s later): no cue (113 28:03.4)."""
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, round(0.5 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)
+    assert helper.pending_frame is not None
+    assert run(helper, events, round(5.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True, accel=0.6) == []
+
+  def test_chimes_when_openpilot_keeps_holding_the_stop(self, helper):
+    """openpilot drives the speed but keeps braking on a green (a missed green, the model not going): the cue still sounds."""
+    events = FakeEvents()
+    stop(helper, events)
+    assert len(run(helper, events, round(5.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)) == 1
 
   def test_one_chime_per_stop_even_if_the_path_flickers(self, helper):
     events = FakeEvents()

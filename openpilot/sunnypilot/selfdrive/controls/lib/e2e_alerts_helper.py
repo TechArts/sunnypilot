@@ -19,6 +19,7 @@ GREEN_LIGHT_X_THRESHOLD = 30
 LEAD_DEPART_DIST_THRESHOLD = 1.0
 LEAD_DEPART_MIN_SPEED = 0.5  # m/s the lead's own speed (radar vLead) while its distance grows: a stopped lead's radar distance jumps ~1 m (b4)
 TRIGGER_TIMER_THRESHOLD = 0.3
+OP_GO_ACCEL = 0.1  # m/s^2: openpilot driving the speed commands at least this: it is pulling away (the car moves ~0.5 s later, 113 28:03)
 
 GearShifter = structs.CarState.GearShifter
 
@@ -61,6 +62,7 @@ class E2EAlertsHelper:
 
     self.moving = False
     self.long_active = False
+    self.op_going = False
     self.pending_frame: int | None = None  # frame of a trigger that waits go_wait_s before it chimes
     self.pending_green = False
     self.stop_chimed = False  # one chime per stop (green and lead-depart share it), cleared when the car moves
@@ -75,8 +77,10 @@ class E2EAlertsHelper:
   def update_alert_trigger(self, sm: messaging.SubMaster):
     CS = sm['carState']
     # openpilot drives the speed: it follows the lead off by itself (or rightly stays put when the lead only creeps), so a lead-departure
-    # cue is noise (route f5 15:03.7). The green cue stays: openpilot may hold a red-light stop until the driver resumes.
+    # cue is noise (route f5 15:03.7). The green cue stays for a stop openpilot keeps holding, but not once openpilot asks to pull away: the
+    # car starts moving ~0.5 s after the command, past the wait (113 28:03.4 chimed while openpilot launched on green).
     self.long_active = sm['carControl'].longActive
+    self.op_going = self.long_active and sm['carControl'].actuators.accel > OP_GO_ACCEL
 
     model_x = sm['modelV2'].position.x
     max_idx = len(model_x) - 1
@@ -201,8 +205,8 @@ class E2EAlertsHelper:
     )
 
     # The chime sounds only if the car is still stopped go_wait_s after the trigger with no gas and no brake release: a car that starts moving by itself
-    # (openpilot or the car's cruise, the driver) or a driver who already let go of the brake needs no cue. Once per stop. The published flags mark
-    # the chime frame (bookmark, cluster cue).
+    # (openpilot or the car's cruise, the driver), openpilot asking to pull away, or a driver who already let go of the brake needs no cue. Once per
+    # stop. The published flags mark the chime frame (bookmark, cluster cue).
     triggered = self.green_light_alert or self.lead_depart_alert
     if self.moving:
       self.stop_chimed = False
@@ -210,6 +214,8 @@ class E2EAlertsHelper:
       self.pending_frame = None
     elif triggered and self.pending_frame is None and not self.stop_chimed:
       self.pending_frame, self.pending_green = self.frame, self.green_light_alert
+    if self.op_going:
+      self.pending_frame = None  # openpilot is pulling away by itself
     if self.pending_frame is not None and not (self.green_light_alert_enabled if self.pending_green else
                                                self.lead_depart_alert_enabled and not self.long_active):
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed

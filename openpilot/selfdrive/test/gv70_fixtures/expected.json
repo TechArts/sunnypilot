@@ -1558,6 +1558,23 @@
   ],
   "yellow": []
  },
+ "green_oplaunch_113_2803": {
+  "guard": [
+   "27:57.38 guard hold on v 0.02",
+   "28:02.58 guard hold off v 0.00"
+  ],
+  "map_hold": [
+   "27:41.58 map hold on 121 m v 17.52",
+   "27:51.13 map hold off v 4.48"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "27:37.58 yellow brake on red 194 m accel -0.95 v 19.05",
+   "27:46.23 yellow brake on amber 51 m accel -1.55 v 12.13",
+   "27:51.13 yellow brake off v 4.48"
+  ]
+ },
  "late_2d_0831": {
   "early_stop": [],
   "planner": [
