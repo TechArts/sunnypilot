@@ -124,6 +124,14 @@ class TestGreenChimeUniversal(OpenpilotTestCase):
     stop(helper, events)
     assert len(run(helper, events, round(5.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)) == 1
 
+  def test_chimes_when_openpilot_lets_go_briefly_then_keeps_holding(self, helper):
+    """A 0.1 s release at the stop that ends in a hold again: the wait restarts, the cue still sounds once."""
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, round(0.5 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)
+    assert run(helper, events, round(0.1 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True, accel=0.6) == []
+    assert len(run(helper, events, round(5.0 / DT_MDL), path_end=GREEN_LIGHT_X_THRESHOLD + 20.0, long_active=True)) == 1
+
   def test_one_chime_per_stop_even_if_the_path_flickers(self, helper):
     events = FakeEvents()
     stop(helper, events)
