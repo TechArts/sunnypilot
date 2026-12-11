@@ -112,6 +112,7 @@
   ]
  },
  "cruisebtn_101_3358": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -138,6 +139,7 @@
   "yellow": []
  },
  "cruisebtn_103_1300": {
+  "even_stop": [],
   "follow": [
    "13:00.16 follow +5 set 30 limit 25"
   ],
@@ -156,6 +158,7 @@
   "yellow": []
  },
  "cruisebtn_106_4257": {
+  "even_stop": [],
   "follow": [
    "42:31.83 follow +10 set 50 limit 40",
    "42:57.23 follow +7 set 47 limit 40"
@@ -182,6 +185,10 @@
   "yellow": []
  },
  "cruisebtn_107_1128": {
+  "even_stop": [
+   "11:34.89 even stop on 107 m accel -1.01 v 14.46",
+   "11:40.39 even stop off v 9.89"
+  ],
   "follow": [
    "11:34.49 follow +7 set 47 limit 40"
   ],
@@ -213,6 +220,7 @@
   ]
  },
  "cruisebtn_10c_1850": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -241,6 +249,12 @@
   "yellow": []
  },
  "cruisebtn_f5_0113": {
+  "even_stop": [
+   "1:07.92 even stop on 114 m accel -1.10 v 15.65",
+   "1:09.67 even stop off v 14.56",
+   "1:13.72 even stop on 37 m accel -1.65 v 10.59",
+   "1:14.37 even stop off v 9.96"
+  ],
   "follow": [],
   "follow_alert": [],
   "guard": [
@@ -270,6 +284,7 @@
   ]
  },
  "cruisebtn_f5_0140": {
+  "even_stop": [],
   "follow": [
    "1:40.72 follow +10 set 50 limit 40"
   ],
@@ -293,6 +308,7 @@
   "yellow": []
  },
  "cruisebtn_f5_6121": {
+  "even_stop": [],
   "follow": [
    "59:25.76 follow +5 set 30 limit 25",
    "59:35.41 follow off",
@@ -316,6 +332,10 @@
   "yellow": []
  },
  "cruisebtn_f6_1126": {
+  "even_stop": [
+   "11:04.51 even stop on 90 m accel -1.59 v 16.60",
+   "11:07.31 even stop off v 15.20"
+  ],
   "follow": [
    "11:01.02 follow +10 set 50 limit 40",
    "11:05.96 follow +10 set 45 limit 35",
@@ -349,6 +369,7 @@
   ]
  },
  "cruisebtn_f6_3144": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -395,6 +416,7 @@
  },
  "cue_107_2828": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "planner": [
@@ -919,6 +941,7 @@
  },
  "cue_f9_2715": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "27:16.52 map hold on 29 m v 8.29",
@@ -1035,6 +1058,7 @@
  },
  "cue_f9_3251": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "32:51.93 map hold on 45 m v 10.42",
@@ -1309,7 +1333,21 @@
    "5:32.76 a +0.0 cruise v 6.02"
   ]
  },
+ "evengreen_118_0721": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "6:57.45 map hold on 151 m v 19.67",
+   "7:02.50 map hold off v 17.74",
+   "7:27.80 map hold on 70 m v 13.19",
+   "7:30.95 map hold off v 11.84"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
  "fault_101_3747": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1318,6 +1356,7 @@
   "yellow": []
  },
  "fault_104_1453": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1326,6 +1365,7 @@
   "yellow": []
  },
  "fault_107_3326": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1334,6 +1374,7 @@
   "yellow": []
  },
  "fault_10c_3146": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1342,6 +1383,7 @@
   "yellow": []
  },
  "fault_f7_1156": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1350,6 +1392,7 @@
   "yellow": []
  },
  "fault_f8_3058": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1358,6 +1401,7 @@
   "yellow": []
  },
  "fault_fa_1212": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1366,6 +1410,7 @@
   "yellow": []
  },
  "fault_fd_1145": {
+  "even_stop": [],
   "fault": [],
   "guard": [],
   "map_hold": [],
@@ -1427,6 +1472,7 @@
   ]
  },
  "green_dc_3217": {
+  "even_stop": [],
   "guard": [
    "32:03.83 guard hold on v 0.28",
    "32:17.33 guard hold off v -0.00"
@@ -1449,6 +1495,10 @@
   "yellow": []
  },
  "green_dd_0242": {
+  "even_stop": [
+   "2:25.25 even stop on 75 m accel -2.23 v 17.96",
+   "2:30.30 even stop off v 7.93"
+  ],
   "guard": [
    "2:33.25 guard hold on v 0.30",
    "2:36.75 guard hold off v 0.01",
@@ -1479,6 +1529,10 @@
   "yellow": []
  },
  "green_de_0411": {
+  "even_stop": [
+   "3:56.70 even stop on 142 m accel -1.09 v 17.40",
+   "4:00.10 even stop off v 14.96"
+  ],
   "guard": [
    "4:10.95 guard hold on v 0.27",
    "4:11.00 guard hold off v 0.24",
@@ -1504,6 +1558,7 @@
   "yellow": []
  },
  "green_de_2015": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "20:07.33 stopped collecting red heads 0",
@@ -1525,6 +1580,10 @@
   "yellow": []
  },
  "green_f5_0358": {
+  "even_stop": [
+   "3:45.72 even stop on 117 m accel -2.12 v 21.97",
+   "3:52.37 even stop off v 8.55"
+  ],
   "guard": [
    "3:55.97 guard hold on v 0.28",
    "3:56.12 guard hold off v 0.15",
@@ -1551,6 +1610,10 @@
   ]
  },
  "green_f5_3129": {
+  "even_stop": [
+   "31:12.92 even stop on 129 m accel -1.27 v 17.89",
+   "31:22.97 even stop off v 4.42"
+  ],
   "guard": [
    "31:26.72 guard hold on v 0.28",
    "31:40.37 guard hold off v -0.00"
@@ -1577,6 +1640,7 @@
   ]
  },
  "green_f6_1055": {
+  "even_stop": [],
   "guard": [
    "10:19.16 guard hold on v 0.03",
    "10:50.16 guard hold off v 0.20"
@@ -1590,6 +1654,7 @@
   "yellow": []
  },
  "green_fe_0322": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -1598,6 +1663,149 @@
    "3:22.51 cross alarm off v 2.21 a 2.66"
   ],
   "yellow": []
+ },
+ "green_oplaunch_113_2803": {
+  "even_stop": [
+   "27:40.43 even stop on 141 m accel -1.20 v 18.22",
+   "27:51.13 even stop off v 4.48"
+  ]
+ },
+ "late_113_0346": {
+  "early_stop": [],
+  "even_stop": [
+   "3:48.04 even stop on 125 m accel -1.78 v 20.83",
+   "3:50.59 even stop off v 18.21"
+  ],
+  "guard": [],
+  "map_hold": [
+   "3:45.89 map hold on 170 m v 20.89",
+   "3:52.39 map hold off v 15.51"
+  ],
+  "planner": [
+   "3:20.24 a +0.0 lead0 v 15.16",
+   "3:20.29 a +0.5 e2e v 15.23",
+   "3:28.09 a +0.0 e2e v 20.06",
+   "3:47.49 a -0.5 e2e v 20.85",
+   "3:48.79 a -1.0 e2e v 20.38",
+   "3:50.04 a -1.5 e2e v 19.06",
+   "3:51.29 a -2.0 e2e v 17.28",
+   "3:52.24 a -2.5 e2e v 15.83",
+   "3:52.84 a -3.0 cruise v 14.22",
+   "3:53.19 a -3.5 cruise v 13.11",
+   "3:53.34 a -3.0 cruise v 12.59",
+   "3:53.44 a -2.5 cruise v 12.37",
+   "3:53.69 a -3.0 cruise v 11.69",
+   "3:53.74 a -2.5 cruise v 11.58",
+   "3:54.24 a -3.0 e2e v 10.38",
+   "3:55.24 a -2.5 e2e v 7.73",
+   "3:55.34 a -3.0 cruise v 7.58",
+   "3:55.59 a -2.5 e2e v 6.89",
+   "3:55.69 a -3.0 cruise v 6.57",
+   "3:55.94 a -2.5 e2e v 5.86",
+   "3:56.44 a -3.0 cruise v 4.60",
+   "3:56.59 a -3.5 cruise v 4.14",
+   "3:56.94 a -3.0 cruise v 3.12",
+   "3:57.04 a -2.5 cruise v 2.89",
+   "3:57.19 a -2.0 cruise v 2.64",
+   "3:57.29 a -1.5 cruise v 2.50",
+   "3:57.44 a -1.0 e2e v 2.37",
+   "3:58.39 a -0.5 e2e v 1.73",
+   "3:59.24 a -1.0 cruise v 1.31",
+   "3:59.44 a -1.5 cruise v 1.07",
+   "3:59.99 a -1.0 cruise v 0.41",
+   "4:00.14 a -1.0 stop cruise v 0.25",
+   "4:00.34 a -0.5 stop cruise v 0.12",
+   "4:00.54 a +0.0 stop cruise v 0.07",
+   "4:03.79 a +0.0 e2e v 0.05",
+   "4:04.04 a +0.5 e2e v 0.21"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "3:46.79 yellow brake on amber 151 m accel -1.47 v 20.87",
+   "3:51.19 yellow brake on red 64 m accel -2.50 v 17.40",
+   "3:52.39 yellow brake off v 15.51",
+   "3:52.49 yellow brake on red 42 m accel -2.99 v 15.19",
+   "3:52.64 yellow brake off v 14.83"
+  ]
+ },
+ "late_116_0330": {
+  "early_stop": [],
+  "even_stop": [
+   "3:36.42 even stop on 58 m accel -2.51 v 16.65",
+   "3:40.37 even stop off v 8.40"
+  ],
+  "guard": [],
+  "map_hold": [
+   "3:10.27 map hold on 41 m v 13.80",
+   "3:10.32 map hold off v 13.77",
+   "3:32.92 map hold on 117 m v 17.21",
+   "3:37.17 map hold off v 16.01"
+  ],
+  "planner": [
+   "3:10.27 a -1.0 cruise v 13.80",
+   "3:11.42 a -1.5 e2e v 12.81",
+   "3:12.52 a -2.0 cruise v 11.38",
+   "3:13.12 a -2.5 cruise v 10.06",
+   "3:13.72 a -3.0 cruise v 8.37",
+   "3:14.17 a -3.5 cruise v 6.95",
+   "3:14.37 a -3.0 cruise v 6.27",
+   "3:14.47 a -2.5 cruise v 6.01",
+   "3:14.62 a -2.0 cruise v 5.69",
+   "3:14.87 a -1.5 cruise v 5.25",
+   "3:14.97 a -1.0 cruise v 5.14",
+   "3:15.02 a -0.5 cruise v 5.12",
+   "3:15.27 a +0.0 e2e v 5.08",
+   "3:15.57 a -0.5 cruise v 5.03",
+   "3:15.62 a +0.0 cruise v 5.02",
+   "3:15.92 a +0.5 cruise v 5.07",
+   "3:16.12 a +1.0 cruise v 5.21",
+   "3:16.42 a +1.5 e2e v 5.74",
+   "3:17.17 a +1.0 cruise v 6.79",
+   "3:17.27 a +1.5 cruise v 6.91",
+   "3:19.12 a +1.0 e2e v 9.68",
+   "3:20.67 a +0.5 e2e v 11.64",
+   "3:21.47 a +0.0 cruise v 12.26",
+   "3:21.87 a +0.5 cruise v 12.19",
+   "3:21.97 a +0.0 cruise v 12.18",
+   "3:22.32 a +0.5 cruise v 12.20",
+   "3:24.27 a +1.0 e2e v 12.79",
+   "3:29.07 a +0.5 e2e v 16.72",
+   "3:29.72 a +0.0 e2e v 17.22",
+   "3:33.32 a -0.5 e2e v 17.15",
+   "3:33.42 a +0.0 e2e v 17.14",
+   "3:33.52 a -0.5 e2e v 17.12",
+   "3:33.72 a +0.0 e2e v 17.09",
+   "3:35.92 a -0.5 e2e v 16.75",
+   "3:36.32 a -1.0 e2e v 16.67",
+   "3:36.42 a -0.5 e2e v 16.65",
+   "3:36.47 a -1.0 e2e v 16.63",
+   "3:37.17 a -1.5 e2e v 16.01",
+   "3:37.42 a -2.0 e2e v 15.71",
+   "3:38.02 a -2.5 e2e v 14.78",
+   "3:38.17 a -2.0 e2e v 14.54",
+   "3:38.22 a -2.5 e2e v 14.43",
+   "3:39.07 a -3.0 e2e v 12.54",
+   "3:39.42 a -3.5 e2e v 11.52",
+   "3:41.12 a -3.0 e2e v 5.90",
+   "3:41.42 a -3.5 cruise v 4.87",
+   "3:42.32 a -3.0 cruise v 1.08",
+   "3:42.47 a -2.5 cruise v 0.76",
+   "3:42.52 a -2.0 cruise v 0.67",
+   "3:42.72 a -1.5 cruise v 0.36",
+   "3:42.77 a -1.5 stop cruise v 0.29",
+   "3:42.92 a -1.0 stop cruise v 0.14",
+   "3:43.02 a -0.5 stop cruise v 0.09",
+   "3:43.17 a +0.0 stop cruise v 0.07"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "3:35.77 yellow brake on amber 69 m accel -2.14 v 16.78",
+   "3:37.17 yellow brake off v 16.01"
+  ]
  },
  "late_2d_0831": {
   "early_stop": [],
@@ -2313,6 +2521,7 @@
   ]
  },
  "lead_da_1410": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2320,6 +2529,7 @@
   "yellow": []
  },
  "lead_de_1724": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2330,6 +2540,7 @@
   "e2e": [
    "6:25.29 lead_depart chime vLead 1.33 dRel 5.0"
   ],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2340,6 +2551,7 @@
   "e2e": [
    "19:59.73 lead_depart chime vLead 1.71 dRel 8.8"
   ],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2364,6 +2576,7 @@
  },
  "leaddep_oplong_10c_1924": {
   "e2e": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2375,6 +2588,7 @@
  },
  "leaddep_oplong_f5_1503": {
   "e2e": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2386,6 +2600,7 @@
  },
  "leaddep_oplong_f5_6758": {
   "e2e": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
@@ -2469,6 +2684,7 @@
   ]
  },
  "nocue_107_2353": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -2477,6 +2693,7 @@
   "yellow": []
  },
  "nocue_10e_0133": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -2504,6 +2721,7 @@
   "stop_cue": []
  },
  "nocue_ff_2215": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -2529,6 +2747,10 @@
   ]
  },
  "overspeed_101_3333": {
+  "even_stop": [
+   "33:31.11 even stop on 128 m accel -2.11 v 22.94",
+   "33:32.10 even stop off v 21.43"
+  ],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2599,6 +2821,7 @@
   ]
  },
  "overspeed_f5_5401": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2641,6 +2864,7 @@
   ]
  },
  "overspeed_f6_2655": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2683,6 +2907,7 @@
   "yellow": []
  },
  "overspeed_f6_2731": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2700,6 +2925,7 @@
   "yellow": []
  },
  "overspeed_f6_2843": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2720,6 +2946,7 @@
   "yellow": []
  },
  "overspeed_f9_4251": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2742,6 +2969,7 @@
   "yellow": []
  },
  "overspeed_fe_3739": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2760,6 +2988,7 @@
   "yellow": []
  },
  "overspeed_ff_4008": {
+  "even_stop": [],
   "follow": [],
   "follow_alert": [],
   "guard": [],
@@ -2791,6 +3020,7 @@
   ]
  },
  "pass_dc_0725": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "7:22.60 approach green 141 m",
@@ -2805,6 +3035,10 @@
   "yellow": []
  },
  "pass_de_0128": {
+  "even_stop": [
+   "1:24.46 even stop on 81 m accel -1.02 v 12.63",
+   "1:24.96 even stop off v 12.28"
+  ],
   "guard": [],
   "light": [
    "1:24.86 approach red 77 m",
@@ -2823,6 +3057,7 @@
   ]
  },
  "pass_de_0506": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "5:06.85 approach green 115 m",
@@ -2869,6 +3104,10 @@
  },
  "red_da_1128": {
   "early_stop": [],
+  "even_stop": [
+   "11:23.59 even stop on 118 m accel -1.89 v 20.82",
+   "11:31.04 even stop off v 5.61"
+  ],
   "guard": [],
   "light": [
    "11:23.49 approach amber 121 m",
@@ -2927,6 +3166,7 @@
    "2:02.43 fires v 0.00",
    "2:02.98 releases v 0.00"
   ],
+  "even_stop": [],
   "guard": [],
   "light": [
    "1:54.42 stopped collecting red heads 0"
@@ -2975,6 +3215,7 @@
  },
  "red_fe_2632": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "planner": [
@@ -3042,6 +3283,7 @@
  },
  "redcue_fe_8233": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "82:32.99 map hold on 39 m v 9.76",
@@ -3160,6 +3402,10 @@
    "11:53.90 releases v 0.00",
    "11:58.60 fires v -0.00",
    "11:59.45 releases v 0.00"
+  ],
+  "even_stop": [
+   "11:34.89 even stop on 107 m accel -1.01 v 14.46",
+   "11:40.39 even stop off v 9.89"
   ],
   "guard": [
    "11:48.54 guard hold on v 0.28",
@@ -3367,6 +3613,12 @@
    "1:23.58 fires v 0.01",
    "1:24.08 releases v 0.01"
   ],
+  "even_stop": [
+   "1:07.92 even stop on 114 m accel -1.10 v 15.65",
+   "1:09.67 even stop off v 14.56",
+   "1:13.72 even stop on 37 m accel -1.65 v 10.59",
+   "1:14.37 even stop off v 9.96"
+  ],
   "guard": [
    "1:21.07 guard hold on v 0.28",
    "1:27.02 guard hold off v 1.02"
@@ -3450,6 +3702,10 @@
    "2:37.98 fires v 0.01",
    "2:38.03 releases v 0.01"
   ],
+  "even_stop": [
+   "2:09.32 even stop on 141 m accel -1.36 v 19.38",
+   "2:19.52 even stop off v 4.45"
+  ],
   "guard": [
    "2:25.52 guard hold on v 0.02",
    "2:32.07 guard hold off v 1.01"
@@ -3529,6 +3785,10 @@
    "7:13.53 fires v 0.01",
    "7:16.08 releases v 0.00"
   ],
+  "even_stop": [
+   "6:55.47 even stop on 117 m accel -1.15 v 16.19",
+   "7:04.97 even stop off v 4.41"
+  ],
   "guard": [
    "7:09.17 guard hold on v 0.07",
    "7:18.97 guard hold off v 1.01"
@@ -3592,6 +3852,7 @@
    "7:09.17 fires v 0.02",
    "7:14.07 releases v 0.00"
   ],
+  "even_stop": [],
   "guard": [
    "7:06.81 guard hold on v 0.28",
    "7:16.66 guard hold off v 1.02"
@@ -3673,6 +3934,7 @@
   ]
  },
  "school_fe_2114": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "20:48.78 map hold on 121 m v 17.57",
@@ -3740,6 +4002,7 @@
  },
  "slowgain_101_2616": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "planner": [
@@ -3762,6 +4025,7 @@
  },
  "slowgain_101_2808": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "planner": [
@@ -3811,6 +4075,7 @@
  },
  "slowgain_101_3554": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "35:52.36 map hold on 48 m v 10.80",
@@ -4015,6 +4280,7 @@
  },
  "slowgain_fe_7924": {
   "early_stop": [],
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "planner": [
@@ -4206,6 +4472,7 @@
   "stop_cue": []
  },
  "stopsign_da_0029": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "0:36.10 map hold on 16 m v 5.91",
@@ -4222,6 +4489,7 @@
   "yellow": []
  },
  "stopsign_dd_0917": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -4232,6 +4500,7 @@
   "yellow": []
  },
  "stopsign_de_0033": {
+  "even_stop": [],
   "guard": [],
   "light": [],
   "map_hold": [
@@ -4251,6 +4520,7 @@
   "yellow": []
  },
  "stopsign_e0_0022": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "0:22.39 map hold on 33 m v 8.94",
@@ -4264,6 +4534,7 @@
   "yellow": []
  },
  "stopsign_e5_0036": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "0:33.59 map hold on 31 m v 8.47",
@@ -4277,6 +4548,7 @@
   "yellow": []
  },
  "stopsign_fb_0031": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -4288,6 +4560,7 @@
   "yellow": []
  },
  "stopsign_fe_0103": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "1:03.10 map hold on 26 m v 7.87",
@@ -4311,6 +4584,7 @@
   ]
  },
  "stopsign_fe_1009": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -4324,6 +4598,7 @@
   ]
  },
  "stopsign_fe_1509": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -4332,6 +4607,7 @@
   "yellow": []
  },
  "stopsign_fe_1558": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [],
   "red_cue": [],
@@ -4340,6 +4616,7 @@
   "yellow": []
  },
  "stopsign_fe_2150": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "21:29.49 map hold on 91 m v 15.17",
@@ -4357,6 +4634,7 @@
   "yellow": []
  },
  "wronghead_fb_0455": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "4:54.54 approach green 75 m",
@@ -4373,6 +4651,7 @@
   "yellow": []
  },
  "wronghead_fe_2756": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "27:57.10 approach red 23 m",
@@ -4390,6 +4669,10 @@
   ]
  },
  "yellow_dd_0223": {
+  "even_stop": [
+   "2:25.25 even stop on 75 m accel -2.23 v 17.96",
+   "2:30.30 even stop off v 7.93"
+  ],
   "guard": [
    "2:33.25 guard hold on v 0.30",
    "2:36.75 guard hold off v 0.01"
@@ -4418,6 +4701,7 @@
   ]
  },
  "yellow_e4_0334": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "3:34.16 approach green 106 m",
@@ -4440,6 +4724,7 @@
   ]
  },
  "yellowgo_e0_0400": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "4:02.88 approach green 35 m",
@@ -4454,6 +4739,7 @@
   "yellow": []
  },
  "yellowgo_e0_0634": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "6:35.13 approach green 52 m",
@@ -4483,6 +4769,7 @@
   ]
  },
  "yellowgo_f9_2601": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "25:57.37 map hold on 212 m v 23.33",
@@ -4500,6 +4787,7 @@
   ]
  },
  "yellowgo_fe_0355": {
+  "even_stop": [],
   "guard": [],
   "map_hold": [
    "3:54.86 map hold on 195 m v 22.35",
@@ -4513,6 +4801,7 @@
   ]
  },
  "yellowgo_fe_2602": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "26:00.44 approach green 112 m",
@@ -4531,6 +4820,7 @@
   ]
  },
  "yellowgo_fe_8129": {
+  "even_stop": [],
   "guard": [],
   "light": [
    "81:28.79 approach amber 158 m"

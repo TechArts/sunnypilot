@@ -335,6 +335,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     holdActive @15 :Bool;  # it holds: the plan is a stop with no positive accel
     redLatch @16 :Bool;  # traffic_lightd read red at this stop and no green since
     holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
+    evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (accel_boost.EvenStop), 0 when off
   }
 }
 

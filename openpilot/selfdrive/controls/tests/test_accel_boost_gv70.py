@@ -13,8 +13,9 @@ NO_LEAD = SimpleNamespace(present=False, dRel=0.0, vLead=0.0)
 
 def model(v0: float, a: float = 0.1, v_end: float | None = None):
   v_end = v0 + 2.0 if v_end is None else v_end
-  return SimpleNamespace(action=SimpleNamespace(desiredAcceleration=a),
-                         velocity=SimpleNamespace(x=list(np.interp(ModelConstants.T_IDXS, [0.0, 10.0], [v0, v_end]))))
+  v = np.interp(ModelConstants.T_IDXS, [0.0, 10.0], [v0, v_end])
+  x = np.concatenate(([0.0], np.cumsum(np.diff(ModelConstants.T_IDXS) * (v[1:] + v[:-1]) / 2.0)))
+  return SimpleNamespace(action=SimpleNamespace(desiredAcceleration=a), velocity=SimpleNamespace(x=list(v)), position=SimpleNamespace(x=list(x)))
 
 
 def sm(v: float, md, lead=NO_LEAD, personality=P.aggressive, lead2=NO_LEAD):
@@ -241,3 +242,101 @@ class TestSignalAhead(OpenpilotTestCase):
     assert LongitudinalPlannerSP.map_signal_ahead_m(p) is None
     p.wait_for_green = SimpleNamespace(signal_ahead_m=lambda: 60.0)
     assert LongitudinalPlannerSP.map_signal_ahead_m(p) == 60.0
+
+
+class TestEvenStop(OpenpilotTestCase):
+  """The even-stop shadow: a steady stop to the mapped light's line once the model has been stopping for it."""
+  V = 20.6  # m/s (46 mph)
+
+  def drive(self, es, frames, map_m=120.0, a=-0.5, v_end=8.0, lead=NO_LEAD, light=True, v=V):
+    md, rs = model(v, a=a, v_end=v_end), SimpleNamespace(leadOne=lead, leadTwo=NO_LEAD)
+    for _ in range(frames):
+      out = es.update(v, md, rs, map_m, light, 1.25)
+    return out
+
+  def test_a_stop_once_the_model_has_been_braking_for_a_while(self):
+    es = ab.EvenStop()
+    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 1) == 0.0
+    out = self.drive(es, 1)
+    assert abs(out + self.V ** 2 / (2.0 * (120.0 - 3.0))) < 1e-6  # v^2 / 2d to 3 m short of the line: -1.81
+
+  def test_the_10s_speed_jumping_back_neither_resets_nor_ends_it(self):
+    # 116 3:36: the model's 10 s speed read 0.46, 0.87, 0.43, 0.86, 0.94 of the car's on successive frames while its accel fell steadily
+    es = ab.EvenStop()
+    self.drive(es, 4)
+    self.drive(es, 1, v_end=0.9 * self.V)
+    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 5) < -1.0
+    assert self.drive(es, 1, v_end=0.9 * self.V) < -1.0
+    es = ab.EvenStop()  # one frame of the 10 s speed down is enough
+    self.drive(es, 1)
+    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 1, v_end=0.9 * self.V) < -1.0
+
+  def test_no_stop_unless_the_model_is_stopping_at_a_mapped_light(self):
+    cases = {
+      'model coasting': {'a': -0.1},
+      'plan keeps its speed': {'v_end': 18.0},
+      'a stop sign': {'light': False},
+      'light past the gate': {'map_m': 200.0},
+      'slower car short of the line': {'lead': SimpleNamespace(present=True, dRel=60.0, vLead=5.0)},
+      'below 10 mph': {'v': 4.0, 'v_end': 0.0},
+    }
+    for why, kw in cases.items():
+      assert self.drive(ab.EvenStop(), 60, **kw) == 0.0, why
+
+  def test_moving_traffic_past_the_line_does_not_stop_it(self):
+    # 116 3:36: cars past the yellow at 13-16 m/s, the model slowing well short of following them
+    assert self.drive(ab.EvenStop(), 60, lead=SimpleNamespace(present=True, dRel=150.0, vLead=14.0)) < -1.0
+
+  def test_a_slow_queue_past_the_line_keeps_it_off_for_that_light(self):
+    # 118 7:29: the model slowing for a queue past a green light; the radar then drops the queue for frames
+    es = ab.EvenStop()
+    assert self.drive(es, 60, lead=SimpleNamespace(present=True, dRel=125.0, vLead=3.0)) == 0.0
+    assert self.drive(es, 60, map_m=110.0) == 0.0, 'radar dropout, same light'
+    assert self.drive(es, 60, map_m=140.0) < -1.0, 'the next light re-arms it'
+
+  def test_go_side_stays_off_for_that_light(self):
+    # 46 mph, the model starts stopping 60 m out: 3.9 m/s^2, past GO_SIDE_DECEL
+    es = ab.EvenStop()
+    assert self.drive(es, 60, map_m=60.0) == 0.0
+    assert self.drive(es, 60, map_m=40.0, v=12.0) == 0.0, 'closer and slower, still the same light'
+    assert self.drive(es, 60, map_m=140.0) < -1.0, 'the next light re-arms it'
+
+  def test_the_latch_survives_slow_frames_and_lookup_outages(self):
+    es = ab.EvenStop()
+    assert self.drive(es, 60, lead=SimpleNamespace(present=True, dRel=125.0, vLead=3.0)) == 0.0
+    self.drive(es, 1, v=4.0)
+    assert self.drive(es, 60, map_m=100.0) == 0.0, 'one frame under 10 mph'
+    self.drive(es, 30, map_m=None)
+    assert self.drive(es, 60, map_m=70.0, v=15.0) == 0.0, '1.5 s without the lookup'
+    es = ab.EvenStop()
+    self.drive(es, 60, map_m=100.0, lead=SimpleNamespace(present=True, dRel=90.0, vLead=3.0))
+    self.drive(es, 120, map_m=None)
+    assert self.drive(es, 60, map_m=80.0) < -1.0, 'the latched line passed during the outage: a new light'
+
+  def test_ends_when_the_model_stops_braking_or_a_car_cuts_in(self):
+    for why, kw in {'model accel > 0': {'a': 0.2}, 'cut-in': {'lead': SimpleNamespace(present=True, dRel=30.0, vLead=10.0)}}.items():
+      es = ab.EvenStop()
+      assert self.drive(es, 30) < -1.0
+      assert self.drive(es, 1, **kw) == 0.0, why
+
+  def test_ends_at_the_line_and_never_carries_to_the_next_light(self):
+    es = ab.EvenStop()
+    assert self.drive(es, 30) < -1.0
+    assert self.drive(es, 1, map_m=40.0) < -1.0
+    assert self.drive(es, 1, map_m=4.0) == 0.0, 'at the line'
+    es = ab.EvenStop()
+    self.drive(es, 30)
+    assert self.drive(es, 1, map_m=240.0, a=-0.1) == 0.0, 'the lookup handed over to the next light'
+
+  def test_the_plan_is_unchanged(self):
+    # shadow: AccelBoost returns the same accel with the even stop on as with it stubbed out, near a mapped light, past the gate, without
+    b, ref = ab.AccelBoost(), ab.AccelBoost()
+    ref.even_stop.update = lambda *args: 0.0
+    on = False
+    for map_m in (120.0, 200.0, None):
+      for a, v_end, e2e in ((-0.5, 8.0, -0.5), (0.1, 22.0, 0.1)):
+        s = sm(self.V, model(self.V, a=a, v_end=v_end))
+        for _ in range(30):
+          assert b.update(s, e2e, 0.0, 25.0, map_m, True) == ref.update(s, e2e, 0.0, 25.0, map_m, True)
+          on = on or b.even_stop.accel < 0.0
+    assert on, 'the even stop was on while the outputs matched'
