@@ -181,3 +181,28 @@ class TestEarlyStopPlanner(unittest.TestCase):
     assert not planner.early_stop
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # back in pid: the hold band alone does not re-enter
+
+  def test_gv70_guard_call_site(self):
+    # the planner feeds this frame's raw plan through the start-on-red guard and writes the result once
+    from openpilot.cereal import custom
+
+    class Guard:
+      hold = hold_prompt = map_hold = False
+      even_stop_accel = 0.0
+      def update(self, sm, stop_dist): pass
+      def stop_sign_ahead_m(self): return None
+      def signal_ahead_m(self): return None
+      def light_ahead(self): return False
+
+    for hold in (True, False):
+      planner = _planner('gv70')
+      planner.wait_for_green = Guard()
+      assert _step(planner, 0.8, stop_plan(0.8, 1.0))
+      planner.wait_for_green.hold = hold
+      assert _step(planner, 0.55, go_plan(0.55))
+      if hold:
+        assert custom.OnroadEventSP.EventName.waitForGreenHold in planner.events_sp.names
+        assert planner.output_a_target <= 0.0
+        assert _step(planner, 0.55, go_plan(0.55))
+      else:
+        assert not _step(planner, 0.55, go_plan(0.55))
