@@ -169,13 +169,15 @@ class TestEarlyStopPlanner(unittest.TestCase):
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))
     assert _step(planner, 0.55, stop_plan(0.55, 3.5))       # wobble inside the hold band
-    assert not _step(planner, 0.55, go_plan(0.55))          # the model plans to go
+    assert _step(planner, 0.55, go_plan(0.55))              # the model plans to go: upstream's release debounce holds one frame
+    assert not _step(planner, 0.55, go_plan(0.55))          # released on the second go frame (0.05 s later)
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # released: the softer stop alone does not re-enter
 
   def test_gv70_latch_clears_when_long_control_off(self):
     # gas override or disengage after the rule fired: longControlState off resets the planner and drops the latch
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))
-    assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
+    assert _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)  # debounce: shouldStop one frame longer
     assert not planner.early_stop
+    assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # back in pid: the hold band alone does not re-enter
