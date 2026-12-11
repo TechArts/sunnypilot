@@ -142,6 +142,7 @@ class WaitForGreen:
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
     self.map_hold = False  # set by the planner (accel_boost.map_hold), logged here
+    self.even_stop_accel = 0.0  # set by the planner (accel_boost.EvenStop, shadow), logged here
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -265,6 +266,7 @@ class WaitForGreen:
     wfg.yellowState = self.yellow_state
     wfg.yellowWouldBrake = self.yellow_would_brake
     wfg.yellowAccel = float(self.yellow_accel)
+    wfg.evenStopAccel = float(self.even_stop_accel)
     wfg.mapHold = self.map_hold
     wfg.guardHold = self.guard_hold
     wfg.holdActive = self.hold

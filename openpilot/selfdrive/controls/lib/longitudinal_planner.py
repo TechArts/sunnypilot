@@ -184,6 +184,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       cruise_a_target, output_a_target_e2e = min(cruise_a_target, 0.0), min(output_a_target_e2e, 0.0)
     if self.wait_for_green is not None:
       self.wait_for_green.map_hold = self.accel_boost.hold
+      self.wait_for_green.even_stop_accel = self.accel_boost.even_stop.accel
     model_leads = sm['modelV2'].leadsV3 if self.CP.openpilotLongitudinalControl else ()  # what the MPC planned with (mpc.update above)
     output_a_target_mpc = self.gas_resume.ease_lead(output_a_target_mpc, (sm['radarState'].leadOne, sm['radarState'].leadTwo), v_ego,
                                                     get_T_FOLLOW(sm['selfdriveState'].personality), sm['controlsState'].forceDecel,

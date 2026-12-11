@@ -4,7 +4,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE, get_T_FOLLOW
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import GO_SIDE_DECEL, stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import GO_SIDE_DECEL, LINE_MARGIN_M, stop_decel
 
 # GV70 fork: cruise gain, in place of upstream's accel boost (a standing bias plus a fraction of the model's accel whenever its 10 s plan
 # runs ahead of the speed). On a clear road the planner's e2e candidate is the driving model's own accel, which sits at +0.03 to +0.1
@@ -37,6 +37,21 @@ GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps 
 # decels and counterfactual-yellow exposure as the hold to the line, the cap on for 39 % less time). A stop sign keeps it to the line.
 MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
 MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
+# even stop (shadow: logged as waitForGreen.evenStopAccel, the plan does not use it): approaching a mapped light, once the model has been
+# braking (accel at most EVEN_ON_ACCEL) for EVEN_SUSTAIN_S, its 10 s speed down to EVEN_ON_V10 of the car's on a frame of that, and no radar
+# lead explains it, the stop asked as one steady decel to the mapped line (stop_decel). The model's own stop ramps up late: 113 3:46.9 (47
+# mph, green -> yellow at ~130 m) asked -0.65 m/s^2 at 115 m and the driver braked at 70 m to -3.2; 116 3:30.9 asked -3.4 in the last 10 m.
+# The model's accel is the onset: its 10 s speed jumps frame to frame (116 3:36: 0.46, 0.87, 0.43, 0.86, 0.94 of the car's).
+# A lead explains the slowdown when it is short of the line, or when the model's 10 s position reaches within EVEN_LEAD_SLACK_M of where
+# following that lead (MPC gap) puts the car at 10 s: 118 7:29 slowed for a queue past a green light (follow point 81 m, model 79 m), while
+# on 116 3:36 the traffic past the yellow left the follow point 40-110 m beyond the model's. A lead explaining it, or a stop needing more than
+# GO_SIDE_DECEL when it would start (the go side), keeps it off for that light (radar leads drop out for frames). It ends when the model's
+# accel turns positive, a lead explains it, below GAIN_MIN_SPEED (the model finishes the stop), LINE_MARGIN_M + 1 m short of the line, or
+# when the lookup hands over to the next light (the mapped distance jumps by MAP_NEW_LIGHT_M).
+EVEN_ON_ACCEL = -0.3  # m/s^2
+EVEN_ON_V10 = 0.8
+EVEN_SUSTAIN_S = 0.5
+EVEN_LEAD_SLACK_M = 20.0
 
 
 def map_hold(v_ego: float, map_m: float | None) -> bool:
@@ -46,6 +61,64 @@ def map_hold(v_ego: float, map_m: float | None) -> bool:
 def go_side(v_ego: float, map_m: float) -> bool:
   """Too close to stop for a yellow at GO_SIDE_DECEL: the car goes through."""
   return stop_decel(v_ego, map_m) > GO_SIDE_DECEL
+
+
+def lead_explains(lead, map_m: float, model_x10: float, t_follow: float) -> bool:
+  """The model's slowdown is for this radar lead, not the light: the lead is short of the line, or following it reaches about as far."""
+  if not lead.present:
+    return False
+  follow_x10 = lead.dRel + 10.0 * lead.vLead - (t_follow * lead.vLead + STOP_DISTANCE)
+  return lead.dRel < map_m or follow_x10 <= model_x10 + EVEN_LEAD_SLACK_M
+
+
+class EvenStop:
+  def __init__(self, dt=DT_MDL):
+    self.dt = dt
+    self.accel = 0.0  # m/s^2 the steady stop asks this frame, 0 when off
+    self.since = 0.0  # s the model has been braking
+    self.stops = False  # its 10 s speed fell to EVEN_ON_V10 in that time
+    self.off_m: float | None = None  # m to the line of the light it stays off for (a lead explained it, or the go side), tracked to it
+    self.line_m = 0.0  # m to the line it stops for, while on (the lookup hands over to the next light without a gap: a jump ends it)
+
+  def reset(self):
+    self.accel, self.since, self.stops = 0.0, 0.0, False
+
+  def _off(self, map_m: float) -> float:
+    self.off_m = map_m
+    self.reset()
+    return self.accel
+
+  def update(self, v_ego: float, md, rs, map_m: float | None, map_light: bool, t_follow: float) -> float:
+    n = len(ModelConstants.T_IDXS)
+    if map_m is None or map_m <= 0.0 or not map_light or v_ego < GAIN_MIN_SPEED or len(md.velocity.x) != n or len(md.position.x) != n:
+      if self.off_m is not None:  # dead reckoning to that line through slow frames and lookup outages
+        self.off_m = self.off_m - v_ego * self.dt if self.off_m - v_ego * self.dt > 0.0 else None
+      self.reset()
+      return self.accel
+    if self.off_m is not None and map_m <= self.off_m + MAP_NEW_LIGHT_M:
+      return self._off(map_m)
+    self.off_m = None
+    a_model = md.action.desiredAcceleration
+    braking = a_model <= EVEN_ON_ACCEL and map_m < MAP_GATE_M
+    if (self.accel < 0.0 or braking) and any(lead_explains(ld, map_m, md.position.x[-1], t_follow) for ld in (rs.leadOne, rs.leadTwo)):
+      return self._off(map_m)
+    if self.accel < 0.0:
+      if a_model > 0.0 or map_m > self.line_m + MAP_NEW_LIGHT_M or map_m <= LINE_MARGIN_M + 1.0:
+        self.reset()
+      else:
+        self.accel, self.line_m = -stop_decel(v_ego, map_m), map_m
+      return self.accel
+    if not braking:
+      self.reset()
+      return self.accel
+    self.since += self.dt
+    self.stops = self.stops or md.velocity.x[-1] <= EVEN_ON_V10 * v_ego
+    if self.stops and self.since >= EVEN_SUSTAIN_S - 1e-6:
+      need = stop_decel(v_ego, map_m)
+      if need > GO_SIDE_DECEL:
+        return self._off(map_m)
+      self.accel, self.line_m = -need, map_m
+    return self.accel
 
 
 def lead_factor(lead, v_ego: float, t_follow: float) -> float:
@@ -105,10 +178,12 @@ class AccelBoost:
     self.armed = True
     self.dead_m = 0.0  # m to the line of the light the hold is off for
     self.pulling = [False, False]  # radar leadOne, leadTwo pulling away (LEAD_PULLING_AWAY hysteresis)
+    self.even_stop = EvenStop(dt)  # shadow, logged only
 
   def reset(self):
     self.weight.x = 0.0
     self.map_m = None
+    self.even_stop.reset()
 
   def _held_map(self, map_signal_m: float | None, v_ego: float) -> float | None:
     if map_signal_m is not None:
@@ -130,6 +205,7 @@ class AccelBoost:
     else:
       self.go_m = None
     self.hold = hold and self.go_m is None
+    self.even_stop.update(cs.vEgo, md, rs, map_m, self.map_light, get_T_FOLLOW(sm['selfdriveState'].personality))
     if not gain_gate(cs.vEgo, md, curve_offset, map_m):
       self.weight.x = 0.0
       return output_a_target_e2e

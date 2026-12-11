@@ -18,7 +18,7 @@ KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "s
          "red_late", "yellow_stop", "yellow_go", "green_pass", "open_road_gain", "red_relaunch", "red_follow_lead", "far_lead_gain",
          "stop_sign_ok", "red_cue_good", "speed_limit_school", "over_speed_false", "wrong_head",
          "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted",
-         "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop"}
+         "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop", "green_queue"}
 TOL = 0.5  # s, an expectation without its own
 CONTEXT_S = 10.0  # s of the channel shown around a failed expectation
 

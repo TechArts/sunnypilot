@@ -13,8 +13,8 @@ One pass per fixture (simulate) drives, like the device does:
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
   resolver), early_stop, wfg (the cross alarm), guard (the start-on-red guard's hold; on a drive openpilot long never drove, a second
-  pass as if engaged), map_hold (AccelBoost), yellow (yellowWouldBrake) and planner (its aTarget, shouldStop and source; "plannerd" is the
-  same channel).
+  pass as if engaged), map_hold (AccelBoost), yellow (yellowWouldBrake), even_stop (AccelBoost.even_stop, shadow) and planner (its
+  aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
 Params are the planner's own, under an OpenpilotPrefix: PARAMS (the alerts on, SpeedLimitOverSpeedAlert 10, imperial, the vote policy)
@@ -137,6 +137,7 @@ class Output:
   guard: list = dataclasses.field(default_factory=list)
   map_hold: list = dataclasses.field(default_factory=list)
   yellow: list = dataclasses.field(default_factory=list)
+  even_stop: list = dataclasses.field(default_factory=list)
   light: list = dataclasses.field(default_factory=list)
   set_speed: list = dataclasses.field(default_factory=list)
   main_alert: list = dataclasses.field(default_factory=list)
@@ -145,7 +146,7 @@ class Output:
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
-MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "light")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "even_stop", "light")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
 PLAN_CHANNELS = ("stop_cue", "planner", "plannerd", "early_stop")  # on a fixture with gpsLocationSP the map lookup acts on them: skipped without it
 
 
@@ -291,6 +292,7 @@ class _PlannerLines:
     self.sources = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
     self.map_source = custom.LongitudinalPlanSP.SpeedLimit.Source.map
     self.shadow = (False, False, (False, "none"), False)
+    self.even_on = False
     self.early_stop = False
     self.plan = self.vote = None
 
@@ -327,6 +329,11 @@ class _PlannerLines:
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if w.guard_hold != guard:
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
+    even_on = boost.even_stop.accel < 0.0
+    if even_on != self.even_on:
+      out.even_stop.append(f"{fmt(t)} even stop on {boost.map_m:.0f} m accel {boost.even_stop.accel:.2f} v {v:.2f}" if even_on
+                           else f"{fmt(t)} even stop off v {v:.2f}")
+      self.even_on = even_on
     self.shadow = (w.would_alarm, boost.hold, yellow, w.guard_hold)
 
     if p.early_stop != self.early_stop:
@@ -538,6 +545,7 @@ REPLAYS = {
   "guard": guard,
   "map_hold": _channel("map_hold"),
   "yellow": _channel("yellow"),
+  "even_stop": _channel("even_stop"),
   "light": _channel("light"),
   # a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
   "planner": _channel("planner"),
@@ -574,7 +582,7 @@ def applicable(name: str) -> list[str]:
     out += ["red_cue", "stop_cue"]
   # by the services the fixture logged, not its name; env-dependent: the map channels (and the stop cue's map half) need $GV70_SIGNALS
   if map_replayed(name):
-    out += [r for r in ("stop_cue", "wfg", "guard", "map_hold", "yellow") if r not in out]
+    out += [r for r in ("stop_cue", "wfg", "guard", "map_hold", "yellow", "even_stop") if r not in out]
     if fixtures.has_clip(name):
       out.append("light")
   return out
