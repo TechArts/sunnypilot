@@ -26,6 +26,7 @@ from opendbc.car.structs import car
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
                                                                       MapSignals, stop_decel)
+from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
 from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
@@ -203,7 +204,7 @@ class WaitForGreen:
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
     self._release_toggle = ss_sp.buttonsReleaseToggle
-    self._update_guard(t, CS, sm['carControl'].longActive, car_ahead, resume)
+    self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
     self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
     self._t = t
 

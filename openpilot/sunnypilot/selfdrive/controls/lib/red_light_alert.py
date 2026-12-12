@@ -13,6 +13,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, RedLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -123,7 +124,7 @@ class RedLightAlertHelper:
     stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
     self.stop_dist = stop_dist
     self.stop_ahead = stop_dist is not None
-    long_active = self.openpilot_longitudinal and sm['carControl'].longActive
+    long_active = self.openpilot_longitudinal and op_long_active(sm['carControl'])
     return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
 
   def update(self, sm: messaging.SubMaster, events_sp: EventsSP) -> None:
