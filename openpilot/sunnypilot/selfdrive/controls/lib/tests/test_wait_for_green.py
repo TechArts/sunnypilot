@@ -95,6 +95,14 @@ class TestCrossingDetector(OpenpilotTestCase):
     assert self.track(10.0, d=70.0) == []
     assert self.track(10.0, d=2.0) == []
 
+  def test_a_track_stepping_sideways_is_a_parked_object(self):
+    # a parked car's radar points: the sideways position holds for 4 frames, then jumps 1.5 m (an average of 7.5 m/s sideways)
+    det = wfg.CrossingDetector()
+    out = []
+    for n in range(12):
+      out = det.update(n * DT, [point(1, 20.0, -12.0 + 1.5 * (n // 4))])
+    assert out == []
+
   def test_a_track_that_jumps_in_range_is_two_objects(self):
     det = wfg.CrossingDetector()
     out = []
@@ -152,6 +160,29 @@ class TestWaitForGreen(WaitForGreenCase):
     self.sm.points = []
     self.frames(int(wfg.CROSSING_HOLD_S / DT) + 2)
     assert not self.w.guard_hold
+
+  def test_a_creep_on_red_keeps_the_light_for_the_re_stop(self):
+    self.approach_and_stop()
+    self.sm.light.state = State.red
+    self.frames(int(wfg.APPROACH_S / DT) + 2)  # held on red longer than a light seen on the approach counts
+    assert self.w.guard_hold
+    self.signals.result = Lookup(True)  # past the line the lookup no longer has the light
+    self.sm.cs.vEgo = 1.5
+    self.frames(int(wfg.CREEP_M / 2 / 1.5 / DT))  # half of CREEP_M
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert self.w.mapped_light
+    self.frames(1)
+    assert self.w.guard_hold
+
+  def test_a_re_stop_farther_on_is_a_new_stop(self):
+    self.approach_and_stop()
+    self.signals.result = Lookup(True)
+    self.sm.cs.vEgo = 1.5
+    self.frames(int(2 * wfg.CREEP_M / 1.5 / DT) + 120)  # past CREEP_M and APPROACH_S since the light
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert not self.w.mapped_light
 
   def test_no_hold_behind_a_car_without_a_mapped_light_or_with_a_stale_light(self):
     self.approach_and_stop()
