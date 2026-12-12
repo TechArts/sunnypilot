@@ -1611,10 +1611,7 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [
-   "3:22.01 cross alarm on v 0.78 a 2.11",
-   "3:22.51 cross alarm off v 2.21 a 2.66"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "green_oplaunch_113_2803": {
@@ -2948,7 +2945,7 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "7:22.60 approach green 141 m",
+   "7:22.35 approach green 145 m",
    "7:30.10 approach none"
   ],
   "map_hold": [
@@ -2967,7 +2964,7 @@
   "guard": [],
   "light": [
    "1:24.86 approach red 77 m",
-   "1:29.36 approach green 28 m",
+   "1:28.86 approach green 33 m",
    "1:32.91 approach none"
   ],
   "map_hold": [
@@ -2978,14 +2975,14 @@
   "wfg": [],
   "yellow": [
    "1:24.86 yellow brake on red 76 m accel -1.04 v 12.34",
-   "1:29.36 yellow brake off v 9.18"
+   "1:28.86 yellow brake off v 9.51"
   ]
  },
  "pass_de_0506": {
   "even_stop": [],
   "guard": [],
   "light": [
-   "5:06.85 approach green 115 m",
+   "5:06.35 approach green 124 m",
    "5:13.90 approach none"
   ],
   "map_hold": [
@@ -3599,7 +3596,9 @@
   ],
   "guard": [
    "2:25.52 guard hold on v 0.02",
-   "2:32.07 guard hold off v 1.01"
+   "2:32.07 guard hold off v 1.01",
+   "2:37.57 guard hold on v 0.02",
+   "2:45.77 guard hold off v 0.00"
   ],
   "map_hold": [
    "2:08.67 map hold on 153 m v 19.78",
@@ -3623,8 +3622,8 @@
    "2:32.87 a -0.5 e2e v 1.21",
    "2:34.42 a -0.5 stop e2e v 0.99",
    "2:35.42 a +0.0 stop e2e v 0.33",
-   "2:45.27 a +0.0 e2e v 0.00",
-   "2:45.42 a +0.5 e2e v -0.00",
+   "2:45.77 a +0.5 stop e2e v 0.00",
+   "2:45.82 a +0.5 e2e v 0.01",
    "2:45.92 a +1.0 e2e v 0.05",
    "2:46.42 a +1.5 e2e v 0.49",
    "2:46.52 a +1.0 cruise v 0.55",
@@ -4469,10 +4468,7 @@
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
-  "wfg": [
-   "10:10.37 cross alarm on v 2.37 a 0.32",
-   "10:11.02 cross alarm off v 2.54 a 0.50"
-  ],
+  "wfg": [],
   "yellow": [
    "10:12.27 yellow brake on amber 190 m accel -0.06 v 4.72"
   ]
@@ -4517,7 +4513,7 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "4:54.54 approach green 75 m",
+   "4:53.54 approach green 98 m",
    "4:58.44 approach none"
   ],
   "map_hold": [
@@ -4534,7 +4530,7 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "27:57.10 approach red 23 m",
+   "27:56.15 approach green 39 m",
    "27:59.25 approach none"
   ],
   "map_hold": [],
@@ -4543,10 +4539,7 @@
    "27:44.65 cross alarm on v 4.00 a 2.22",
    "27:44.70 cross alarm off v 4.10 a 2.17"
   ],
-  "yellow": [
-   "27:58.50 yellow brake on red 227 m accel -0.59 v 16.31",
-   "27:59.25 yellow brake off v 15.95"
-  ]
+  "yellow": []
  },
  "yellow_dd_0223": {
   "even_stop": [
@@ -4583,7 +4576,7 @@
    "3:42.61 guard hold on v 0.14"
   ],
   "light": [
-   "3:34.16 approach green 106 m",
+   "3:32.01 approach green 150 m",
    "3:34.81 approach amber 93 m",
    "3:42.06 approach none"
   ],
@@ -4604,8 +4597,7 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "4:02.88 approach green 35 m",
-   "4:03.38 approach red 26 m"
+   "4:02.88 approach green 35 m"
   ],
   "map_hold": [
    "3:57.13 map hold on 138 m v 18.78",
@@ -4619,12 +4611,7 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "6:35.13 approach green 52 m",
-   "6:35.88 approach amber 40 m",
-   "6:36.38 approach red 58 m",
-   "6:36.88 approach green 50 m",
-   "6:38.38 approach red 25 m",
-   "6:38.88 approach green 16 m",
+   "6:34.88 approach green 55 m",
    "6:40.38 approach none"
   ],
   "map_hold": [
@@ -4639,11 +4626,7 @@
   ],
   "stop_cue": [],
   "wfg": [],
-  "yellow": [
-   "6:35.93 yellow brake on amber 65 m accel -2.22 v 16.56",
-   "6:36.38 yellow brake on red 57 m accel -2.57 v 16.70",
-   "6:36.88 yellow brake off v 16.64"
-  ]
+  "yellow": []
  },
  "yellowgo_f9_2601": {
   "even_stop": [],
@@ -4682,8 +4665,7 @@
   "guard": [],
   "light": [
    "26:00.44 approach green 112 m",
-   "26:03.44 approach amber 59 m",
-   "26:06.69 approach none 8 m"
+   "26:05.19 approach none 31 m"
   ],
   "map_hold": [
    "25:59.29 map hold on 132 m v 18.38",
@@ -4691,17 +4673,12 @@
   ],
   "stop_cue": [],
   "wfg": [],
-  "yellow": [
-   "26:03.44 yellow brake on amber 58 m accel -2.49 v 16.60",
-   "26:04.19 yellow brake off v 16.11"
-  ]
+  "yellow": []
  },
  "yellowgo_fe_8129": {
   "even_stop": [],
   "guard": [],
-  "light": [
-   "81:28.79 approach amber 158 m"
-  ],
+  "light": [],
   "map_hold": [
    "81:26.99 map hold on 197 m v 22.49",
    "81:33.44 map hold off v 18.87",
@@ -4734,9 +4711,6 @@
   ],
   "stop_cue": [],
   "wfg": [],
-  "yellow": [
-   "81:28.79 yellow brake on amber 157 m accel -1.55 v 21.87",
-   "81:33.44 yellow brake off v 18.87"
-  ]
+  "yellow": []
  }
 }
