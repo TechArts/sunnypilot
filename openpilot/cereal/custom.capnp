@@ -326,7 +326,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
     wouldHoldDEPRECATED @7 :Bool;
     wouldAlarm @8 :Bool;
-    active @9 :Bool;  # false: wait-for-green is off (plannerd without it, or an error this drive): no guard, no map hold; other fields default
+    active @9 :Bool;  # false: off (plannerd without it, or an error this drive): no map lookup (cruise gain ungated near lights), no guard; fields default
     yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead
     yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
     yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)

@@ -135,7 +135,7 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
-        cloudlog.exception("wait_for_green: update failed, map lookup and start-on-red guard off for this drive")
+        cloudlog.exception("wait_for_green: update failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
         self.wait_for_green = None
     sign_m = None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
@@ -221,7 +221,7 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.fill(longitudinalPlanSP.waitForGreen)
       except Exception:
-        cloudlog.exception("wait_for_green: fill failed, map lookup and start-on-red guard off for this drive")
+        cloudlog.exception("wait_for_green: fill failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
         self.wait_for_green = None
 
     pm.send('longitudinalPlanSP', plan_sp_send)

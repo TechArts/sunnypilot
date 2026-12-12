@@ -49,9 +49,9 @@ def load_scenarios(path: str | None) -> list[dict]:
 
 
 def db_id(path: str, scenarios: list[dict]) -> dict:
-  """The database scored: its file's sha256 (first 8 hex) and its size in entries (checks), moments and expectations."""
+  """The database scored: the sha256 of its file's bytes (a comment edit is a new database) and its size in entries (checks), moments and expectations."""
   with open(path, "rb") as f:
-    sha = hashlib.sha256(f.read()).hexdigest()[:8]
+    sha = hashlib.sha256(f.read()).hexdigest()
   return {"sha256": sha, "entries": len(scenarios), "moments": len({s["name"] for s in scenarios}),
           "expectations": sum(len(s["expect"]) for s in scenarios)}
 
@@ -122,7 +122,7 @@ def main() -> None:
   label = a.label or f"{bid['branch']}@{bid['sha']}{'+dirty' if bid['dirty'] else ''}"
   rows = score(scenarios)
   summ = summary(rows)
-  run = {"label": label, "build": bid, "scenarios_from": a.scenarios or "checkout", "db": db_id(db_path, db),
+  run = {"label": label, "build": bid, "scenarios_from": a.scenarios or "checkout", "db": db_id(db_path, db), "names": a.names,
          "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "summary": summ, "rows": rows}
   d = os.path.join(a.out, label.replace("/", "_"))
   os.makedirs(d, exist_ok=True)
@@ -130,31 +130,37 @@ def main() -> None:
   with open(f"{d}/{run['at'].replace(':', '')}.json", "w") as f:
     json.dump(run, f, indent=1)
   t, u, dbi = summ["total"], summ["units"], run["db"]
+  sha = dbi["sha256"][:8]
   print(f"{label}: scenarios {t[0]}/{t[1]}, expectations {t[2]}/{t[3]}")
   print(f"  moments {u['moments'][0]}/{u['moments'][1]} · checks {u['checks'][0]}/{u['checks'][1]} · expectations "
         f"{u['expectations'][0]}/{u['expectations'][1]} · known_bad passing {u['known_bad'][0]}/{u['known_bad'][1]} · "
-        f"db {dbi['sha256']} ({dbi['entries']} entries, {dbi['moments']} moments, {dbi['expectations']} expectations)")
+        f"db {sha} ({dbi['entries']} entries, {dbi['moments']} moments, {dbi['expectations']} expectations)")
   for kind, k in sorted(summ["kinds"].items()):
     print(f"  {kind:26s} {k[0]:3d}/{k[1]:<3d} expectations {k[2]}/{k[3]}")
   if prev:
     with open(prev[-1]) as f:
-      old = json.load(f)["rows"]
+      prev_run = json.load(f)
+    old = prev_run["rows"]
+    if prev_run.get("db", {}).get("sha256", "")[:8] != sha:
+      print(f"  warning: the label's last run scored another database ({prev_run.get('db', {}).get('sha256', 'unknown')[:8]})")
     for key, r in sorted(rows.items()):
       was = old.get(key, {}).get("result")
       if was != r["result"]:
         print(f"  changed {key}: {was} -> {r['result']}")
+  if a.names:  # a subset is not a score of the database: no scoreboard rows
+    return
   build = f"{bid['branch']} {bid['sha']}{' dirty' if bid['dirty'] else ''}"
   board = os.path.join(a.out, "SCOREBOARD.md")
   new = not os.path.exists(board)
-  with open(board, "a") as f:
+  with open(board, "a", encoding="utf-8") as f:
     if new:
       f.write("| at (UTC) | label | build | scenarios | expectations |\n|---|---|---|---|---|\n")
-    f.write(f"| {run['at']} | {label} | {build} · db {dbi['sha256']} | {t[0]}/{t[1]} | {t[2]}/{t[3]} |\n")
-  db_board = os.path.join(a.out, f"SCOREBOARD-db-{dbi['sha256']}.md")
+    f.write(f"| {run['at']} | {label} | {build} · db {sha} | {t[0]}/{t[1]} | {t[2]}/{t[3]} |\n")
+  db_board = os.path.join(a.out, f"SCOREBOARD-db-{sha}.md")
   new = not os.path.exists(db_board)
-  with open(db_board, "a") as f:
+  with open(db_board, "a", encoding="utf-8") as f:
     if new:
-      f.write(f"# Scores on scenario database {dbi['sha256']}: {dbi['entries']} entries (checks), {dbi['moments']} moments, "
+      f.write(f"# Scores on scenario database {sha}: {dbi['entries']} entries (checks), {dbi['moments']} moments, "
               f"{dbi['expectations']} expectations\n\n"
               "| at (UTC) | label | build | moments | checks | expectations (ran) | known_bad passing | skipped / no fixture |\n"
               "|---|---|---|---|---|---|---|---|\n")

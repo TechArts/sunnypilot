@@ -1,5 +1,5 @@
 """GV70 closed loop at mapped lights and stop signs: the real LongitudinalPlanner (with its sunnypilot planner: map hold and cruise gain in
-cruise_gain.py, the map stop-sign cue in stop_cue.py, the wait-for-green shadow in wait_for_green.py) on a straight road, the car's position
+cruise_gain.py, the map stop-sign cue in stop_cue.py, the start-on-red guard and map lookup in wait_for_green.py) on a straight road, the car's position
 integrated from the plan (ideal actuator: the car does what aTarget asks, unless the driver brakes). Synthetic inputs: stop lines at fixed
 positions behind a MapSignals stand-in that answers each lookup from the integrated position (the real lookup's ahead window), a model plan
 per frame (holding an accel, or stopping at a point), a radar lead, radarTracks for crossing cars, trafficLightSP at 5 Hz.

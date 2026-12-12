@@ -177,9 +177,9 @@ class MapSignals:
 
 
 class MapAhead:
-  """The map lookup while moving: MapSignals.lookup on the fused GPS fix and the model's path, its result kept from the last lookup while
-  the car is slow or stopped. The start-on-red guard (wait_for_green.py), the cruise gain and map hold (cruise_gain.py) and the stop cue's
-  map half (stop_cue.py) read the light or stop sign ahead from it."""
+  """The map lookup: MapSignals.lookup on the fused GPS fix and the model's path, its result kept until the next update (WaitForGreen
+  updates it only while moving, so the result is kept while the car is slow or stopped). The start-on-red guard (wait_for_green.py),
+  the cruise gain and map hold (cruise_gain.py) and the stop cue's map half (stop_cue.py) read the light or stop sign ahead from it."""
 
   def __init__(self, signals: MapSignals):
     self.signals = signals
