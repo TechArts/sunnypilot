@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from opendbc.sunnypilot.car.hyundai.cluster_alert import ClusterAlertCarController
 from openpilot.cereal import custom
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import fired_e2e_alert
+from openpilot.sunnypilot.selfdrive.controls.lib.cluster_cue import fired_e2e_alert
 
 ClusterAlert = custom.CarControlSP.ClusterAlert
 

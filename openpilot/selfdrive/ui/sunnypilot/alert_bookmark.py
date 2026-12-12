@@ -5,7 +5,7 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from openpilot.cereal import custom, messaging
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import fired_e2e_alert
+from openpilot.sunnypilot.selfdrive.controls.lib.cluster_cue import fired_e2e_alert
 
 
 def publish_alert_bookmark(sm, pm: messaging.PubMaster) -> bool:
