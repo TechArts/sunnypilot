@@ -22,8 +22,9 @@ EventNameSP = custom.OnroadEventSP.EventName
 SafetyModel = structs.CarParams.SafetyModel
 
 
-def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v_ego=0.0):
+def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v_ego=0.0, can_valid=True):
   cs = structs.CarState()
+  cs.canValid = can_valid
   cs.brakePressed = brake_pressed
   cs.regenBraking = regen_braking
   cs.standstill = standstill
@@ -32,9 +33,11 @@ def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v
   return cs
 
 
-def make_panda_state(mocker, controls_allowed_lateral=True):
+def make_panda_state(mocker, controls_allowed_lateral=True, ignition=True):
   ps = mocker.MagicMock()
   ps.controlsAllowedLateral = controls_allowed_lateral
+  ps.ignitionLine = ignition
+  ps.ignitionCan = False
   ps.safetyModel = SafetyModel.hyundai
   return ps
 

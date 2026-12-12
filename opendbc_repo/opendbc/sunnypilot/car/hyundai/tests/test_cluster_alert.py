@@ -25,18 +25,20 @@ CLUSTER_FIELDS_161 = [f"ALERTS_{i}" for i in range(1, 6)] + [f"SOUNDS_{i}" for i
 
 def stock_frames(**overrides):
   msg_161 = {"ALERTS_1": 0, "ALERTS_2": 0, "ALERTS_3": 0, "ALERTS_4": 0, "ALERTS_5": 0, "SOUNDS_1": 0, "SOUNDS_2": 0, "SOUNDS_3": 0,
-             "SOUNDS_4": 0, "LFA_ICON": 0}
+             "SOUNDS_4": 0, "LFA_ICON": 0, "HDA_ICON": 0}
   msg_162 = {"VIBRATE": 0, **FAULT_VALUES}
   msg_161.update(overrides)
   return msg_161, msg_162
 
 
-def run_ccnc(msg_161, msg_162, cluster_alert, long_control=False, enabled=False):
-  """The 0x161 / 0x162 frames as CcncCarController.update_ccnc builds them: one cue decision (cluster_cue) for both."""
-  cue = ccnc.cluster_cue(msg_161, enabled, long_control, cluster_alert)
-  out_161 = ccnc.create_ccnc_0x161(FakePacker(), FakeCAN(), 0, msg_161, enabled, False, False, long_control, False, False,
+def run_ccnc(msg_161, msg_162, cluster_alert, long_control=False, enabled=False, break_chime_tail=False):
+  """The 0x161 / 0x162 frames as CcncCarController.update_ccnc builds them: one camera frame (camera_frame) and one cue decision (cluster_cue)
+  for both."""
+  stock_161 = ccnc.camera_frame(msg_161, enabled, long_control)
+  cue = ccnc.cluster_cue(stock_161, cluster_alert)
+  out_161 = ccnc.create_ccnc_0x161(FakePacker(), FakeCAN(), 0, stock_161, enabled, False, False, long_control, False, False,
                                    structs.CarControl.HUDControl(), 0, 0.0, False, False, cue,
-                                   out=structs.CarState(), cc=structs.CarControl())[1]
+                                   out=structs.CarState(), cc=structs.CarControl(), break_chime_tail=break_chime_tail)[1]
   out_162 = ccnc.create_ccnc_0x162(FakePacker(), FakeCAN(), msg_162, enabled, long_control, False, False, False, 0.0, cue)[1]
   return out_161, out_162
 
@@ -76,6 +78,16 @@ class TestCcncClusterAlert(unittest.TestCase):
     # hands-on-wheel text lives in ALERTS_2 and is not a collision alert
     out_161, _ = run_ccnc(*stock_frames(ALERTS_2=1), ClusterAlert.red)
     self.assertEqual((out_161["ALERTS_2"], out_161["ALERTS_3"]), (1, 18))
+
+  def test_break_chime_muted_only_in_its_tail(self):
+    # "Consider taking a break": text and chime always; its chime keeps sounding ~30 s after the text, muted in that tail only
+    out_161, _ = run_ccnc(*stock_frames(ALERTS_2=5, SOUNDS_2=3), ClusterAlert.none)
+    self.assertEqual((out_161["ALERTS_2"], out_161["SOUNDS_2"]), (0, 0))
+    out_161, _ = run_ccnc(*stock_frames(SOUNDS_2=3), ClusterAlert.none, break_chime_tail=True)
+    self.assertEqual(out_161["SOUNDS_2"], 0)
+    # the car's own "Leading vehicle is driving away" keeps its chime outside the tail
+    out_161, _ = run_ccnc(*stock_frames(ALERTS_5=11, SOUNDS_2=2), ClusterAlert.none)
+    self.assertEqual((out_161["ALERTS_5"], out_161["SOUNDS_2"]), (11, 2))
 
   def test_faults_untouched(self):
     for alert in (ClusterAlert.red, ClusterAlert.green):
@@ -128,6 +140,24 @@ class TestCcncClusterAlert(unittest.TestCase):
       addr, dat, bus = packer.make_can_msg(name, 0, vals)
       parser.update([(0, [(addr, dat, bus)])])
     self.assertEqual((parser.vl["CCNC_0x161"]["ALERTS_5"], parser.vl["CCNC_0x161"]["SOUNDS_2"]), (11, 2))
+
+
+class TestFork0x161(unittest.TestCase):
+  # fork_0x161 runs after upstream's create_ccnc_0x161 body: lateral_dash must set every lateral field upstream sets (or upstream's value
+  # reaches the car) and none of the fields upstream sets later in its body (or the order of the two writers decides)
+  UPSTREAM_LATER_FIELDS = {"DAW_ICON", "ALERTS_2", "SOUNDS_2", "ALERTS_3", "SETSPEED", "SETSPEED_HUD", "SETSPEED_SPEED", "DISTANCE",
+                           "DISTANCE_SPACING", "DISTANCE_LEAD", "DISTANCE_CAR", "HDA_ICON", "SLA_ICON", "NAV_ICON", "TARGET", "TARGET_DISTANCE"}
+
+  def test_lateral_dash_owns_exactly_the_lateral_fields(self):
+    msg_1b5 = {"Info_LftLnPosVal": -1.5, "Info_RtLnPosVal": 1.9, "Info_LftLnQualSta": 2, "Info_RtLnQualSta": 3}
+    for lat_active in (True, False):
+      for blinker in (False, True):
+        for v_ego in (0.0, 12.0):
+          cc, out = structs.CarControl(), structs.CarState()
+          cc.leftBlinker, out.vEgo = blinker, v_ego
+          keys = set(ccnc.lateral_dash(lat_active, structs.CarControl.HUDControl(), out, msg_1b5, cc))
+          self.assertLessEqual(set(ccnc.UPSTREAM_LATERAL_161), keys, (lat_active, blinker, v_ego))
+          self.assertFalse(keys & self.UPSTREAM_LATER_FIELDS, (lat_active, blinker, v_ego))
 
 
 class TestClusterAlertLatch(unittest.TestCase):

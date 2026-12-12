@@ -13,6 +13,7 @@ from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, RedLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -20,19 +21,6 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 STOP_SPEED_THRESHOLD = 1.0              # m/s, the model's planned speed at its horizon counts as stopped below this
 STOP_SPEED_RATIO = 0.25                 # ... and it must also be well below the current speed
 STOPPED_SPEED = 0.5                     # m/s, the car being below this re-arms the cue
-
-
-def fired_e2e_alert(sm: messaging.SubMaster) -> custom.CarControlSP.ClusterAlert:
-  """The e2e alert the newest longitudinalPlanSP raised, as the cluster shows it: red (red light) wins over green (green light, lead depart).
-  One-shot: the planner raises each alert for a single message (the car controller latches it), so a stale message is none."""
-  if not sm.updated['longitudinalPlanSP']:
-    return custom.CarControlSP.ClusterAlert.none
-  e2e_alerts = sm['longitudinalPlanSP'].e2eAlerts
-  if e2e_alerts.redLightAlert:
-    return custom.CarControlSP.ClusterAlert.red
-  if e2e_alerts.greenLightAlert or e2e_alerts.leadDepartAlert:
-    return custom.CarControlSP.ClusterAlert.green
-  return custom.CarControlSP.ClusterAlert.none
 
 
 class OneShotCue:
@@ -136,7 +124,7 @@ class RedLightAlertHelper:
     stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
     self.stop_dist = stop_dist
     self.stop_ahead = stop_dist is not None
-    long_active = self.openpilot_longitudinal and sm['carControl'].longActive
+    long_active = self.openpilot_longitudinal and op_long_active(sm['carControl'])
     return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
 
   def update(self, sm: messaging.SubMaster, events_sp: EventsSP) -> None:

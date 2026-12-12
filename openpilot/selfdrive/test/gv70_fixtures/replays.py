@@ -13,7 +13,7 @@ One pass per fixture (simulate) drives, like the device does:
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
   resolver), early_stop, wfg (the cross alarm), guard (the start-on-red guard's hold; on a drive openpilot long never drove, a second
-  pass as if engaged), map_hold (AccelBoost), yellow (yellowWouldBrake), even_stop (AccelBoost.even_stop, shadow) and planner (its
+  pass as if engaged), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop (CruiseGain.even_stop, shadow) and planner (its
   aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
@@ -299,7 +299,7 @@ class _PlannerLines:
   def step(self, t: float, sm, p, in_force: float, card: Card, out: Output, pending_alerts: list) -> None:
     """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
     cs, model, lead = sm["carState"], sm["modelV2"], sm["radarState"].leadOne
-    w, boost, v = p.wait_for_green, p.accel_boost, cs.vEgo
+    w, boost, v = p.wait_for_green, p.cruise_gain, cs.vEgo
     for n in (_event_name(e) for e in p.events_sp.names):
       if n == "e2eChime":
         kind = "green" if p.e2e_alerts_helper.green_light_alert else "lead_depart"
@@ -307,7 +307,7 @@ class _PlannerLines:
       elif n == "redLightAlert":
         out.red_cue.append(f"{fmt(t)} red cue {_mph(v)} mph a {cs.aEgo:.2f}")
       elif n == "stopSignAlert":
-        sign_m = w.stop_sign_ahead_m()
+        sign_m = w.map_ahead.stop_sign_ahead_m()
         mapped = f" map {sign_m:.0f} m" if sign_m is not None and p.stop_cue_helper.camera_marked else ""
         out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(v)} mph{mapped}")
       elif n == "brakeNowAlert":
@@ -325,7 +325,7 @@ class _PlannerLines:
     if boost.hold != map_hold:
       out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
     if yellow != yellow_prev:
-      out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
+      out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.map_ahead.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if w.guard_hold != guard:
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
@@ -516,6 +516,79 @@ def fault(name: str) -> list[str]:
   return out
 
 
+def mads(name: str) -> list[str]:
+  """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params, with the
+  events MADS reacts to at a stop and at shutdown: CarEvents (skipped while carState is invalid, as selfdrived does), canError /
+  canBusMissing through the Park mute and the shutdown filter, and locationdTemporaryError from the latest deviceMotion. Not modelled:
+  CarSpecificEventsSP, mainNotAccepted, commIssue, the other locationd / paramsd events and selfdrived's own soft-disable timer arming
+  while openpilot is engaged (MADS arms it only when disengaged). carControl and selfdrived's engagement are
+  the recorded ones (the engagement one cycle late: selfdriveState is published after the step). Starts in the recorded MADS state.
+  A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>" (ign 1 before the first pandaStates)."""
+  from opendbc.car.hyundai.tests.gv70 import car_params
+  from opendbc.car.structs import car
+  from openpilot.cereal import custom, log
+  from openpilot.common.params import Params
+  from openpilot.common.prefix import OpenpilotPrefix
+  from openpilot.selfdrive.car.car_events import CarEvents
+  from openpilot.selfdrive.selfdrived.events import Events
+  from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter, ignition_off
+  from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
+  from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+  EventName = log.OnroadEvent.EventName
+  states = {v: k for k, v in custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState.schema.enumerants.items()}
+  init = fixtures.init_params(name)
+  cp, cp_sp = car_params()
+  out, prev = [], None
+  with OpenpilotPrefix():
+    params = Params()
+    for k in ("Mads", "MadsMainCruiseAllowed", "MadsSteeringMode", "MadsUnifiedEngagementMode", "DisengageOnAccelerator"):
+      if k in init:
+        params.put(k, params.cpp2python(k, init[k]), block=True)
+    sd = SimpleNamespace(CP=cp, CP_SP=cp_sp, params=params, events=Events(), events_sp=EventsSP(), enabled=False, initialized=True,
+                         CS_prev=None, sm={"pandaStates": []},
+                         state_machine=SimpleNamespace(current_alert_types=[], soft_disable_timer=0))
+    m = ModularAssistiveDrivingSystem(sd)
+    car_events, faults = CarEvents(cp, cp_sp), ShutdownFaultFilter()
+    motion, cc, started = None, _default("carControl"), False
+    for t, w, msg in fixtures.events(name):
+      if w == "pandaStates":
+        sd.sm["pandaStates"] = msg
+      elif w == "deviceMotion":
+        motion = msg
+      elif w == "carControl":
+        cc = msg
+      elif w == "selfdriveState":
+        sd.enabled = msg.enabled
+      elif w == "selfdriveStateSP" and not started:
+        m.state_machine.state, m.enabled, m.active = msg.mads.state.raw, msg.mads.enabled, msg.mads.active
+        started = True
+      elif w == "carState" and started:
+        if sd.CS_prev is None:
+          sd.CS_prev = msg
+        sd.events.clear()
+        sd.events_sp.clear()
+        sd.state_machine.current_alert_types = []
+        if msg.canValid:
+          sd.events.add_from_msg(car_events.update(msg, sd.CS_prev, cc).to_msg())
+        if msg.canTimeout:
+          sd.events.add(EventName.canBusMissing)
+        elif not msg.canValid:
+          sd.events.add(EventName.canError)
+        if motion is not None and not motion.inputsOK:
+          sd.events.add(EventName.locationdTemporaryError)
+        if msg.gearShifter == car.CarState.GearShifter.park and m.enabled:
+          sd.events.remove(EventName.canBusMissing)
+        faults.update(sd.events, msg.gearShifter, sd.sm["pandaStates"])
+        sd.state_machine.soft_disable_timer = max(0, sd.state_machine.soft_disable_timer - 1)
+        m.update(msg)
+        sd.CS_prev = msg
+        line = f"{states[m.state_machine.state]} gear {msg.gearShifter} canValid {int(msg.canValid)} ign {int(not ignition_off(sd.sm['pandaStates']))}"
+        if line != prev:
+          out.append(f"{fmt(t)} {line}")
+          prev = line
+  return out
+
+
 def long_main(name: str) -> list[str]:
   """The car-side long MAIN on the fixture's CAN (opendbc's recorded.long_main through the current CarInterface): the car's long bit, the
   engine's limiter, the camera's main, the main openpilot shows the car (show_main) and our short MAIN runs. Needs a fixture with CAN."""
@@ -552,6 +625,7 @@ REPLAYS = {
   "plannerd": _channel("planner"),
   "long_main": long_main,
   "fault": fault,
+  "mads": mads,
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -574,6 +648,8 @@ def applicable(name: str) -> list[str]:
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
+  if name.startswith("shutdown_"):
+    out.append("mads")
   if name.startswith(E2E):
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):

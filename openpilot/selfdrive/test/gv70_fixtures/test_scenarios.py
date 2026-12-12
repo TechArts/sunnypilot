@@ -18,7 +18,7 @@ KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "s
          "red_late", "yellow_stop", "yellow_go", "green_pass", "open_road_gain", "red_relaunch", "red_follow_lead", "far_lead_gain",
          "stop_sign_ok", "red_cue_good", "speed_limit_school", "over_speed_false", "wrong_head",
          "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted",
-         "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop", "green_queue"}
+         "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop", "green_queue", "shutdown_banner"}
 TOL = 0.5  # s, an expectation without its own
 CONTEXT_S = 10.0  # s of the channel shown around a failed expectation
 
@@ -97,11 +97,11 @@ class TestScenarios(OpenpilotTestCase):
       self.skipTest(f"can't replay here: {sorted({f'{c} ({replays.skip_reason(scenario['name'], c)})' for c in skipped})}")
     assert not failed, f"{scenario['name']} ({scenario['kind']}):\n" + "\n".join(failed)
 
-  @parameterized.expand([s for s in SCENARIOS if not s.get("known_bad")], ids=lambda s: s["name"])
+  @parameterized.expand(sorted((s for s in SCENARIOS if not s.get("known_bad")), key=lambda s: s["name"]), ids=lambda s: s["name"])
   def test_scenario(self, scenario):
     self._check(scenario)
 
-  @parameterized.expand([s for s in SCENARIOS if s.get("known_bad")], ids=lambda s: s["name"])
+  @parameterized.expand(sorted((s for s in SCENARIOS if s.get("known_bad")), key=lambda s: s["name"]), ids=lambda s: s["name"])
   def test_known_bad(self, scenario):
     self._check(scenario)
 

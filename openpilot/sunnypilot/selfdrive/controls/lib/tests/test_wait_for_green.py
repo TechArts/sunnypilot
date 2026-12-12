@@ -283,7 +283,7 @@ class TestStartOnRedGuard(OpenpilotTestCase):
       if release == "gas":
         self.sm.cs.gasPressed = True
       else:
-        self.sm.tap(wfg.car.CarState.ButtonEvent.Type.resumeCruise)  # pressed and released between two planner frames
+        self.sm.tap(structs.CarState.ButtonEvent.Type.resumeCruise)  # pressed and released between two planner frames
       self.frames(1)
       self.sm.cs.gasPressed = False
       self.frames(10)
@@ -299,7 +299,7 @@ class TestStartOnRedGuard(OpenpilotTestCase):
     assert self.w.hold
 
   def test_res_held_across_frames_and_accel_release_it(self):
-    for button in (wfg.car.CarState.ButtonEvent.Type.accelCruise, wfg.car.CarState.ButtonEvent.Type.resumeCruise):
+    for button in (structs.CarState.ButtonEvent.Type.accelCruise, structs.CarState.ButtonEvent.Type.resumeCruise):
       self.setUp()
       self.stop_at_red()
       self.sm.buttons.update(SimpleNamespace(buttonEvents=[SimpleNamespace(pressed=True, type=SimpleNamespace(raw=int(button)))]))
@@ -436,13 +436,13 @@ class TestStopSignAhead(OpenpilotTestCase):
   def test_only_a_clear_stop_sign(self):
     self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0))
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() == 40.0
+    assert self.w.map_ahead.stop_sign_ahead_m() == 40.0
     self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0, clear=False))  # maybe the through road of a two-way stop
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() is None and self.w.signal_ahead_m() == 40.0  # the map hold still sees it
+    assert self.w.map_ahead.stop_sign_ahead_m() is None and self.w.map_ahead.signal_ahead_m() == 40.0  # the map hold still sees it
     self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 40.0))
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() is None
+    assert self.w.map_ahead.stop_sign_ahead_m() is None
 
   def test_a_dead_gps_feed_is_no_fix(self):
     self.w.update(self.sm, None)

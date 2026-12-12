@@ -23,7 +23,7 @@ from opendbc.car.structs import car
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import IMPERIAL_INCREMENT, V_CRUISE_MAX
-from openpilot.sunnypilot.selfdrive.car.main_button_engage import main_button_engage
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS, main_button_engage
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode, freeway_min
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
@@ -32,7 +32,6 @@ ButtonType = car.CarState.ButtonEvent.Type
 LOW_LIMIT_KPH = (50, 8)  # km/h display: a limit at or below 50 uses at most +8 (the profile's _mph keys apply with an imperial display)
 OFFSET_RANGE = (-10, 25)  # displayed units
 OFFSET_PARAMS = {False: "SpeedLimitFollowOffsetStreet", True: "SpeedLimitFollowOffsetFreeway"}
-RESUME_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise)
 PLAIN_BUTTONS = (ButtonType.decelCruise, ButtonType.setCruise, ButtonType.mainCruise)
 SPEED_BUTTONS = {ButtonType.accelCruise: 1, ButtonType.resumeCruise: 1, ButtonType.decelCruise: -1, ButtonType.setCruise: -1}
 

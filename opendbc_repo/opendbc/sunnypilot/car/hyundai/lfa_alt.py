@@ -21,10 +21,16 @@ ACI_FLT_NONE = 0
 ACI_FLT_TEMP_UNAVAILABLE = 4
 
 
+def gv70(CP: structs.CarParams) -> bool:
+  """The Genesis GV70 2nd gen by fingerprint: the one fingerprint check of the fork. Alone it gates what does not need LFA_ALT steering
+  (openpilot's MADS LFA press timing, the Genesis-mode wheel button); gv70_lfa_alt adds the steering flag."""
+  return CP.carFingerprint == CAR.GENESIS_GV70_2ND_GEN
+
+
 def gv70_lfa_alt(CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> bool:
-  """The GV70 on CCNC LFA_ALT angle steering: gates every GV70-only feature (steer feel, takeover, hand-back, soft stop, fast gain rise,
-  main-button engage), so other LFA_ALT cars keep upstream behaviour."""
-  return CP.carFingerprint == CAR.GENESIS_GV70_2ND_GEN and bool(CP_SP.flags & HyundaiFlagsSP.CANFD_LFA_ALT_STEER)
+  """The GV70 on CCNC LFA_ALT angle steering: gates the GV70-only steering and longitudinal features (steer feel, takeover, hand-back,
+  soft stop, fast gain rise, main-button engage), so other LFA_ALT cars keep upstream behaviour."""
+  return gv70(CP) and bool(CP_SP.flags & HyundaiFlagsSP.CANFD_LFA_ALT_STEER)
 
 
 def lfa_alt_steering(CP: structs.CarParams, CP_SP: structs.CarParamsSP, fingerprint, cam_bus: int) -> bool:

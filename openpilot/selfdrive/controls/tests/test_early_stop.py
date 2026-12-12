@@ -1,3 +1,6 @@
+import unittest
+from types import SimpleNamespace
+
 import numpy as np
 
 from opendbc.car.honda.interface import CarInterface as HondaInterface
@@ -5,7 +8,8 @@ from opendbc.car.honda.values import CAR as HONDA
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
 
@@ -56,7 +60,7 @@ def lead(present=False, v_lead=0.0, d_rel=6.0):
   return ld
 
 
-class TestEarlyStopRule:
+class TestEarlyStopRule(unittest.TestCase):
   def test_crawl_plan_stops(self):
     assert early_stop(0.8, -0.35, stop_plan(0.8, 1.0), lead())
 
@@ -149,7 +153,7 @@ def _step(planner, v_ego, model, ld=None, a_ego=-0.2, long_control_state=LongCtr
   return planner.output_should_stop
 
 
-class TestEarlyStopPlanner:
+class TestEarlyStopPlanner(unittest.TestCase):
   def test_gv70_enters_stopping_on_crawl(self):
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))
@@ -167,13 +171,38 @@ class TestEarlyStopPlanner:
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))
     assert _step(planner, 0.55, stop_plan(0.55, 3.5))       # wobble inside the hold band
-    assert not _step(planner, 0.55, go_plan(0.55))          # the model plans to go
+    assert _step(planner, 0.55, go_plan(0.55))              # the model plans to go: upstream's release debounce holds one frame
+    assert not _step(planner, 0.55, go_plan(0.55))          # released on the second go frame (0.05 s later)
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # released: the softer stop alone does not re-enter
 
   def test_gv70_latch_clears_when_long_control_off(self):
     # gas override or disengage after the rule fired: longControlState off resets the planner and drops the latch
     planner = _planner('gv70')
     assert _step(planner, 0.8, stop_plan(0.8, 1.0))
-    assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
+    assert _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)  # debounce: shouldStop one frame longer
     assert not planner.early_stop
+    assert not _step(planner, 0.55, stop_plan(0.55, 3.5), long_control_state=LongCtrlState.off)
     assert not _step(planner, 0.55, stop_plan(0.55, 3.5))   # back in pid: the hold band alone does not re-enter
+
+  def test_gv70_guard_call_site(self):
+    # the planner feeds this frame's raw plan through the start-on-red guard and writes the result once
+    from openpilot.cereal import custom
+
+    class Guard:
+      hold = hold_prompt = map_hold = False
+      even_stop_accel = 0.0
+      map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
+      def update(self, sm, stop_dist): pass
+
+    for hold in (True, False):
+      planner = _planner('gv70')
+      planner.wait_for_green = Guard()
+      assert _step(planner, 0.8, stop_plan(0.8, 1.0))
+      planner.wait_for_green.hold = hold
+      assert _step(planner, 0.55, go_plan(0.55))
+      if hold:
+        assert custom.OnroadEventSP.EventName.waitForGreenHold in planner.events_sp.names
+        assert planner.output_a_target <= 0.0
+        assert _step(planner, 0.55, go_plan(0.55))
+      else:
+        assert not _step(planner, 0.55, go_plan(0.55))
