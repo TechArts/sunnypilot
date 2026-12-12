@@ -50,6 +50,7 @@ class TestShutdownInPark(OpenpilotTestCase):
 
   def test_invalid_car_state_with_ignition_on_keeps_pause(self, mocker):
     mads, sd = paused_in_park(mocker)
+    sd.sm['pandaStates'] = [make_panda_state(mocker, ignition=True)]
     step(mads, sd, park(can_valid=False))
     assert mads.state_machine.state == State.paused
 

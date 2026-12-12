@@ -520,7 +520,8 @@ def mads(name: str) -> list[str]:
   """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params, with the
   events MADS reacts to at a stop and at shutdown: CarEvents (skipped while carState is invalid, as selfdrived does), canError /
   canBusMissing through the Park mute and the shutdown filter, and locationdTemporaryError from the latest deviceMotion. Not modelled:
-  CarSpecificEventsSP, mainNotAccepted, commIssue and the other locationd / paramsd events. carControl and selfdrived's engagement are
+  CarSpecificEventsSP, mainNotAccepted, commIssue, the other locationd / paramsd events and selfdrived's own soft-disable timer arming
+  while openpilot is engaged (MADS arms it only when disengaged). carControl and selfdrived's engagement are
   the recorded ones (the engagement one cycle late: selfdriveState is published after the step). Starts in the recorded MADS state.
   A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>" (ign 1 before the first pandaStates)."""
   from opendbc.car.hyundai.tests.gv70 import car_params
