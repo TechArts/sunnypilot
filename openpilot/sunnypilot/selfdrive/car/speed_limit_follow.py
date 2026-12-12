@@ -48,7 +48,6 @@ class SpeedLimitFollow:
     self.resume_follow = False  # the last session followed: RES+ / pause key resume it
     self.main_long = False  # this MAIN press is a long one (the car's long-MAIN bit was seen since it went down)
     self.main_from_off = False
-    self.main_long_used = False
     self.last_engage_button = None
     self.speed_button_dir = 0  # +1 / -1 while RES+ / SET- is held, and on the frame it is released (its short-press step lands there)
     self._speed_released = False
@@ -62,13 +61,13 @@ class SpeedLimitFollow:
     self.feedback = 0  # carStateSP.speedLimitFollowFeedback: +1 for each tap the low-limit offset's range dropped
 
   def _buttons(self, CS: car.CarState, CS_SP: structs.CarStateSP) -> None:
-    held_dir = self.speed_button_dir if self.speed_button_dir and not self._speed_released else 0
+    held_dir = 0 if self._speed_released else self.speed_button_dir
     self._speed_released = False
     for b in CS.buttonEvents:
       b_type = getattr(b.type, "raw", b.type)
       if b_type == ButtonType.mainCruise:
         if b.pressed:
-          self.main_long, self.main_long_used = False, False
+          self.main_long = False
           self.main_from_off = not CS.cruiseState.available
           self.last_engage_button = ButtonType.mainCruise  # MAIN engages on the press (the camera's main rises before the release)
           if CS.cruiseState.available:  # MAIN turns cruise off
@@ -105,8 +104,9 @@ class SpeedLimitFollow:
       elif self.last_engage_button in PLAIN_BUTTONS:
         self.resume_follow = False
       self.applied_kph = None
-    if enabled and not self.follow and not self.main_long_used and self.main_from_off and self.main_long:
-      self.follow = self.resume_follow = self.main_long_used = True
+    if enabled and not self.follow and self.main_from_off and self.main_long:
+      self.follow = self.resume_follow = True
+      self.main_from_off = False  # one follow per press
       self.applied_kph = None
     if not enabled:
       if self.follow:

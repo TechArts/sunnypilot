@@ -203,16 +203,16 @@ class TestOverSpeedAlert(OpenpilotTestCase):
     # a 25 ahead the vote already slows for: the 40 is in force until its start; 40 mph is fine there
     events = mock.Mock()
     for _ in range(3 * HOLD):
-      helper.update(at40, lim40, events)
+      helper.update(at40, lim40, events, lim40)
     events.add.assert_not_called()
     for _ in range(HOLD):  # the 25 applies now
-      helper.update(at40, lim25, events)
+      helper.update(at40, lim25, events, lim25)
     events.add.assert_called_once()
     # speeding over the 40 during the approach still chimes
     helper = helper_with(10)
     events = mock.Mock()
     for _ in range(HOLD):
-      helper.update(at52, lim40, events)
+      helper.update(at52, lim40, events, lim40)
     events.add.assert_called_once()
 
   def test_freeway_margin(self):
@@ -224,7 +224,7 @@ class TestOverSpeedAlert(OpenpilotTestCase):
     def chimes(mph):
       events = mock.Mock()
       for _ in range(HOLD):
-        h.update(sm_of(mph), lim65, events)
+        h.update(sm_of(mph), lim65, events, lim65)
       return events.add.called
     self.assertFalse(chimes(80))
     self.assertFalse(chimes(84))
@@ -249,7 +249,7 @@ class TestOverSpeedAlert(OpenpilotTestCase):
       events = mock.Mock()
       h.alert.reset()
       for _ in range(HOLD):
-        h.update(sm_of(mph, follow, offset), lim25, events)
+        h.update(sm_of(mph, follow, offset), lim25, events, lim25)
       return events.add.called
     self.assertFalse(chimes(36, True))  # openpilot's own 25 + 11
     self.assertFalse(chimes(41, True))

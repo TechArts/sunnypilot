@@ -93,7 +93,7 @@ class Card:
   def _adopt(self, cs, cs_sp, resolver):
     from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import freeway_min
     f = self.follow
-    f.follow = f.resume_follow = f.main_long_used = True
+    f.follow = f.resume_follow = True
     f.enabled_prev = True
     f.applied_kph = cs.vCruise if self.cs_prev is None else None
     limit_u = round(resolver.speedLimitLast * CV.MS_TO_MPH)

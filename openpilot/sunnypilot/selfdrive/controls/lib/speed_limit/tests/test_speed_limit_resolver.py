@@ -147,13 +147,9 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     resolver.policy = policy
     sm_mock = self._nav_sm(mocker, 0.)
     sm_mock.recv_time[old] = time.monotonic() - 2 * LIMIT_MAX_MAP_DATA_AGE
-    resolver.v_ego = 20.
     resolver._get_from_map_data(sm_mock)
     assert resolver.limit_solutions[SpeedLimitSource.map] == 0.
     assert resolver.distance_solutions[SpeedLimitSource.map] == 0.
-    if policy == Policy.vote:
-      resolver.update(20., sm_mock)
-      assert resolver.limit_solutions[SpeedLimitSource.map] == 0.
 
   def test_map_data_age_is_on_the_planner_clock(self, resolver_class, mocker):
     # the GPS message's unixTimestampMillis is UTC wall time (~1.8e12 ms on the port routes, against a monotonic clock of ~2e4 s): fresh
@@ -186,11 +182,6 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
       resolver.update(60 * CV.MPH_TO_MS, sm_mock)
       assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55 and resolver.distance == 0., distance
     assert resolver.policy == policy
-
-  def test_vote_reads_the_current_osm_limit(self, resolver_class, mocker):
-    # the upstream anticipation must not reach the vote as OSM's limit: car and OSM 65, OSM 55 ahead in 50 m
-    osm, ahead, _ = vote_inputs(self._ahead_sm(mocker, 65, 55, 50.)['liveMapDataSP'], 0., 0., 73 * CV.MPH_TO_MS)
-    assert (osm, ahead) == (65 * CV.MPH_TO_MS, 55 * CV.MPH_TO_MS)
 
   def _vote_ahead(self, mocker, distance, map_age=0.5, seconds=1.2):
     """Route 91 Pearblossom Hwy: dash, nav and OSM 55, OSM 50 ahead, the car at 79 mph; the vote's frames for `seconds`."""

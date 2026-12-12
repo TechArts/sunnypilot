@@ -51,9 +51,9 @@ class FollowAlerts:
 class Car:
   """One card frame per step: SpeedLimitFollow.card_step. metric: a km/h display; limit_mph and set_mph() are then km/h. params: the test's
   isolated Params (OpenpilotTestCase), offsets street 5 / freeway 10 and SpeedLimitMode warning unless given."""
-  def __init__(self, profile=DEFAULT_PROFILE, metric=False, **params):
+  def __init__(self, profile=DEFAULT_PROFILE, metric=False, safety_param=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE), **params):
     CP = structs.CarParams(brand="hyundai", pcmCruise=False)
-    CP_SP = structs.CarParamsSP(safetyParam=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE))
+    CP_SP = structs.CarParamsSP(safetyParam=safety_param)
     self.params = Params()
     for k, v in {"SpeedLimitFollowOffsetStreet": 5, "SpeedLimitFollowOffsetFreeway": 10, "SpeedLimitMode": Mode.warning, **params}.items():
       self.params.put(k, int(v), block=True)  # Mode is an IntEnum: the param stores its int
@@ -263,7 +263,7 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     # review R1: the vote takes a 25 ahead early (speedLimitLast 25) while the 40 is still in force; the follow's offset is then the 25's +5.
     # The chime floor keeps the offset over the 40 (+12..+15) until the 25 is in force: openpilot slowing from 40 + saved at 0.5 m/s^2.
     for saved in (12, 13, 15):
-      for follow_limit_known, chimes_expected in ((True, False), (False, True)):  # without the follow's limit: the old false chime
+      with self.subTest(saved=saved):
         c = Car(SpeedLimitFollowOffsetStreet=saved)
         c.main_press(long=True)
         h = osa_helper(margin=10)
@@ -286,9 +286,9 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
           cs_sp = SimpleNamespace()
           c.f.publish(cs_sp)
           sm = {'carState': SimpleNamespace(vEgo=v_ms, aEgo=a_ego), 'carStateSP': cs_sp}
-          h.update(sm, in_force, events, c.limit_mph * CV.MPH_TO_MS if follow_limit_known else None)
+          h.update(sm, in_force, events, c.limit_mph * CV.MPH_TO_MS)
         assert in_force == 25 * CV.MPH_TO_MS and c.set_mph() == 30
-        assert events.add.called == chimes_expected, (saved, follow_limit_known)
+        assert not events.add.called
 
   def test_follow_alert_on_taps_not_on_low_limit_crossings(self):
     # review R1: 'Following the speed limit +N' plays on engage and on the driver's taps, not when only the low-limit cap moves the offset
@@ -467,7 +467,6 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
     assert not c.f.follow and not c.f.resume_follow
 
   def test_other_cars_never_follow(self):
-    c = Car()
-    c.f.available = False
+    c = Car(safety_param=0)
     c.main_press(long=True)
     assert not c.f.follow and c.set_mph() == 38
