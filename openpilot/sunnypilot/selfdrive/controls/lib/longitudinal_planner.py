@@ -137,7 +137,7 @@ class LongitudinalPlannerSP:
       except Exception:
         cloudlog.exception("wait_for_green: update failed, map lookup and start-on-red guard off for this drive")
         self.wait_for_green = None
-    sign_m = None if self.wait_for_green is None else self.wait_for_green.stop_sign_ahead_m()  # this frame's lookup
+    sign_m = None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
@@ -157,11 +157,11 @@ class LongitudinalPlannerSP:
 
   def map_signal_ahead_m(self) -> float | None:
     """m to a mapped light or stop sign ahead (the wait-for-green map lookup), None without one or without the lookup."""
-    return None if self.wait_for_green is None else self.wait_for_green.signal_ahead_m()
+    return None if self.wait_for_green is None else self.wait_for_green.map_ahead.signal_ahead_m()
 
   def map_light_ahead(self) -> bool:
     """The signal map_signal_ahead_m gives is a light (not a stop sign)."""
-    return self.wait_for_green is not None and self.wait_for_green.light_ahead()
+    return self.wait_for_green is not None and self.wait_for_green.map_ahead.light_ahead()
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')

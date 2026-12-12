@@ -199,7 +199,7 @@ def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=N
     rows['alarm'].append(bool(w and w.would_alarm))
     rows['yellow'].append(bool(w and w.yellow_would_brake))
     rows['yellow_accel'].append(float(w.yellow_accel) if w else 0.0)
-    rows['ahead_m'].append(float(w.ahead_distance) if w else 0.0)
+    rows['ahead_m'].append(float(w.map_ahead.ahead_distance) if w else 0.0)
     rows['stop_cue'].append(planner.stop_cue_helper.stop_sign_alert)
 
     a_new = planner.output_a_target if brake is None else brake

@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -190,10 +191,8 @@ class TestEarlyStopPlanner(unittest.TestCase):
     class Guard:
       hold = hold_prompt = map_hold = False
       even_stop_accel = 0.0
+      map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
-      def stop_sign_ahead_m(self): return None
-      def signal_ahead_m(self): return None
-      def light_ahead(self): return False
 
     for hold in (True, False):
       planner = _planner('gv70')

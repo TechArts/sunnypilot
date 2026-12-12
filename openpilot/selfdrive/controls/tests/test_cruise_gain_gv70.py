@@ -229,18 +229,18 @@ class TestSignalAhead(OpenpilotTestCase):
     from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, STOP_SIGN
     w = wfg.WaitForGreen(signals=SimpleNamespace())
     for kind in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
-      w.map_valid, w.ahead_kind, w.ahead_distance = True, kind, 80.0
-      assert w.signal_ahead_m() == 80.0
-    w.ahead_kind = -1
-    assert w.signal_ahead_m() is None
-    w.map_valid, w.ahead_kind = False, LIGHT
-    assert w.signal_ahead_m() is None
+      w.map_ahead.valid, w.map_ahead.ahead_kind, w.map_ahead.ahead_distance = True, kind, 80.0
+      assert w.map_ahead.signal_ahead_m() == 80.0
+    w.map_ahead.ahead_kind = -1
+    assert w.map_ahead.signal_ahead_m() is None
+    w.map_ahead.valid, w.map_ahead.ahead_kind = False, LIGHT
+    assert w.map_ahead.signal_ahead_m() is None
 
   def test_the_planner_passes_the_map_gate(self):
     from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
     p = SimpleNamespace(wait_for_green=None)
     assert LongitudinalPlannerSP.map_signal_ahead_m(p) is None
-    p.wait_for_green = SimpleNamespace(signal_ahead_m=lambda: 60.0)
+    p.wait_for_green = SimpleNamespace(map_ahead=SimpleNamespace(signal_ahead_m=lambda: 60.0))
     assert LongitudinalPlannerSP.map_signal_ahead_m(p) == 60.0
 
 

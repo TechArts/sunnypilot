@@ -24,8 +24,8 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
-                                                                      MapSignals, stop_decel)
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, MapAhead, MapSignals,
+                                                                      stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
 from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
@@ -125,7 +125,7 @@ def load_signals(path: str = SIGNALS_PATH) -> MapSignals:
 class WaitForGreen:
   def __init__(self, signals: MapSignals | None = None, config: WaitForGreenHold = WaitForGreenHold()):
     self.config = config
-    self.signals = signals if signals is not None else load_signals()
+    self.map_ahead = MapAhead(signals if signals is not None else load_signals())
     self.crossing = CrossingDetector()
     self.last_light_t = -NEVER
     self.last_crossing_t = -NEVER
@@ -134,9 +134,6 @@ class WaitForGreen:
     self._t = 0.0
     self.stopped = False
     self.mapped_light = False
-    self.map_valid = False
-    self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
-    self.ahead_clear = True
     self.light_state = TrafficLightState.none
     self.would_alarm = False
     self.yellow_state = TrafficLightState.none
@@ -160,16 +157,7 @@ class WaitForGreen:
     t = sm.logMonoTime['modelV2'] * 1e-9
 
     if v > MOVING_SPEED:
-      gps = sm['gpsLocationSP']
-      model = sm['modelV2']
-      # a dead gps_fuser leaves its last fused fix in place (plannerd ignores the feed's health): no fix then, the lookup invalid
-      fix = Fix(gps.latitude, gps.longitude, gps.bearingDeg, gps.horizontalAccuracy, gps.bearingAccuracyDeg,
-                gps.fused and gps.hasFix and sm.alive['gpsLocationSP'])
-      r = self.signals.lookup(fix, model.position.x, model.position.y, model.orientation.z, stop_dist)
-      self.map_valid = r.valid
-      self.near_stop_kind = -1 if r.near_stop is None else r.near_stop
-      self.ahead_kind, self.ahead_distance = (-1, 0.0) if r.ahead is None else (r.ahead.kind, r.ahead.distance)
-      self.ahead_clear = r.ahead is None or r.ahead.clear
+      r = self.map_ahead.update(sm, stop_dist)
       light_ahead = r.ahead is not None and r.ahead.kind in (LIGHT, CROSSING_LIGHT) and r.ahead.distance <= AHEAD_LIGHT_M
       if r.valid and (r.near_stop in (LIGHT, CROSSING_LIGHT) or light_ahead):
         self.last_light_t = t
@@ -228,11 +216,11 @@ class WaitForGreen:
     self._prompted = self._prompted or self.hold_prompt
 
   def _update_yellow(self, v: float, state) -> None:
-    light = self.map_valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
+    light = self.map_ahead.light_ahead()
     self.yellow_state = state if light else TrafficLightState.none
     self.yellow_would_brake, self.yellow_accel = False, 0.0
     if self.yellow_state in (TrafficLightState.amber, TrafficLightState.red) and v > YELLOW_MIN_SPEED:
-      need = stop_decel(v, self.ahead_distance)
+      need = stop_decel(v, self.map_ahead.ahead_distance)
       if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
 
@@ -240,26 +228,12 @@ class WaitForGreen:
     t = self._t if t is None else t
     return min(t - self.last_crossing_t, NEVER)
 
-  def signal_ahead_m(self) -> float | None:
-    """m to the mapped light or stop sign ahead on the path, from the last lookup while moving; None without one or a valid lookup."""
-    if not self.map_valid or self.ahead_kind not in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
-      return None
-    return self.ahead_distance
-
-  def light_ahead(self) -> bool:
-    """signal_ahead_m's signal is a light."""
-    return self.map_valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
-
-  def stop_sign_ahead_m(self) -> float | None:
-    """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map
-    doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""
-    return self.ahead_distance if self.map_valid and self.ahead_kind == STOP_SIGN and self.ahead_clear else None
-
   def fill(self, wfg) -> None:
-    wfg.mapValid = self.map_valid
-    wfg.mapAheadKind = self.ahead_kind
-    wfg.mapAheadDistance = float(self.ahead_distance)
-    wfg.mapNearStopKind = self.near_stop_kind
+    m = self.map_ahead
+    wfg.mapValid = m.valid
+    wfg.mapAheadKind = m.ahead_kind
+    wfg.mapAheadDistance = float(m.ahead_distance)
+    wfg.mapNearStopKind = m.near_stop_kind
     wfg.mappedLight = self.mapped_light
     wfg.lightState = self.light_state
     wfg.crossingAge = float(self.crossing_age()) if math.isfinite(self.crossing_age()) else NEVER

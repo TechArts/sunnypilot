@@ -174,3 +174,43 @@ class MapSignals:
         j = int(np.argmin(np.where(ok, along, np.inf)))
         ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]), bool(self.clear[idx][j]))
     return Lookup(True, near_stop, ahead)
+
+
+class MapAhead:
+  """The map lookup while moving: MapSignals.lookup on the fused GPS fix and the model's path, its result kept from the last lookup while
+  the car is slow or stopped. The start-on-red guard (wait_for_green.py), the cruise gain and map hold (cruise_gain.py) and the stop cue's
+  map half (stop_cue.py) read the light or stop sign ahead from it."""
+
+  def __init__(self, signals: MapSignals):
+    self.signals = signals
+    self.valid = False
+    self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
+    self.ahead_clear = True
+
+  def update(self, sm, stop_dist: float | None) -> Lookup:
+    gps = sm['gpsLocationSP']
+    model = sm['modelV2']
+    # a dead gps_fuser leaves its last fused fix in place (plannerd ignores the feed's health): no fix then, the lookup invalid
+    fix = Fix(gps.latitude, gps.longitude, gps.bearingDeg, gps.horizontalAccuracy, gps.bearingAccuracyDeg,
+              gps.fused and gps.hasFix and sm.alive['gpsLocationSP'])
+    r = self.signals.lookup(fix, model.position.x, model.position.y, model.orientation.z, stop_dist)
+    self.valid = r.valid
+    self.near_stop_kind = -1 if r.near_stop is None else r.near_stop
+    self.ahead_kind, self.ahead_distance = (-1, 0.0) if r.ahead is None else (r.ahead.kind, r.ahead.distance)
+    self.ahead_clear = r.ahead is None or r.ahead.clear
+    return r
+
+  def signal_ahead_m(self) -> float | None:
+    """m to the mapped light or stop sign ahead on the path, from the last lookup while moving; None without one or a valid lookup."""
+    if not self.valid or self.ahead_kind not in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
+      return None
+    return self.ahead_distance
+
+  def light_ahead(self) -> bool:
+    """signal_ahead_m's signal is a light."""
+    return self.valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
+
+  def stop_sign_ahead_m(self) -> float | None:
+    """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map
+    doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""
+    return self.ahead_distance if self.valid and self.ahead_kind == STOP_SIGN and self.ahead_clear else None

@@ -307,7 +307,7 @@ class _PlannerLines:
       elif n == "redLightAlert":
         out.red_cue.append(f"{fmt(t)} red cue {_mph(v)} mph a {cs.aEgo:.2f}")
       elif n == "stopSignAlert":
-        sign_m = w.stop_sign_ahead_m()
+        sign_m = w.map_ahead.stop_sign_ahead_m()
         mapped = f" map {sign_m:.0f} m" if sign_m is not None and p.stop_cue_helper.camera_marked else ""
         out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(v)} mph{mapped}")
       elif n == "brakeNowAlert":
@@ -325,7 +325,7 @@ class _PlannerLines:
     if boost.hold != map_hold:
       out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
     if yellow != yellow_prev:
-      out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
+      out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.map_ahead.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if w.guard_hold != guard:
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")

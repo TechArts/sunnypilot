@@ -436,13 +436,13 @@ class TestStopSignAhead(OpenpilotTestCase):
   def test_only_a_clear_stop_sign(self):
     self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0))
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() == 40.0
+    assert self.w.map_ahead.stop_sign_ahead_m() == 40.0
     self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0, clear=False))  # maybe the through road of a two-way stop
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() is None and self.w.signal_ahead_m() == 40.0  # the map hold still sees it
+    assert self.w.map_ahead.stop_sign_ahead_m() is None and self.w.map_ahead.signal_ahead_m() == 40.0  # the map hold still sees it
     self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 40.0))
     self.w.update(self.sm, None)
-    assert self.w.stop_sign_ahead_m() is None
+    assert self.w.map_ahead.stop_sign_ahead_m() is None
 
   def test_a_dead_gps_feed_is_no_fix(self):
     self.w.update(self.sm, None)
