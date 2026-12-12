@@ -63,7 +63,7 @@ class TestWindow(OpenpilotTestCase):
     f = frame([(SIGNAL, AMBER)])
     full = lc.nv12_top_rgb(f.data, f.width, f.height, f.stride, f.uv_offset)
     x0, y0 = SIGNAL[0] - 5, SIGNAL[1] - 5
-    sub = ap.nv12_box_rgb(f.data, f.stride, f.uv_offset, (x0, y0, x0 + 10, y0 + 10))
+    sub = lc.nv12_box_rgb(f.data, f.stride, f.uv_offset, (x0, y0, x0 + 10, y0 + 10))
     assert np.abs(sub.astype(int) - full[y0:y0 + 10, x0:x0 + 10].astype(int)).max() <= 1
 
   def test_colours(self):
