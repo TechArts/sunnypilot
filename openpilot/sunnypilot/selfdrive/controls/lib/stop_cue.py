@@ -4,6 +4,8 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from typing import TypeGuard
+
 from openpilot.cereal import messaging, custom
 
 from openpilot.common.constants import CV
@@ -32,8 +34,11 @@ def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: fl
   flags ramp-side and parking-lot signs; replay f0-10e 2026-12-08)."""
   if not (sign and v_ego > cfg.stop_sign_min_speed_mps and a_ego > red_light.not_slowing_accel_mps2 and not brake_pressed):
     return False
-  return long_active or (sign_m is not None and MAP_SIGN_MIN_M <= sign_m <= red_light.stop_dist_max_m and
-                         map_sign_need(v_ego, sign_m, red_light) > MANUAL_CAMERA_SIGN_NEED)
+  return long_active or (map_sign_in_range(sign_m, red_light) and map_sign_need(v_ego, sign_m, red_light) > MANUAL_CAMERA_SIGN_NEED)
+
+
+def map_sign_in_range(sign_m: float | None, red_light: RedLight) -> TypeGuard[float]:
+  return sign_m is not None and MAP_SIGN_MIN_M <= sign_m <= red_light.stop_dist_max_m
 
 
 def map_sign_need(v_ego: float, sign_m: float, red_light: RedLight = DEFAULT_PROFILE.red_light) -> float:
@@ -44,7 +49,7 @@ def map_sign_need(v_ego: float, sign_m: float, red_light: RedLight = DEFAULT_PRO
 def map_sign_too_fast(sign_m: float | None, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
                       red_light: RedLight = DEFAULT_PROFILE.red_light) -> bool:
   """A mapped stop sign ahead that the car comes at too fast (openpilot on or off), the driver not braking."""
-  if sign_m is None or not MAP_SIGN_MIN_M <= sign_m <= red_light.stop_dist_max_m or v_ego <= cfg.stop_sign_min_speed_mps or brake_pressed:
+  if not map_sign_in_range(sign_m, red_light) or v_ego <= cfg.stop_sign_min_speed_mps or brake_pressed:
     return False
   need = map_sign_need(v_ego, sign_m, red_light)
   return need > red_light.late_decel_mps2 and a_ego > -MAP_SIGN_SLOWING_SHARE * need

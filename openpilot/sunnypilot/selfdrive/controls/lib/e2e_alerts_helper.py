@@ -217,8 +217,8 @@ class E2EAlertsHelper:
       self.pending_frame, self.pending_green = self.frame, self.green_light_alert
     if self.op_going and self.pending_frame is not None:
       self.pending_frame = self.frame  # openpilot is pulling away by itself: restart the wait (a stop it keeps holding still chimes)
-    if self.pending_frame is not None and not (self.green_light_alert_enabled if self.pending_green else
-                                               self.lead_depart_alert_enabled and not self.long_active):
+    alert_on = self.green_light_alert_enabled if self.pending_green else (self.lead_depart_alert_enabled and not self.long_active)
+    if self.pending_frame is not None and not alert_on:
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
     due = self.pending_frame is not None and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
     if due and self._driver_released_brake(self.pending_frame):

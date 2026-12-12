@@ -4,6 +4,7 @@ import collections
 import numpy as np
 
 import openpilot.cereal.messaging as messaging
+from openpilot.cereal import log
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
@@ -44,6 +45,17 @@ def fill_model_leads(model, prob=0.0, d_rel=0.0, v_lead=0.0, a_lead=0.0):
     lead.x = (d_rel + v_lead * t + 0.5 * a_lead * t ** 2).tolist()
     lead.v = v.tolist()
     lead.a = [float(a_lead)] * len(t)
+
+
+def radar_lead(d_rel=0.0, v_lead=0.0, a_lead=0.0, present=False):
+  """A radarState lead: a radar track (with modelProb 1) when present."""
+  ld = log.RadarState.LeadData.new_message()
+  ld.present = present
+  ld.dRel, ld.vLead, ld.vLeadK, ld.aLeadK, ld.vRel = float(d_rel), float(v_lead), float(v_lead), float(a_lead), 0.0
+  ld.modelProb = 1.0 if present else 0.0
+  ld.aLeadTau = 1.5
+  ld.radar = present
+  return ld
 
 
 def gv70_planner(profile: DriverProfile = DEFAULT_PROFILE, init_v: float = 0.0, init_a: float = 0.0, signals=None):

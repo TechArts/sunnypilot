@@ -9,10 +9,10 @@ CFG = DEFAULT_PROFILE.gas_resume
 DT = 0.05
 
 
-def run(g, seconds, gas=False, v_ego=30., v_cruise=25., suppress=False, a_cruise=-2.0):
+def run(g, seconds, gas=False, v_ego=30., v_cruise=25., force_decel=False, a_cruise=-2.0):
   out = a_cruise
   for _ in range(round(seconds / DT)):
-    out = g.update(gas, v_ego, v_cruise, a_cruise, suppress)
+    out = g.update(gas, v_ego, v_cruise, a_cruise, force_decel)
   return out
 
 
@@ -32,10 +32,10 @@ class TestGasResume(OpenpilotTestCase):
     run(g, 1., gas=True, v_ego=20.)
     assert run(g, 0.1, v_ego=20.) == -2.0
 
-  def test_suppressed_is_untouched(self):
+  def test_force_decel_is_untouched(self):
     g = GasResume(DT)
-    run(g, 1., gas=True, suppress=True)
-    assert run(g, 0.1, suppress=True) == -2.0
+    run(g, 1., gas=True, force_decel=True)
+    assert run(g, 0.1, force_decel=True) == -2.0
 
   def test_a_cruise_above_the_limit_is_kept(self):
     g = GasResume(DT)
@@ -46,15 +46,6 @@ class TestGasResume(OpenpilotTestCase):
   def test_never_pressed_gas_is_untouched(self):
     g = GasResume(DT)
     assert run(g, 3., a_cruise=-1.5) == -1.5
-
-  def test_mpc_and_model_braking_still_win_the_planner_min(self):
-    # the planner takes min(mpc, eased cruise, model): during the easing window a lead / model brake request is not replaced by the eased 0
-    g = GasResume(DT)
-    run(g, 1., gas=True)
-    cruise = run(g, 0.1, a_cruise=-0.4)
-    assert cruise == 0.0
-    for mpc, model in ((-1.5, 0.3), (0.2, -2.0), (-0.8, -0.9)):
-      assert min(mpc, cruise, model) == min(mpc, model)
 
 
 def lead(d_rel, v_rel, a_lead=0.0, present=True):
@@ -114,7 +105,7 @@ class TestLeadEase(OpenpilotTestCase):
 
   def test_forced_decel_is_not_eased(self):
     g = self.released()
-    assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T, suppress=True) == -2.5
+    assert g.ease_lead(-2.5, leads(lead(68., -4.5)), self.V, self.T, force_decel=True) == -2.5
 
   def test_only_right_after_the_gas(self):
     g = self.released(CFG.lead_ease_s + DT)

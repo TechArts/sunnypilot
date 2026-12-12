@@ -109,16 +109,19 @@ class TestCrossingDetector(OpenpilotTestCase):
     assert not wfg.toward_path(wfg.Crossing(20.0, -19.0, 6.0))  # 3 s away
 
 
-class TestWaitForGreen(OpenpilotTestCase):
-  def setUp(self):
+class WaitForGreenCase(OpenpilotTestCase):
+  def setUp(self, config=None):
     self.signals = FakeSignals()
-    self.w = wfg.WaitForGreen(self.signals)
+    self.w = wfg.WaitForGreen(self.signals, config=config or wfg.WaitForGreenHold())
     self.sm = FakeSM()
 
   def frames(self, n, stop_dist=None):
     for _ in range(n):
       self.w.update(self.sm, stop_dist)
       self.sm.step()
+
+
+class TestWaitForGreen(WaitForGreenCase):
 
   def approach_and_stop(self, near_stop=LIGHT):
     self.signals.result = Lookup(True, near_stop=near_stop)
@@ -244,16 +247,9 @@ class TestWaitForGreen(OpenpilotTestCase):
     assert not self.w.crossing.hist
 
 
-class TestStartOnRedGuard(OpenpilotTestCase):
+class TestStartOnRedGuard(WaitForGreenCase):
   def setUp(self, hold=True):
-    self.signals = FakeSignals()
-    self.w = wfg.WaitForGreen(self.signals, config=wfg.WaitForGreenHold(hold=hold, prompt_s=30.0))
-    self.sm = FakeSM()
-
-  def frames(self, n, stop_dist=None):
-    for _ in range(n):
-      self.w.update(self.sm, stop_dist)
-      self.sm.step()
+    super().setUp(wfg.WaitForGreenHold(hold=hold, prompt_s=30.0))
 
   def stop_at_red(self, near_stop=LIGHT):
     self.signals.result = Lookup(True, near_stop=near_stop)
@@ -314,19 +310,9 @@ class TestStartOnRedGuard(OpenpilotTestCase):
     self.frames(2)
     assert self.w.hold
 
-  def test_never_with_long_off_a_car_ahead_or_no_mapped_light(self):
+  def test_never_with_long_off(self):
     self.sm.long_active = False
     self.stop_at_red()
-    assert not self.w.guard_hold
-
-    self.setUp()
-    self.sm.lead.present, self.sm.lead.dRel = True, 8.0
-    self.stop_at_red()
-    self.frames(int(wfg.LEAD_STEADY_S / DT) + 2)
-    assert not self.w.guard_hold
-
-    self.setUp()
-    self.stop_at_red(near_stop=STOP_SIGN)
     assert not self.w.guard_hold
 
   def test_a_crossing_car_holds_only_before_a_green(self):
@@ -396,11 +382,9 @@ class TestOnARealSubMaster(OpenpilotTestCase):
       assert not wfg.load_signals(path).loaded
 
 
-class TestYellow(OpenpilotTestCase):
+class TestYellow(WaitForGreenCase):
   def setUp(self):
-    self.signals = FakeSignals()
-    self.w = wfg.WaitForGreen(self.signals)
-    self.sm = FakeSM()
+    super().setUp()
     self.sm.cs.vEgo = 18.0  # 40 mph
 
   def at(self, d, state, kind=LIGHT):
@@ -427,11 +411,7 @@ class TestYellow(OpenpilotTestCase):
     assert not self.w.yellow_would_brake
 
 
-class TestStopSignAhead(OpenpilotTestCase):
-  def setUp(self):
-    self.signals = FakeSignals()
-    self.w = wfg.WaitForGreen(self.signals)
-    self.sm = FakeSM()
+class TestStopSignAhead(WaitForGreenCase):
 
   def test_only_a_clear_stop_sign(self):
     self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 40.0))

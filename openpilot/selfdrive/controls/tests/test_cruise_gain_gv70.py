@@ -201,28 +201,6 @@ class TestCruiseGain(OpenpilotTestCase):
     assert b.hold
 
 
-class TestMapHoldPlanner(OpenpilotTestCase):
-  """The hold through the GV70's planner: it caps the cruise and model plans at 0 and never touches the lead's (MPC) plan."""
-  def plan(self, map_m, ld=None, v=12.0):
-    from openpilot.selfdrive.controls.tests.test_early_stop import _planner, _step, go_plan
-    p = _planner('gv70')
-    p.map_signal_ahead_m = lambda: map_m
-    for _ in range(20):
-      _step(p, v, go_plan(v, 0.8), ld, a_ego=0.5)
-    return p.output_a_target
-
-  def test_holds_speed_near_a_mapped_light(self):
-    # 12 m/s (27 mph), the line 50 m ahead: a stop takes 1.5 m/s^2
-    assert self.plan(None) > 0.2
-    assert self.plan(50.0) == 0.0
-
-  def test_a_braking_lead_is_untouched(self):
-    from openpilot.selfdrive.controls.tests.test_early_stop import lead
-    ld = lead(present=True, v_lead=4.0, d_rel=20.0)
-    free, held = self.plan(None, ld), self.plan(50.0, ld)
-    assert free < -0.5 and held == free
-
-
 class TestSignalAhead(OpenpilotTestCase):
   def test_signal_ahead_m(self):
     from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
@@ -235,13 +213,6 @@ class TestSignalAhead(OpenpilotTestCase):
     assert w.map_ahead.signal_ahead_m() is None
     w.map_ahead.valid, w.map_ahead.ahead_kind = False, LIGHT
     assert w.map_ahead.signal_ahead_m() is None
-
-  def test_the_planner_passes_the_map_gate(self):
-    from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
-    p = SimpleNamespace(wait_for_green=None)
-    assert LongitudinalPlannerSP.map_signal_ahead_m(p) is None
-    p.wait_for_green = SimpleNamespace(map_ahead=SimpleNamespace(signal_ahead_m=lambda: 60.0))
-    assert LongitudinalPlannerSP.map_signal_ahead_m(p) == 60.0
 
 
 class TestEvenStop(OpenpilotTestCase):

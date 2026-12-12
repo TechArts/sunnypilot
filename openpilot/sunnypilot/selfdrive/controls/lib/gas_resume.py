@@ -4,6 +4,8 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from itertools import chain, repeat
+
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import STOP_DISTANCE
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, GasResume as GasResumeProfile
 
@@ -22,10 +24,10 @@ class GasResume:
     self.cfg = cfg
     self.since_gas = 1e3  # s
 
-  def update(self, gas_pressed: bool, v_ego: float, v_cruise: float, a_cruise: float, suppress: bool = False) -> float:
+  def update(self, gas_pressed: bool, v_ego: float, v_cruise: float, a_cruise: float, force_decel: bool = False) -> float:
     self.since_gas = 0.0 if gas_pressed else self.since_gas + self.dt
     cfg = self.cfg
-    if cfg.enabled and v_ego > v_cruise and self.since_gas < cfg.hold_s and not suppress:
+    if cfg.enabled and v_ego > v_cruise and self.since_gas < cfg.hold_s and not force_decel:
       return max(a_cruise, 0.0)
     return a_cruise
 
@@ -49,15 +51,15 @@ class GasResume:
     closing = -lead.vRel
     return closing > 0.0 and closing ** 2 / (2.0 * margin) > -max_decel
 
-  def ease_lead(self, a_mpc: float, leads, v_ego: float, t_follow: float, suppress: bool = False, model_leads=()) -> float:
+  def ease_lead(self, a_mpc: float, leads, v_ego: float, t_follow: float, force_decel: bool = False, model_leads=()) -> float:
     """The MPC (lead) candidate right after a gas override: its braking is limited to lead_max_decel_mps2 for lead_ease_s, so the car does
     not brake hard the moment the driver lifts off after passing or closing in, but only while that limit is enough for every lead the MPC
     brakes for (radarState leadOne and leadTwo, the model's car expected ahead, e.g. a cut-in) and decel is not forced. model_leads pairs
     with leads (modelV2.leadsV3[0], [1]). The model candidate (stops, lights) is never eased. Call after update() in the same frame."""
     cfg = self.cfg
-    if not cfg.enabled or self.since_gas >= cfg.lead_ease_s or suppress:
+    if not cfg.enabled or self.since_gas >= cfg.lead_ease_s or force_decel:
       return a_mpc
-    paired = [(lead, model_leads[i] if i < len(model_leads) else None) for i, lead in enumerate(leads)]
+    paired = zip(leads, chain(model_leads, repeat(None)), strict=False)
     if any(self.lead_needs_more(lead, v_ego, t_follow, cfg.lead_max_decel_mps2, model_lead) for lead, model_lead in paired):
       return a_mpc
     return max(a_mpc, cfg.lead_max_decel_mps2)
