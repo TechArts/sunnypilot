@@ -103,6 +103,7 @@ def head(name: str, service: str):
   return None
 
 
+@functools.lru_cache(maxsize=4)
 def init_params(name: str) -> dict[str, bytes]:
   init = head(name, "initData")
   return {} if init is None else {e.key: bytes(e.value) for e in init.params.entries}

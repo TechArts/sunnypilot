@@ -1,6 +1,7 @@
 """Behaviour asserted on the recorded GV70 drives that scans a whole fixture (every follow alert, every crawl, every radar frame of a
 launch, the plan's aTarget over a stretch). A channel line near a time is a scenario expectation (scenarios.py), not a test here.
 Skipped without $GV70_FIXTURES."""
+from openpilot.common.constants import CV
 from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
 
@@ -74,7 +75,7 @@ class TestEarlyStopRecorded(OpenpilotTestCase):
 
 def plan_in(name: str, t0: float, t1: float, min_mph: float = 0.0) -> list[float]:
   """The replayed planner's aTarget (open loop, replays.plan) between route seconds t0 and t1, above min_mph."""
-  return [a for t, v, a in replays.plan(name) if t0 <= t <= t1 and v * 2.237 >= min_mph]
+  return [a for t, v, a in replays.plan(name) if t0 <= t <= t1 and v * CV.MS_TO_MPH >= min_mph]
 
 
 @needs_fixtures

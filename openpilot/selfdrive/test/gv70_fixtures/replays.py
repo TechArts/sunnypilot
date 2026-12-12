@@ -30,23 +30,24 @@ from unittest import mock
 
 import numpy as np
 
+from opendbc.sunnypilot.car.hyundai.tests import recorded
 from openpilot.common.constants import CV
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
 from openpilot.selfdrive.test.gv70_fixtures.fixtures import fmt
 
 PARAMS = {"GreenLightAlert": True, "LeadDepartAlert": True, "RedLightAlert": True, "SpeedLimitOverSpeedAlert": 10, "IsMetric": False,
-          "SpeedLimitFollowOffsetStreet": 5, "SpeedLimitFollowOffsetFreeway": 15, "SpeedLimitMode": 2, "CustomAccIncrementsEnabled": False,
-          "SpeedLimitPolicy": 5, "UbloxAvailable": True}
+          "SpeedLimitMode": 2, "SpeedLimitPolicy": 5, "UbloxAvailable": True}
 
 
-_EVENT_NAMES: dict = {}
+@functools.cache
+def _names(enum) -> dict:
+  """A capnp enum's names by value."""
+  return {v: k for k, v in enum.schema.enumerants.items()}
 
 
 def _event_name(e: int) -> str:
-  if not _EVENT_NAMES:
-    from openpilot.cereal import custom
-    _EVENT_NAMES.update({v: k for k, v in custom.OnroadEventSP.EventName.schema.enumerants.items()})
-  return _EVENT_NAMES[e]
+  from openpilot.cereal import custom
+  return _names(custom.OnroadEventSP.EventName)[e]
 
 
 class _Override:
@@ -238,15 +239,10 @@ class _PubMaster:
     self.sent.append(msg)
 
 
-_TL_NAMES: dict = {}
-
-
 def _tl_state(x) -> str:
   """A TrafficLightSP.State, as an int (the module constants) or an enum read off a message, by name."""
-  if not _TL_NAMES:
-    from openpilot.cereal import custom
-    _TL_NAMES.update({v: k for k, v in custom.TrafficLightSP.State.schema.enumerants.items()})
-  return _TL_NAMES[x] if isinstance(x, int) else str(x)
+  from openpilot.cereal import custom
+  return _names(custom.TrafficLightSP.State)[x] if isinstance(x, int) else str(x)
 
 
 class _Light:
@@ -289,12 +285,16 @@ class _PlannerLines:
 
   def __init__(self):
     from openpilot.cereal import custom, log
-    self.sources = {v: k for k, v in log.LongitudinalPlan.LongitudinalPlanSource.schema.enumerants.items()}
+    self.sources = _names(log.LongitudinalPlan.LongitudinalPlanSource)
     self.map_source = custom.LongitudinalPlanSP.SpeedLimit.Source.map
-    self.shadow = (False, False, (False, "none"), False)
-    self.even_on = False
-    self.early_stop = False
-    self.plan = self.vote = None
+    self.prev: dict = {}
+
+  def _changed(self, ch: str, v, initial=None) -> bool:
+    """v differs from the last value shown on channel ch (initial before the first): then it is the last."""
+    if self.prev.get(ch, initial) == v:
+      return False
+    self.prev[ch] = v
+    return True
 
   def step(self, t: float, sm, p, in_force: float, card: Card, out: Output, pending_alerts: list) -> None:
     """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
@@ -319,42 +319,36 @@ class _PlannerLines:
         pending_alerts.append("follow")
 
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
-    alarm, map_hold, yellow_prev, guard = self.shadow
-    if w.would_alarm != alarm:
+    if self._changed("wfg", w.would_alarm, False):
       out.wfg.append(f"{fmt(t)} cross alarm {'on' if w.would_alarm else 'off'} v {v:.2f} a {cs.aEgo:.2f}")
-    if boost.hold != map_hold:
+    if self._changed("map_hold", boost.hold, False):
       out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
-    if yellow != yellow_prev:
+    if self._changed("yellow", yellow, (False, "none")):
       out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.map_ahead.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
-    if w.guard_hold != guard:
+    if self._changed("guard", w.guard_hold, False):
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
     even_on = boost.even_stop.accel < 0.0
-    if even_on != self.even_on:
+    if self._changed("even_stop", even_on, False):
       out.even_stop.append(f"{fmt(t)} even stop on {boost.map_m:.0f} m accel {boost.even_stop.accel:.2f} v {v:.2f}" if even_on
                            else f"{fmt(t)} even stop off v {v:.2f}")
-      self.even_on = even_on
-    self.shadow = (w.would_alarm, boost.hold, yellow, w.guard_hold)
 
-    if p.early_stop != self.early_stop:
+    if self._changed("early_stop", p.early_stop, False):
       out.early_stop.append(f"{fmt(t)} fires v {v:.2f}" if p.early_stop else
                             f"{fmt(t)} {'releases' if sm['carControl'].longActive else 'long off'} v {v:.2f}")
-      self.early_stop = p.early_stop
 
     key = (round(p.output_a_target * 2) / 2 + 0., p.output_should_stop)
-    if key != self.plan:
+    if self._changed("planner", key):
       out.planner.append(f"{fmt(t)} a {key[0]:+.1f}{' stop' if key[1] else ''} {self.sources[int(p.mpc.source)]} v {v:.2f}")
-      self.plan = key
     out.plan.append((t, v, p.output_a_target))
 
     r = p.resolver
     from_map = r.source == self.map_source
     key = (_mph(r.speed_limit), from_map, _mph(r.speed_limit_in_force))
-    if key != self.vote:
+    if self._changed("vote", key):
       src = "none" if r.speed_limit <= 0. else "map" if from_map else "car"
       extra = f" in_force {key[2]}" if key[2] != key[0] else ""
       out.vote.append(f"{fmt(t)} limit {key[0]} {src}{extra} at {_mph(v)} mph")
-      self.vote = key
 
 
 def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
@@ -464,15 +458,10 @@ def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
   return out
 
 
-_SIM_CACHE: dict = {}
-
-
-def _sim(name: str, as_engaged: bool = False) -> Output:
-  if (name, as_engaged) not in _SIM_CACHE:
-    if not any(k[0] == name for k in _SIM_CACHE):
-      _SIM_CACHE.clear()
-    _SIM_CACHE[name, as_engaged] = simulate(name, as_engaged=as_engaged)
-  return _SIM_CACHE[name, as_engaged]
+@functools.lru_cache(maxsize=2)
+def _sim(name: str, as_engaged: bool) -> Output:
+  """simulate, cached for the replays of one fixture: call it positionally (a keyword is another cache key)."""
+  return simulate(name, as_engaged=as_engaged)
 
 
 def manual(name: str) -> bool:
@@ -483,12 +472,12 @@ def manual(name: str) -> bool:
 def guard(name: str) -> list[str]:
   """The start-on-red guard's hold (wait_for_green.guard_hold): "m:ss.ss guard hold on|off v <vEgo>". On a drive openpilot long never drove
   (manual), as if engaged (carControl.longActive on), so its stops at mapped reds show what the guard would do."""
-  return list(_sim(name, as_engaged=manual(name)).guard)
+  return list(_sim(name, manual(name)).guard)
 
 
 def plan(name: str) -> list[tuple[float, float, float]]:
   """The replayed planner's (t, vEgo, aTarget) per frame (open loop, simulate)."""
-  return _sim(name).plan
+  return _sim(name, False).plan
 
 
 def fault(name: str) -> list[str]:
@@ -497,7 +486,7 @@ def fault(name: str) -> list[str]:
   "m:ss <fault,...|none> gear <gear> v <vEgo>"."""
   from openpilot.cereal import log
   from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
-  names = {v: k for k, v in log.OnroadEvent.EventName.schema.enumerants.items()}
+  names = _names(log.OnroadEvent.EventName)
   f = ShutdownFaultFilter()
   out, prev, recorded, pandas = [], (), [], []
   for t, w, msg in fixtures.events(name):
@@ -535,7 +524,7 @@ def mads(name: str) -> list[str]:
   from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
   from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
   EventName = log.OnroadEvent.EventName
-  states = {v: k for k, v in custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState.schema.enumerants.items()}
+  states = _names(custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState)
   init = fixtures.init_params(name)
   cp, cp_sp = car_params()
   out, prev = [], None
@@ -592,41 +581,20 @@ def mads(name: str) -> list[str]:
 def long_main(name: str) -> list[str]:
   """The car-side long MAIN on the fixture's CAN (opendbc's recorded.long_main through the current CarInterface): the car's long bit, the
   engine's limiter, the camera's main, the main openpilot shows the car (show_main) and our short MAIN runs. Needs a fixture with CAN."""
-  from opendbc.sunnypilot.car.hyundai.tests import recorded
   return recorded.long_main(name)
 
 
 def _channel(channel: str):
   def replay(name: str) -> list[str]:
-    return list(getattr(_sim(name), channel))
+    return list(getattr(_sim(name, False), channel))
   replay.__name__ = channel
   return replay
 
 
-REPLAYS = {
-  "vote": _channel("vote"),
-  "over_speed": _channel("over_speed"),
-  "e2e": _channel("e2e"),
-  "red_cue": _channel("red_cue"),
-  "stop_cue": _channel("stop_cue"),
-  "follow": _channel("follow"),
-  "set_speed": _channel("set_speed"),
-  "main_alert": _channel("main_alert"),
-  "follow_alert": _channel("follow_alert"),
-  "early_stop": _channel("early_stop"),
-  "wfg": _channel("wfg"),
-  "guard": guard,
-  "map_hold": _channel("map_hold"),
-  "yellow": _channel("yellow"),
-  "even_stop": _channel("even_stop"),
-  "light": _channel("light"),
-  # a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop: "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
-  "planner": _channel("planner"),
-  "plannerd": _channel("planner"),
-  "long_main": long_main,
-  "fault": fault,
-  "mads": mads,
-}
+# a channel per Output field; planner: a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop:
+# "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
+REPLAYS = {f.name: _channel(f.name) for f in dataclasses.fields(Output) if f.name != "plan"}
+REPLAYS |= {"guard": guard, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads}
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
@@ -644,7 +612,7 @@ def applicable(name: str) -> list[str]:
     out += ["follow", "follow_alert"]
   if name.startswith("cruisebtn_"):
     out += ["follow", "follow_alert", "set_speed"]
-  if name.startswith(("cruisebtn_", "mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_")):  # with a long MAIN in carState
+  if name.startswith(("cruisebtn_",) + FOLLOW[:4]):  # with a long MAIN in carState
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
@@ -654,11 +622,11 @@ def applicable(name: str) -> list[str]:
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):
     out += ["early_stop", "planner"]
-  if name.startswith(CUES) or name in ("stop", "red"):
+  if name.startswith(CUES):
     out += ["red_cue", "stop_cue"]
   # by the services the fixture logged, not its name; env-dependent: the map channels (and the stop cue's map half) need $GV70_SIGNALS
   if map_replayed(name):
-    out += [r for r in ("stop_cue", "wfg", "guard", "map_hold", "yellow", "even_stop") if r not in out]
+    out += [r for r in ("stop_cue",) + MAP_CHANNELS if r != "light" and r not in out]
     if fixtures.has_clip(name):
       out.append("light")
   return out

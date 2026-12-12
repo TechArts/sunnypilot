@@ -12,49 +12,13 @@ from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
 from openpilot.selfdrive.test.gv70_fixtures.scenarios import SCENARIOS
-from openpilot.selfdrive.test.gv70_fixtures.testing import events, matching, needs_fixtures, seconds
+from openpilot.selfdrive.test.gv70_fixtures.testing import check, needs_fixtures
 
 KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "stop_sign_cross_traffic", "stop_then_start", "red_stop",
          "red_late", "yellow_stop", "yellow_go", "green_pass", "open_road_gain", "red_relaunch", "red_follow_lead", "far_lead_gain",
          "stop_sign_ok", "red_cue_good", "speed_limit_school", "over_speed_false", "wrong_head",
          "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted",
          "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop", "green_queue", "shutdown_banner"}
-TOL = 0.5  # s, an expectation without its own
-CONTEXT_S = 10.0  # s of the channel shown around a failed expectation
-
-
-def in_force(lines: list[str], at: str, tol: float) -> list[str]:
-  """The lines in force over at +- tol: the last one at or before the span's start, then those inside it."""
-  t0, t1 = seconds(at) - tol, seconds(at) + tol
-  ts = [t for t, _ in events(lines)]
-  before = [x for x, t in zip(lines, ts, strict=True) if t <= t0][-1:]
-  return before + [x for x, t in zip(lines, ts, strict=True) if t0 < t <= t1]
-
-
-def check(scenario: dict) -> tuple[list[str], list[str]]:
-  """(failed expectations, channels this environment can't replay: replays.skip_reason) of a scenario."""
-  name, failed, skipped = scenario["name"], [], []
-  for e in scenario["expect"]:
-    channel, at, tol, absent = e["channel"], e.get("at"), e.get("tol", TOL), e.get("absent", False)
-    if replays.skip_reason(name, channel) is not None:
-      skipped.append(channel)
-      continue
-    lines = replays.REPLAYS[channel](name)
-    where = "anywhere" if at is None else f"at {at} +-{tol:g} s"
-    if e.get("held"):
-      state = in_force(lines, at, tol)
-      hits = [x for x in state if re.search(e["event"], x.partition(" ")[2])]
-      if (not hits) if absent else (state and len(hits) == len(state)):
-        continue
-      failed.append(f"{channel}: {'in force' if absent else 'not held'} /{e['event']}/ {where}; in force: {hits if absent else state}")
-      continue
-    hits = matching(lines, e["event"], at, tol)
-    if bool(hits) != absent:
-      continue
-    shown = hits if absent else lines if at is None else [x for x, (t, _) in zip(lines, events(lines), strict=True)
-                                                            if abs(t - seconds(at)) <= CONTEXT_S]
-    failed.append(f"{channel}: {'unexpected' if absent else 'no'} /{e['event']}/ {where}; {'got' if absent else 'channel'}: {shown}")
-  return failed, skipped
 
 
 class TestScenarioSchema(unittest.TestCase):
