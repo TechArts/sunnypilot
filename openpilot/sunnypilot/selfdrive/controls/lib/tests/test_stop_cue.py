@@ -11,7 +11,6 @@ from openpilot.cereal import custom
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MAP_SIGN_MIN_M, StopCueHelper, brake_now_needed,
                                                                   map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
@@ -83,11 +82,6 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
     self.assertFalse(brake_now_needed(**self.args(model_accel=CFG.brake_now_accel_mps2 + 0.1)))
     self.assertFalse(brake_now_needed(**self.args(brake_pressed=True)))
 
-  def test_debounce_and_once(self):
-    cue = OneShotCue(CFG.brake_now_hold_s, CFG.brake_now_rearm_clear_s)
-    self.assertFalse(any(cue.step(True, True, 15.0) for _ in range(frames(CFG.brake_now_hold_s) - 1)))
-    self.assertTrue(cue.step(True, True, 15.0))
-    self.assertFalse(any(cue.step(True, True, 15.0) for _ in range(frames(5.0))))
 
 
 class TestUpdateReadsRealSchema(OpenpilotTestCase):

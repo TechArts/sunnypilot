@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from openpilot.common.test import OpenpilotTestCase
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT
 from openpilot.sunnypilot.selfdrive.traffic_light import approach as ap
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 from openpilot.sunnypilot.selfdrive.traffic_light import traffic_lightd as tld
@@ -127,8 +128,8 @@ class TestApproachDaemon(OpenpilotTestCase):
       return {'longitudinalPlanSP': SimpleNamespace(waitForGreen=SimpleNamespace(mapValid=valid, mapAheadKind=kind, mapAheadDistance=dist)),
               'modelV2': model, 'extrinsicsCalibration': cal}
 
-    a = tld.approach_of(sm(tld.LIGHT, 50.0))
+    a = tld.approach_of(sm(LIGHT, 50.0))
     assert a == tld.Approach(50.0, 5.0, (0.0, 0.01, 0.0), 1.3)
-    assert tld.approach_of(sm(tld.LIGHT, 250.0)) is None
-    assert tld.approach_of(sm(tld.LIGHT, 50.0, valid=False)) is None
+    assert tld.approach_of(sm(LIGHT, 250.0)) is None
+    assert tld.approach_of(sm(LIGHT, 50.0, valid=False)) is None
     assert tld.approach_of(sm(-1, 50.0)) is None

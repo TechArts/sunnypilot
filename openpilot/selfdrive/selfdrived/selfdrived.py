@@ -36,7 +36,6 @@ from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import Butto
 from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
 from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
-from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
 from openpilot.sunnypilot.selfdrive import driver_profile
 
 REPLAY = "REPLAY" in os.environ
@@ -193,7 +192,6 @@ class SelfdriveD:
     self.icbm = IntelligentCruiseButtonManagement(self.CP, self.CP_SP)
 
     self.car_events_sp = CarSpecificEventsSP(self.CP, self.CP_SP)
-    self.main_not_accepted = MainNotAccepted(self.CP, self.CP_SP)
 
     self.button_state_tracker = ButtonStateTracker()
 
@@ -300,10 +298,8 @@ class SelfdriveD:
       car_events = self.car_events.update(CS, self.CS_prev, self.sm['carControl']).to_msg()
       self.events.add_from_msg(car_events)
 
-      car_events_sp = self.car_events_sp.update(CS, self.events).to_msg()
+      car_events_sp = self.car_events_sp.update(CS, self.events, CS is not self.CS_prev).to_msg()
       self.events_sp.add_from_msg(car_events_sp)
-      if self.main_not_accepted.update(CS, CS is not self.CS_prev):
-        self.events_sp.add(custom.OnroadEventSP.EventName.mainNotAccepted)
 
       if self.CP.notCar:
         # wait for everything to init first

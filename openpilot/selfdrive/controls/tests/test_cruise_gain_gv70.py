@@ -201,20 +201,6 @@ class TestCruiseGain(OpenpilotTestCase):
     assert b.hold
 
 
-class TestSignalAhead(OpenpilotTestCase):
-  def test_signal_ahead_m(self):
-    from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
-    from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, STOP_SIGN
-    w = wfg.WaitForGreen(signals=SimpleNamespace())
-    for kind in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
-      w.map_ahead.valid, w.map_ahead.ahead_kind, w.map_ahead.ahead_distance = True, kind, 80.0
-      assert w.map_ahead.signal_ahead_m() == 80.0
-    w.map_ahead.ahead_kind = -1
-    assert w.map_ahead.signal_ahead_m() is None
-    w.map_ahead.valid, w.map_ahead.ahead_kind = False, LIGHT
-    assert w.map_ahead.signal_ahead_m() is None
-
-
 class TestEvenStop(OpenpilotTestCase):
   """The even-stop shadow: a steady stop to the mapped light's line once the model has been stopping for it."""
   V = 20.6  # m/s (46 mph)

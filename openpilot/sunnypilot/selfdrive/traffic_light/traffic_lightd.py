@@ -23,7 +23,7 @@ from msgq.visionipc import VisionIpcClient
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHTS
 from openpilot.sunnypilot.selfdrive.traffic_light import approach as ap
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 
@@ -51,7 +51,7 @@ def intrinsics_for(width: int) -> np.ndarray:
 
 def approach_of(sm) -> Approach | None:
   g = sm['longitudinalPlanSP'].waitForGreen
-  if not (g.mapValid and g.mapAheadKind in (LIGHT, CROSSING_LIGHT) and 0.0 <= g.mapAheadDistance <= ap.APPROACH_M):
+  if not (g.mapValid and g.mapAheadKind in LIGHTS and 0.0 <= g.mapAheadDistance <= ap.APPROACH_M):
     return None
   md, cal = sm['modelV2'], sm['extrinsicsCalibration']
   if len(md.position.x) < 2 or len(cal.rpyCalib) != 3:

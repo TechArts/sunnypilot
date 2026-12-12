@@ -23,7 +23,7 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, MapAhead, MapSignals,
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
@@ -158,8 +158,8 @@ class WaitForGreen:
 
     if v > MOVING_SPEED:
       r = self.map_ahead.update(sm, stop_dist)
-      light_ahead = r.ahead is not None and r.ahead.kind in (LIGHT, CROSSING_LIGHT) and r.ahead.distance <= AHEAD_LIGHT_M
-      if (r.near_stop in (LIGHT, CROSSING_LIGHT) or light_ahead):
+      light_ahead = r.ahead is not None and r.ahead.kind in LIGHTS and r.ahead.distance <= AHEAD_LIGHT_M
+      if (r.near_stop in LIGHTS or light_ahead):
         self.last_light_t = t
       self.stopped = self.mapped_light = False
       self.red_latch = self.green_seen = self.released = False

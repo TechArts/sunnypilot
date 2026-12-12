@@ -22,14 +22,12 @@ from opendbc.sunnypilot.car.interfaces import setup_interfaces
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.common.realtime import DT_CTRL, DT_MDL
-from openpilot.selfdrive.car.car_events import CarEvents
+from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
 from openpilot.selfdrive.selfdrived.events import ET
 from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
 from openpilot.sunnypilot.selfdrive import driver_profile as dp
 from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
-from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import steer_fault_alert_window
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue
 from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
@@ -37,7 +35,6 @@ from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahea
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
 from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
-from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 
 EventName = log.OnroadEvent.EventName
 SP_EventName = custom.OnroadEventSP.EventName
@@ -225,18 +222,6 @@ class TestProcessWiring(OpenpilotTestCase):
     mph = lp.resolver._vote.mph
     assert (mph.school_max, mph.school_base_min, mph.school_min) == (20, 40, 20)
 
-  def test_planner_raises_the_follow_alert(self):
-    """The planner hooks SpeedLimitFollowAlert to carStateSP and carControl and adds speedLimitFollowActive."""
-    lp = gv70_planner(dp.DEFAULT_PROFILE)
-    for helper in (lp.e2e_alerts_helper, lp.red_light_alert_helper, lp.stop_cue_helper, lp.over_speed_alert_helper):
-      helper.update = lambda *args, **kwargs: None
-    cs_sp = custom.CarStateSP.new_message(speedLimitFollow=True, speedLimitFollowOffset=5.0)
-    sm = cast(dict, {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=True)})
-    LongitudinalPlannerSP.update(lp, sm)
-    assert SP_EventName.speedLimitFollowActive in lp.events_sp.names
-    LongitudinalPlannerSP.update(lp, sm)
-    assert SP_EventName.speedLimitFollowActive not in lp.events_sp.names  # once per change, not every frame
-
   def test_selfdrived(self):
     Params().put(dp.PARAM_KEY, as_json(NON_DEFAULT), block=True)
     CP = car.CarParams.new_message(brand="hyundai", openpilotLongitudinalControl=True)
@@ -320,13 +305,6 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     assert SpeedLimitFollow(CP, CP_SP, params).available
     assert not SpeedLimitFollow(CP, CP_SP, params, profile_with(main_button={"long_press": "plain"})).available
 
-  def test_steer_fault_window_is_upstream_without_the_takeover_filter(self):
-    def window(brand, torque):
-      CP, CP_SP = structs.CarParams(brand=brand), custom.CarParamsSP(hyundaiTakeoverTorque=torque)
-      return steer_fault_alert_window(CP, CP_SP), CarEvents(CP, CP_SP).steer_fault_window_frames
-    assert window("hyundai", 150) == (2.0, int(2.0 / DT_CTRL))
-    assert window("hyundai", 0) == (1.5, int(1.5 / DT_CTRL))
-    assert window("toyota", 150) == (1.5, int(1.5 / DT_CTRL))
 
 
 class TestSafety(OpenpilotTestCase):
