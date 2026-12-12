@@ -53,8 +53,8 @@ class LongitudinalPlannerSP:
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
     self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
-    # logged shadow (no alarm; the start-on-red hold acts only with the profile's wait_for_green.hold), plus the map lookup's light / stop
-    # sign ahead that gates the cruise gain (accel_boost.py);
+    # the map lookup (the light / stop sign ahead: the cruise gain's gate and map hold in accel_boost.py, the stop cue's map half) and the
+    # start-on-red guard (it holds only with the profile's wait_for_green.hold; logged either way), plus logged-only fields;
     # plannerd turns it on (it subscribes the services it reads)
     self.wait_for_green = WaitForGreen(config=profile.wait_for_green) if wait_for_green else None
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
@@ -122,7 +122,7 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
-        cloudlog.exception("wait_for_green: update failed, shadow off for this drive")
+        cloudlog.exception("wait_for_green: update failed, map lookup and start-on-red guard off for this drive")
         self.wait_for_green = None
     sign_m = None if self.wait_for_green is None else self.wait_for_green.stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
@@ -208,7 +208,7 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.fill(longitudinalPlanSP.waitForGreen)
       except Exception:
-        cloudlog.exception("wait_for_green: fill failed, shadow off for this drive")
+        cloudlog.exception("wait_for_green: fill failed, map lookup and start-on-red guard off for this drive")
         self.wait_for_green = None
 
     pm.send('longitudinalPlanSP', plan_sp_send)

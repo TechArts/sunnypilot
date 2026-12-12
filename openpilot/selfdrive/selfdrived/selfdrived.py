@@ -166,7 +166,7 @@ class SelfdriveD:
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
-    # traffic_lightd: the GV70 wait-for-green shadow (logged only); its death must not disengage
+    # traffic_lightd: reads the light for the GV70 start-on-red guard; its death must not disengage (the guard then latches no red)
     self.ignored_processes = {'mapd', 'traffic_lightd'}
 
     # Determine startup event

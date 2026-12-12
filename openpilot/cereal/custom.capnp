@@ -206,7 +206,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   aTarget @5 :Float32;
   events @6 :List(OnroadEventSP.Event);
   e2eAlerts @7 :E2eAlerts;
-  waitForGreen @8 :WaitForGreen;  # GV70 fork: shadow only, no effect on driving
+  waitForGreen @8 :WaitForGreen;  # GV70 fork: the map lookup and the start-on-red guard (holdActive acts), plus logged-only fields
 
   deprecated :group {
     dec @0 :DynamicExperimentalControlDEPRECATED;
@@ -326,7 +326,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
     wouldHoldDEPRECATED @7 :Bool;
     wouldAlarm @8 :Bool;
-    active @9 :Bool;  # false: the shadow is off (plannerd without it, or it hit an error this drive); the other fields are defaults
+    active @9 :Bool;  # false: wait-for-green is off (plannerd without it, or an error this drive): no guard, no map hold; other fields default
     yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead
     yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
     yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)
