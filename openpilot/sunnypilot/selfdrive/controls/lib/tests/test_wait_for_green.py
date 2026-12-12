@@ -283,7 +283,7 @@ class TestStartOnRedGuard(OpenpilotTestCase):
       if release == "gas":
         self.sm.cs.gasPressed = True
       else:
-        self.sm.tap(wfg.car.CarState.ButtonEvent.Type.resumeCruise)  # pressed and released between two planner frames
+        self.sm.tap(structs.CarState.ButtonEvent.Type.resumeCruise)  # pressed and released between two planner frames
       self.frames(1)
       self.sm.cs.gasPressed = False
       self.frames(10)
@@ -299,7 +299,7 @@ class TestStartOnRedGuard(OpenpilotTestCase):
     assert self.w.hold
 
   def test_res_held_across_frames_and_accel_release_it(self):
-    for button in (wfg.car.CarState.ButtonEvent.Type.accelCruise, wfg.car.CarState.ButtonEvent.Type.resumeCruise):
+    for button in (structs.CarState.ButtonEvent.Type.accelCruise, structs.CarState.ButtonEvent.Type.resumeCruise):
       self.setUp()
       self.stop_at_red()
       self.sm.buttons.update(SimpleNamespace(buttonEvents=[SimpleNamespace(pressed=True, type=SimpleNamespace(raw=int(button)))]))

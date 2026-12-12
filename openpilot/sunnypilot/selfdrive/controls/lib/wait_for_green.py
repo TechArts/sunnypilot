@@ -22,8 +22,8 @@ import numpy as np
 
 from openpilot.cereal import messaging, custom
 from opendbc.car import structs
-from opendbc.car.structs import car
 from openpilot.common.swaglog import cloudlog
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, STOP_SIGN, Fix,
                                                                       MapSignals, stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
@@ -59,8 +59,8 @@ ALARM_MIN_ACCEL = 0.1  # m/s^2: moving off or creeping forward, not braking towa
 ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
 ALARM_PATH_Y = 3.0  # m: already in the car's line
 NEVER = 1e3  # s
-RESUME_BUTTONS = (car.CarState.ButtonEvent.Type.accelCruise, car.CarState.ButtonEvent.Type.resumeCruise)
-# their bits in selfdriveStateSP.buttonsPressed / buttonsReleaseToggle, latched at 100 Hz: a press shorter than a 20 Hz planner frame counts
+# RESUME_BUTTONS' bits in selfdriveStateSP.buttonsPressed / buttonsReleaseToggle, latched at 100 Hz: a press shorter than a 20 Hz planner
+# frame counts
 RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
