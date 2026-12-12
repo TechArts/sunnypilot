@@ -6,9 +6,9 @@ See the LICENSE.md file in the root directory for more details.
 
 Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
 the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
-tail lights outside it don't count (2026-12-04, routes dd 2:25 and da 11:25: 4-11 amber blobs in the frame, 1-3 in the window, all the
-signal's). State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through light is not a yellow),
-else amber, else red; a change needs APPROACH_FRAMES frames in a row, and a state is held HOLD_S through frames with nothing in the window.
+tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
+light is not a yellow), else amber (a lit lamp: sunlit yellow signs and leaves are not), else red; a change needs APPROACH_FRAMES frames
+in a row, and a state is held HOLD_S through frames with nothing in the window.
 """
 import numpy as np
 
@@ -17,8 +17,6 @@ from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 
 NONE, RED, GREEN, AMBER = lc.NONE, lc.RED, lc.GREEN, lc.AMBER
-AMBER_HUE = (25.0, 55.0)  # deg
-MIN_S_AMBER = 0.5
 APPROACH_M = 200.0  # m: a mapped light this close ahead opens the window
 FAR_M = 35.0  # m past the stop line the window reaches: far-side mast arms
 HALF_W_M = 9.0  # m either side of the path
@@ -27,6 +25,8 @@ CAM_H = 1.25  # m, the camera above the road when the calibration has none
 MIN_X_M = 3.0
 APPROACH_FRAMES = 2
 HOLD_S = 1.0
+TEAL_HUE_MAX = 190.0  # deg: green lamps run into teal, where blue sky is never this saturated
+MIN_S_TEAL = 0.6
 
 
 def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
@@ -50,29 +50,17 @@ def clip_box(box, width: int, height: int) -> tuple[int, int, int, int] | None:
   return (x0, y0, x1, y1) if x1 - x0 >= 2 and y1 - y0 >= 2 else None
 
 
-def nv12_box_rgb(data: np.ndarray, stride: int, uv_offset: int, box: tuple[int, int, int, int]) -> np.ndarray:
-  """RGB of a box of an NV12 frame at chroma resolution (box in chroma px: full-res / 2), BT.601 limited range as nv12_top_rgb."""
-  x0, y0, x1, y1 = box
-  data = np.asarray(data)
-  yp = data[2 * y0 * stride:2 * y1 * stride].reshape(-1, stride)[:, 2 * x0:2 * x1].astype(np.float32)
-  uv = data[uv_offset + y0 * stride:uv_offset + y1 * stride].reshape(-1, stride)[:, 2 * x0:2 * x1].astype(np.float32) - 128.0
-  return lc._nv12_to_rgb(yp, uv)
-
-
-def amber_mask(rgb: np.ndarray) -> np.ndarray:
-  hue, s, mx = lc.hsv(rgb)
-  return (hue >= AMBER_HUE[0]) & (hue <= AMBER_HUE[1]) & (s >= MIN_S_AMBER) & (mx >= lc.MIN_V)
-
-
 def window_counts(rgb: np.ndarray, scale: float) -> dict[str, int] | None:
-  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W. None when a colour
-  lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade filling the window near the light: no read, and no slow flood fill)."""
-  red, green = lc.colour_masks(rgb)
-  masks = (('red', red), ('amber', amber_mask(rgb)), ('green', green))
-  if any(int(mask.sum()) > lc.MAX_MASK_PX * scale * scale for _, mask in masks):
+  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W. An amber blob counts
+  only with a pixel at lc.AMBER_MIN_PEAK_V; green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX
+  (a sunset sky or a lit facade filling the window near the light: no read, and no slow flood fill)."""
+  hue, s, mx = lc.hsv(rgb)
+  red, green, amber = lc.hsv_masks(hue, s, mx, amber=True)
+  green |= (hue > lc.GREEN_HUE[1]) & (hue <= TEAL_HUE_MAX) & (s >= MIN_S_TEAL) & (mx >= lc.MIN_V)
+  found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale, mx)
+  if found is None:
     return None
-  a_min, a_max = lc.BLOB_AREA[0] * scale * scale, lc.BLOB_AREA[1] * scale * scale
-  return {name: sum(a_min <= a <= a_max for _, _, a in lc.components(mask)) for name, mask in masks}
+  return {'red': len(found['red']), 'green': len(found['green']), 'amber': sum(c[3] >= lc.AMBER_MIN_PEAK_V for c in found['amber'])}
 
 
 def frame_state(counts: dict[str, int]) -> int:

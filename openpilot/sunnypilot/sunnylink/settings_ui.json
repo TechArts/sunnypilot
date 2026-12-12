@@ -864,6 +864,10 @@
                     {
                       "value": 4,
                       "label": "Combined"
+                    },
+                    {
+                      "value": 5,
+                      "label": "Vote"
                     }
                   ]
                 },
@@ -910,7 +914,7 @@
                   "key": "SpeedLimitOverSpeedAlert",
                   "widget": "option",
                   "title": "Over Speed Chime",
-                  "description": "Plays a chime when driving over the speed limit plus this margin for 2 seconds, with or without cruise control. 0 = off.",
+                  "description": "Chimes above the speed limit plus this margin, with or without cruise control. On freeways a profile freeway margin replaces it. 0 = off.",
                   "min": 0,
                   "max": 15,
                   "step": 5,
@@ -2258,7 +2262,7 @@
           "key": "HyundaiCurveHold",
           "widget": "multiple_button",
           "title": "Curve Hold (GV70, experimental)",
-          "description": "In a curve, pushing the wheel along the turn no longer pauses steering, only pulling against it does, and the steering gain keeps a floor so openpilot holds the curve. Needs Steer Feel on Stock. Off keeps the current behavior.",
+          "description": "In a curve, pushing the wheel along the turn no longer pauses steering, only pulling against it does, and the steering gain keeps a floor so openpilot holds the curve. Needs Takeover Torque above 0; the gain floor also needs Steer Feel Halfway or Stock. Off keeps the current behavior.",
           "options": [
             {
               "value": 0,

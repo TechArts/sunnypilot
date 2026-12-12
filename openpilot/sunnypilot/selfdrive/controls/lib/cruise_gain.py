@@ -196,6 +196,7 @@ class CruiseGain:
 
   def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None, map_light=False):
     cs, md, rs = sm['carState'], sm['modelV2'], sm['radarState']
+    t_follow = get_T_FOLLOW(sm['selfdriveState'].personality)
     map_m = self._held_map(map_signal_m, cs.vEgo)
     if map_signal_m is not None:
       self.map_light = map_light
@@ -206,11 +207,10 @@ class CruiseGain:
     else:
       self.go_m = None
     self.hold = hold and self.go_m is None
-    self.even_stop.update(cs.vEgo, md, rs, map_m, self.map_light, get_T_FOLLOW(sm['selfdriveState'].personality))
+    self.even_stop.update(cs.vEgo, md, rs, map_m, self.map_light, t_follow)
     if not gain_gate(cs.vEgo, md, curve_offset, map_m):
       self.weight.x = 0.0
       return output_a_target_e2e
-    t_follow = get_T_FOLLOW(sm['selfdriveState'].personality)
     fade = gain_fade(md) * min(self._lead(0, rs.leadOne, cs.vEgo, t_follow), self._lead(1, rs.leadTwo, cs.vEgo, t_follow))
     fall = 1.0 if md.action.desiredAcceleration <= MODEL_SNAP else WEIGHT_FALL_RATE * self.dt
     self.weight.x = max(min(self.weight.x, fade), self.weight.x - fall)

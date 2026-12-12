@@ -1667,59 +1667,34 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
     self.assertTrue(self._mdps())
     self._assert_scc_static()
 
-  def test_lfa_blocked_from_boot(self):
-    # nothing ever set a lateral permission: the camera's LFA (icon 1/2/blink, also with a lane departure) never passes, e.g. after a main press
-    self._init()
-    for n, (icon, ind) in enumerate(((2, 2), (1, 1), (2, 3), (3, 3), (1, 3))):
-      with self.subTest(icon=icon, ind=ind):
-        base = n * 10_000_000
-        self._cam_run(base, base + 3_000_000, icon, ind)
-        self.assertFalse(self._cb_fwd())
-        self.assertFalse(self._mdps_fwd())
-        self.assertTrue(self._cb(False))
-        self.assertTrue(self._mdps())
-
-  def test_lka_passes_from_boot(self):
-    self._init()
-    self._cam_run(0, 1_400_000, 0, 3)
-    self.assertFalse(self._cb_fwd())  # icon 0 for less than the settle time
-    self._cam_run(1_400_000, 1_600_000, 0, 3)
-    self.assertTrue(self._cb_fwd())  # controls_allowed_lateral was never set
-    self.assertTrue(self._mdps_fwd())
-    self.assertFalse(self._cb(False))  # one sender
-    self.assertFalse(self._mdps())
-    self._assert_scc_static()
-
-  def test_no_mixed_sender_from_boot(self):
-    for camera_first in (True, False):
-      with self.subTest(camera_first=camera_first):
-        self._init()
-        out = self._sweep(10_000, 6_000_000, lambda t: 2 if 2_000_000 <= t < 3_000_000 else 3 if 3_000_000 <= t < 3_050_000 else 0,
-                          lambda t: 3 if t % 100_000 < 60_000 else 2, camera_first=camera_first)
-        self.assertTrue(any(cam for _, cam in out))
-
   # --- the lane-keeping window ---
-  def test_lka_frame_passes_with_mads_off(self):
-    self._own_lat_then_off()
-    self._cam_run(0, 1_400_000, 0, 3)
-    self.assertFalse(self._cb_fwd())  # icon 0 for less than the settle time
-    self._cam_run(1_400_000, 1_600_000, 0, 3)
-    self.assertTrue(self._cb_fwd())  # LKA nudge: icon settled 0, lane departure
-    self.assertTrue(self._mdps_fwd())  # the real MDPS follows the camera's frame
-    self.assertFalse(self._cb(False))  # and openpilot's own frames are rejected: one sender
-    self.assertFalse(self._mdps())
-    self._assert_scc_static()
+  def test_lka_frame_passes_while_openpilot_does_not_steer(self):
+    # from boot (no lateral permission ever set) and after openpilot steered and the driver turned it off
+    for setup in (self._init, self._own_lat_then_off):
+      with self.subTest(setup=setup.__name__):
+        setup()
+        self._cam_run(0, 1_400_000, 0, 3)
+        self.assertFalse(self._cb_fwd())  # icon 0 for less than the settle time
+        self._cam_run(1_400_000, 1_600_000, 0, 3)
+        self.assertTrue(self._cb_fwd())  # LKA nudge: icon settled 0, lane departure
+        self.assertTrue(self._mdps_fwd())  # the real MDPS follows the camera's frame
+        self.assertFalse(self._cb(False))  # and openpilot's own frames are rejected: one sender
+        self.assertFalse(self._mdps())
+        self._assert_scc_static()
 
-  def test_lfa_frame_blocked_with_mads_off(self):
-    self._own_lat_then_off()
-    for n, (icon, ind) in enumerate(((2, 2), (2, 1), (1, 1), (2, 3), (1, 3), (3, 3))):  # LFA on/steering/grey, even with a lane departure, or the blink
-      with self.subTest(icon=icon, ind=ind):
-        base = (n + 1) * 10_000_000
-        self._cam_run(base + 2_000_000, base + 5_000_000, icon, ind)
-        self.assertFalse(self._cb_fwd())
-        self.assertFalse(self._mdps_fwd())
-        self.assertTrue(self._cb(False))  # openpilot's inactive frame keeps the car supplied
-        self.assertTrue(self._mdps())
+  def test_lfa_frame_blocked_while_openpilot_does_not_steer(self):
+    # LFA on/steering/grey, even with a lane departure, or the blink never passes: from boot (e.g. after a main press) and after openpilot steered
+    for setup, t0 in ((self._init, 0), (self._own_lat_then_off, 12_000_000)):
+      with self.subTest(setup=setup.__name__):
+        setup()
+        for n, (icon, ind) in enumerate(((2, 2), (2, 1), (1, 1), (2, 3), (1, 3), (3, 3))):
+          with self.subTest(icon=icon, ind=ind):
+            start = t0 + n * 10_000_000
+            self._cam_run(start, start + 3_000_000, icon, ind)
+            self.assertFalse(self._cb_fwd())
+            self.assertFalse(self._mdps_fwd())
+            self.assertTrue(self._cb(False))  # openpilot's inactive frame keeps the car supplied
+            self.assertTrue(self._mdps())
 
   def test_lka_window_needs_icon_settled_and_lane_departure(self):
     self._own_lat_then_off()
@@ -1918,17 +1893,21 @@ class TestHyundaiCanfdCameraHandback(unittest.TestCase):
       self.assertTrue(self._cb_fwd(), f"t={t}")
       self.assertTrue(self._mdps_fwd(), f"t={t}")
 
-  def test_no_mixed_sender_with_cruise_on_and_steering_off(self):
-    """Every 10 ms with openpilot cruise on and steering off, both bus orders: never two senders, never two cycles without one (icon 0 / LFA /
-    blink, lane departure on and off)."""
-    for camera_first in (True, False):
-      with self.subTest(camera_first=camera_first):
-        self._init()
-        self.safety.set_controls_allowed(True)
-        self.assertTrue(self._cb(True))
-        out = self._sweep(10_000, 6_000_000, lambda t: 2 if 2_000_000 <= t < 3_000_000 else 3 if 3_000_000 <= t < 3_050_000 else 0,
-                          lambda t: 3 if t % 100_000 < 60_000 else 2, camera_first=camera_first)
-        self.assertTrue(any(cam for _, cam in out))  # the nudge actually passed
+  def _cruise_on_steering_off(self):
+    self._init()
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._cb(True))
+
+  def test_no_mixed_sender_while_openpilot_does_not_steer(self):
+    """Every 10 ms from boot and with openpilot cruise on and steering off, both bus orders: never two senders, never two cycles without one
+    (icon 0 / LFA / blink, lane departure on and off)."""
+    for setup in (self._init, self._cruise_on_steering_off):
+      for camera_first in (True, False):
+        with self.subTest(setup=setup.__name__, camera_first=camera_first):
+          setup()
+          out = self._sweep(10_000, 6_000_000, lambda t: 2 if 2_000_000 <= t < 3_000_000 else 3 if 3_000_000 <= t < 3_050_000 else 0,
+                            lambda t: 3 if t % 100_000 < 60_000 else 2, camera_first=camera_first)
+          self.assertTrue(any(cam for _, cam in out))  # the nudge actually passed
 
   # --- the hand-over cycles: one 0xCB per cycle, never two senders ---
   def test_takeover_handover_camera_first_in_the_cycle(self):

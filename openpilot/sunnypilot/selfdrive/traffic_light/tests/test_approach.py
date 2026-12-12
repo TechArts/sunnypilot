@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from openpilot.common.test import OpenpilotTestCase
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT
 from openpilot.sunnypilot.selfdrive.traffic_light import approach as ap
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 from openpilot.sunnypilot.selfdrive.traffic_light import traffic_lightd as tld
@@ -63,7 +64,7 @@ class TestWindow(OpenpilotTestCase):
     f = frame([(SIGNAL, AMBER)])
     full = lc.nv12_top_rgb(f.data, f.width, f.height, f.stride, f.uv_offset)
     x0, y0 = SIGNAL[0] - 5, SIGNAL[1] - 5
-    sub = ap.nv12_box_rgb(f.data, f.stride, f.uv_offset, (x0, y0, x0 + 10, y0 + 10))
+    sub = lc.nv12_box_rgb(f.data, f.stride, f.uv_offset, (x0, y0, x0 + 10, y0 + 10))
     assert np.abs(sub.astype(int) - full[y0:y0 + 10, x0:x0 + 10].astype(int)).max() <= 1
 
   def test_colours(self):
@@ -74,6 +75,16 @@ class TestWindow(OpenpilotTestCase):
     assert (c['amber'], c['red'], c['green']) == (1, 1, 0)
     assert ap.frame_state(c) == ap.AMBER
     assert ap.frame_state({'red': 1, 'amber': 1, 'green': 1}) == ap.GREEN  # a red or yellow turn arrow beside a green through light
+
+  def test_a_sunlit_sign_is_not_amber_and_a_teal_lamp_is_green(self):
+    scale = (W // 2) / lc.SCALE_REF_W
+    rgb = np.full((40, 40, 3), 20, np.uint8)
+    rgb[5:8, 5:8] = (190, 150, 40)  # a yellow sign in the sun: amber hue and saturation, not a lamp's brightness
+    rgb[20:23, 20:23] = (0, 220, 220)  # a green lamp at the teal end of its hue
+    rgb[30:33, 5:8] = (140, 215, 230)  # blue sky at the same hue
+    c = ap.window_counts(rgb, scale)
+    assert c is not None and (c['amber'], c['red'], c['green']) == (0, 0, 1)
+    assert ap.frame_state(c) == ap.GREEN
 
   def test_a_lit_window_is_not_read(self):
     # a sunset sky filling the window near the light: no read (and no flood fill over it)
@@ -127,8 +138,8 @@ class TestApproachDaemon(OpenpilotTestCase):
       return {'longitudinalPlanSP': SimpleNamespace(waitForGreen=SimpleNamespace(mapValid=valid, mapAheadKind=kind, mapAheadDistance=dist)),
               'modelV2': model, 'extrinsicsCalibration': cal}
 
-    a = tld.approach_of(sm(tld.LIGHT, 50.0))
+    a = tld.approach_of(sm(LIGHT, 50.0))
     assert a == tld.Approach(50.0, 5.0, (0.0, 0.01, 0.0), 1.3)
-    assert tld.approach_of(sm(tld.LIGHT, 250.0)) is None
-    assert tld.approach_of(sm(tld.LIGHT, 50.0, valid=False)) is None
+    assert tld.approach_of(sm(LIGHT, 250.0)) is None
+    assert tld.approach_of(sm(LIGHT, 50.0, valid=False)) is None
     assert tld.approach_of(sm(-1, 50.0)) is None

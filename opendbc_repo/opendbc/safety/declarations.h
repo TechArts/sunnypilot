@@ -283,6 +283,12 @@ typedef struct {
   struct sample_t meas;          // last 6 steer curvatures
 } CurvatureSteeringState;
 
+// an event less than some age ago; cleared once it expires, so an old timestamp never looks recent again after the timer wraps
+typedef struct {
+  bool seen;
+  uint32_t ts;
+} TimedMark;
+
 typedef struct {
   // This can be set by the safety hooks
   bool controls_allowed;
@@ -373,21 +379,15 @@ typedef struct {
   uint32_t hyundai_canfd_hb_cam_icon_zero_ts; // since when
   uint32_t hyundai_canfd_hb_cam_icon_ts;      // when the last camera 0x161 arrived (stale or missing: no window)
   bool hyundai_canfd_hb_cam_icon_settled;     // the icon has been 0 for HYUNDAI_CANFD_HB_LKA_ICON_SETTLE_US: latched, never compared across a timer wrap
-  bool hyundai_canfd_hb_cam_lka_seen;         // a camera 0x12A with LKA_SysIndReq 3 less than HYUNDAI_CANFD_HB_LKA_HOLD_US ago (cleared when it expires)
-  uint32_t hyundai_canfd_hb_cam_lka_ts;       // the last one
-  bool hyundai_canfd_hb_op_steer_seen;        // openpilot sent an accepted ACTIVE 0xCB less than HYUNDAI_CANFD_HB_OP_IDLE_US ago (cleared when it expires)
-  uint32_t hyundai_canfd_hb_op_steer_ts;      // the last one
+  TimedMark hyundai_canfd_hb_cam_lka;         // a camera 0x12A with LKA_SysIndReq 3 less than HYUNDAI_CANFD_HB_LKA_HOLD_US ago
+  TimedMark hyundai_canfd_hb_op_steer;        // openpilot sent an accepted ACTIVE 0xCB less than HYUNDAI_CANFD_HB_OP_IDLE_US ago
   uint8_t hyundai_canfd_hb_lat_state;         // HYUNDAI_CANFD_HB_LAT_*
-  uint32_t hyundai_canfd_hb_lat_state_ts;     // when TO_CAM / TO_OURS started
-  uint32_t hyundai_canfd_hb_cam_cb_ts;        // the camera's last forwarded 0xCB (CAM)
+  uint32_t hyundai_canfd_hb_lat_ts;           // OURS / TO_CAM / TO_OURS: when the state started; CAM: the camera's last forwarded 0xCB
   bool hyundai_canfd_hb_op_cb_since_cam;      // our 0xCB reached the car since the camera's last 0xCB decision, less than
   uint32_t hyundai_canfd_hb_op_cb_ts;         // HYUNDAI_CANFD_HB_LAT_CYCLE_US ago: the camera's frame now would be a second sender
-  bool hyundai_canfd_hb_real_mdps_seen;       // the real MDPS (bus 0 -> 2) / our MDPS copy (bus 2) reached the camera less than
-  uint32_t hyundai_canfd_hb_real_mdps_ts;     // HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US ago: the other one must not follow in the same cycle
-  bool hyundai_canfd_hb_op_mdps_seen;         // (the owner can switch between the two; R1 v2, fuzz)
-  uint32_t hyundai_canfd_hb_op_mdps_ts;
+  TimedMark hyundai_canfd_hb_real_mdps;       // the real MDPS (bus 0 -> 2) / our MDPS copy (bus 2) reached the camera less than
+  TimedMark hyundai_canfd_hb_op_mdps;         // HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US ago: the other one must not follow in the same cycle
   bool hyundai_canfd_hb_ours_hold;            // after the slot came back to openpilot, no switch to the camera for HYUNDAI_CANFD_HB_LAT_HOLD_US
-  uint32_t hyundai_canfd_hb_ours_since_ts;
 
   // MADS, see sunnypilot/mads.h
   ButtonState mads_button_press;

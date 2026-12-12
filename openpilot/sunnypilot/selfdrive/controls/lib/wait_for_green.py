@@ -14,7 +14,6 @@ No timeout: after prompt_s one prompt chime, the hold stays.
 The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
 straight, in drive) while a car is crossing toward or across its path ahead.
 """
-import math
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
@@ -24,7 +23,7 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, GO_SIDE_DECEL, LIGHT, SIGNALS_PATH, MapAhead, MapSignals,
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
@@ -32,6 +31,9 @@ from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SP
 
 TrafficLightState = custom.TrafficLightSP.State
 GearShifter = structs.CarState.GearShifter
+
+# plannerd subscribes these for update() without letting them mark the plan invalid: a missing one turns wait-for-green off, not openpilot
+WAIT_FOR_GREEN_SERVICES = ["gpsLocationSP", "radarTracks", "trafficLightSP"]
 
 # a crossing car on the radar: 5-50 m ahead, within 20 m sideways, its sideways position over the last 0.5 s a straight line at 6-25 m/s
 # covering >= 2.5 m (residual < 1 m, range spread <= 3 m: one object); 3 m/s also flags people and slow noise at most stops
@@ -44,10 +46,12 @@ CROSS_WINDOW_S = 0.5
 CROSS_MIN_PTS = 5
 CROSS_MAX_RESIDUAL = 1.0
 CROSS_MAX_D_SPREAD = 3.0
+CROSS_MAX_STILL = 0.5  # share of frames a crossing track may keep its sideways position: a parked object's points step, a moving car glides
 
 MOVING_SPEED = 1.0  # m/s: the map lookup runs above this (the GPS bearing at a crawl is noise)
 APPROACH_S = 5.0  # s: a light seen this long before the stop counts for the stop
 AHEAD_LIGHT_M = 40.0  # m: a light on the path this close to its stop line counts as the stop's light
+CREEP_M = 6.0  # m: a re-stop within this of a stop at a mapped light is at the same light (a creep on red), though the lookup lost it
 LEAD_AHEAD_M = 30.0  # m: a radar lead this close, steadily for LEAD_STEADY_S, is a car ahead (it is followed, no hold)
 LEAD_STEADY_S = 2.0  # s: a car crossing through the lane is the lead for ~0.5 s (bf 28:41)
 CROSSING_HOLD_S = 1.0
@@ -95,7 +99,7 @@ class CrossingDetector:
       if len(h) < CROSS_MIN_PTS or not (CROSS_D[0] <= p.dRel <= CROSS_D[1]) or abs(p.yRel) > CROSS_Y:
         continue
       ts, ds, ys = (np.array(x) for x in zip(*h, strict=True))
-      if np.ptp(ds) > CROSS_MAX_D_SPREAD or np.ptp(ys) < CROSS_MIN_DY:
+      if np.ptp(ds) > CROSS_MAX_D_SPREAD or np.ptp(ys) < CROSS_MIN_DY or np.mean(np.diff(ys) == 0.0) > CROSS_MAX_STILL:
         continue
       a, b = np.polyfit(ts - ts[0], ys, 1)
       if CROSS_VLAT[0] <= abs(a) <= CROSS_VLAT[1] and np.max(np.abs(ys - (a * (ts - ts[0]) + b))) < CROSS_MAX_RESIDUAL:
@@ -131,16 +135,16 @@ class WaitForGreen:
     self.last_crossing_t = -NEVER
     self.last_toward_t = -NEVER
     self.lead_since = None
-    self._t = 0.0
+    self.crossing_age = NEVER
     self.stopped = False
+    self.creep_m: float | None = None  # m driven since the last stop at a mapped light, until past CREEP_M
+    self.creep_t = 0.0  # s, the frame creep_m was last counted at
     self.mapped_light = False
     self.light_state = TrafficLightState.none
     self.would_alarm = False
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
-    self.map_hold = False  # set by the planner (cruise_gain.map_hold), logged here
-    self.even_stop_accel = 0.0  # set by the planner (cruise_gain.EvenStop, shadow), logged here
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -156,16 +160,22 @@ class WaitForGreen:
     v = CS.vEgo
     t = sm.logMonoTime['modelV2'] * 1e-9
 
+    if self.creep_m is not None:
+      self.creep_m += v * max(t - self.creep_t, 0.0)
+      self.creep_t = t
+      if self.creep_m > CREEP_M:
+        self.creep_m = None
     if v > MOVING_SPEED:
       r = self.map_ahead.update(sm, stop_dist)
-      light_ahead = r.ahead is not None and r.ahead.kind in (LIGHT, CROSSING_LIGHT) and r.ahead.distance <= AHEAD_LIGHT_M
-      if r.valid and (r.near_stop in (LIGHT, CROSSING_LIGHT) or light_ahead):
+      light_ahead = r.ahead is not None and r.ahead.kind in LIGHTS and r.ahead.distance <= AHEAD_LIGHT_M
+      if (r.near_stop in LIGHTS or light_ahead):
         self.last_light_t = t
       self.stopped = self.mapped_light = False
       self.red_latch = self.green_seen = self.released = False
     elif v < STOPPED_SPEED and not self.stopped:
       self.stopped = True
-      self.mapped_light = t - self.last_light_t <= APPROACH_S
+      self.mapped_light = t - self.last_light_t <= APPROACH_S or self.creep_m is not None
+      self.creep_m, self.creep_t = (0.0 if self.mapped_light else None), t
 
     if sm.updated['radarTracks'] and v < ALARM_MAX_SPEED:
       crossings = self.crossing.update(sm.logMonoTime['radarTracks'] * 1e-9, sm['radarTracks'].points)
@@ -175,6 +185,7 @@ class WaitForGreen:
         self.last_toward_t = t
     elif v >= ALARM_MAX_SPEED:
       self.crossing.reset()
+    self.crossing_age = min(t - self.last_crossing_t, NEVER)
 
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
@@ -194,7 +205,6 @@ class WaitForGreen:
     self._release_toggle = ss_sp.buttonsReleaseToggle
     self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
     self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
-    self._t = t
 
   def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
     if self.light_state == TrafficLightState.green:
@@ -202,12 +212,11 @@ class WaitForGreen:
     # long off does not release: the hold needs long active anyway, and engaging with SET at the red arms it again
     if self.stopped and (CS.gasPressed or car_ahead or resume):
       self.released = True
-    if self.light_state == TrafficLightState.red and self.stopped and self.mapped_light and not car_ahead and long_active and \
-       not self.released:
+    armed = self.stopped and self.mapped_light and long_active and not self.released  # a car ahead already released it
+    if armed and self.light_state == TrafficLightState.red:
       self.red_latch = True
-    crossing = not self.green_seen and self.crossing_age(t) <= CROSSING_HOLD_S
-    hold = bool(self.stopped and self.mapped_light and not car_ahead and long_active and not self.released and
-                (self.red_latch or crossing))
+    crossing = not self.green_seen and self.crossing_age <= CROSSING_HOLD_S
+    hold = bool(armed and (self.red_latch or crossing))
     if hold and not self.guard_hold:
       self.hold_since, self._prompted = t, False
     self.guard_hold = hold
@@ -224,10 +233,6 @@ class WaitForGreen:
       if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
 
-  def crossing_age(self, t: float | None = None) -> float:
-    t = self._t if t is None else t
-    return min(t - self.last_crossing_t, NEVER)
-
   def fill(self, wfg) -> None:
     m = self.map_ahead
     wfg.mapValid = m.valid
@@ -236,13 +241,11 @@ class WaitForGreen:
     wfg.mapNearStopKind = m.near_stop_kind
     wfg.mappedLight = self.mapped_light
     wfg.lightState = self.light_state
-    wfg.crossingAge = float(self.crossing_age()) if math.isfinite(self.crossing_age()) else NEVER
+    wfg.crossingAge = float(self.crossing_age)
     wfg.wouldAlarm = self.would_alarm
     wfg.yellowState = self.yellow_state
     wfg.yellowWouldBrake = self.yellow_would_brake
     wfg.yellowAccel = float(self.yellow_accel)
-    wfg.evenStopAccel = float(self.even_stop_accel)
-    wfg.mapHold = self.map_hold
     wfg.guardHold = self.guard_hold
     wfg.holdActive = self.hold
     wfg.redLatch = self.red_latch

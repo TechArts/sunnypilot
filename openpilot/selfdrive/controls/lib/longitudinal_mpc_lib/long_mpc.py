@@ -61,7 +61,7 @@ RADAR_RESIDUAL_DECAY_T = 2.0
 RADAR_RESIDUAL_W = np.exp(-T_IDXS / RADAR_RESIDUAL_DECAY_T)
 CLIP_MODEL_LEAD_ACCEL = 2.0
 LEAD_FALLBACK_RANGE = [2.5, 3.5]
-LEAD_BRAKING_ACCEL = [-1.0, -0.5]  # m/s^2, GV70 fork: a radar lead braking this hard: the more pessimistic lead trajectory, fully at -1.0
+LEAD_BRAKING_ACCEL = [-1.0, -0.5]  # m/s^2, GV70 fork: a radar lead braking this hard gets the pessimistic trajectory, not one pulling away or vision-only
 
 def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
@@ -318,24 +318,18 @@ class LongitudinalMpc:
       a_lead_traj = np.clip(a_model + (a_lead - a_model[0]) * RADAR_RESIDUAL_W, -10., np.maximum(a_radar, CLIP_MODEL_LEAD_ACCEL))
       lead_xv = self.integrate_lead(x_lead, v_lead, a_lead_traj)
 
-      # GV70 fork: while a radar lead brakes, per step the more pessimistic of the fused and the radar trajectory, blended in from
-      # LEAD_BRAKING_ACCEL. Upstream blends toward it only when the lead, assumed to brake at max(-ACCEL_MIN, -a_lead), would stop inside
-      # ego's LEAD_FALLBACK_RANGE stopping distance; from 0 m/s that includes a lead closer than about STOP_DISTANCE, pulling away or not.
-      # On the GV70's drives the model under-predicts a braking lead (median -1.0 vs the radar's -1.4 m/s^2) and braked late (2026-12-03,
-      # route da 14:44: -0.95 where the radar trajectory asks -2.6). A lead pulling away gets nothing extra from this rule: there the radar
-      # trajectory, its accel fading, would hold back the launch by 1-2.5 s. A vision-only lead's accel is the model's own, so it keeps
-      # upstream's rule too.
-      x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
-      x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
-      pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
-
       # smoothly fall back to the more pessimistic radar trajectory when radar requires hard braking
       x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], brake=max(-ACCEL_MIN, -a_lead))
       d_hi, d_lo = (STOP_DISTANCE + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
       w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
-      if radar_lead.radar:
+      if radar_lead.radar:  # GV70 fork: also while a radar lead brakes (LEAD_BRAKING_ACCEL)
         w = max(w, float(np.interp(a_lead, LEAD_BRAKING_ACCEL, [1.0, 0.0])))
-      return (1.0 - w) * lead_xv + w * pessimistic
+
+      x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
+      x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
+      pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
+      lead_xv = (1.0 - w) * lead_xv + w * pessimistic
+      return lead_xv
 
     return radar_xv
 

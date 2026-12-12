@@ -6,7 +6,7 @@ import numpy as np
 
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, EARTH_RADIUS, LIGHT, STOP_LINE_OFFSET, STOP_SIGN, Fix,
-                                                                     MapSignals, cell_key)
+                                                                     MapAhead, MapSignals, cell_key)
 
 LAT0, LON0 = 34.2300, -118.5400  # Northridge
 AREA = (34.10, -118.70, 34.40, -118.40)
@@ -168,3 +168,15 @@ class TestMapSignals(OpenpilotTestCase):
   def test_missing_file(self):
     s = MapSignals(os.path.join(self.dir.name, 'none.npz'))
     assert not s.loaded and not s.lookup(fix(), *straight(), None).valid
+
+
+class TestMapAhead(OpenpilotTestCase):
+  def test_signal_ahead_m(self):
+    m = MapAhead(MapSignals('/nonexistent/signals.npz'))
+    for kind in (LIGHT, STOP_SIGN, CROSSING_LIGHT):
+      m.valid, m.ahead_kind, m.ahead_distance = True, kind, 80.0
+      assert m.signal_ahead_m() == 80.0
+    m.ahead_kind = -1
+    assert m.signal_ahead_m() is None
+    m.valid, m.ahead_kind = False, LIGHT
+    assert m.signal_ahead_m() is None

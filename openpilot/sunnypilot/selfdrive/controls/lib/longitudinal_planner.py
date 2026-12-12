@@ -11,19 +11,24 @@ from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_T_FOLLOW
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
+from openpilot.sunnypilot.selfdrive.controls.lib.cruise_gain import CruiseGain
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper
+from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpeedAlertHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
-from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import V_DESIRED_BOUND_SPEED, low_speed_decel_gain
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import V_DESIRED_BOUND_SPEED, early_stop, low_speed_decel_gain
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_hold import StopHold
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_sign_stop import DECEL as STOP_SIGN_DECEL, StopSignStop
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.models.helpers import get_active_bundle
@@ -44,7 +49,7 @@ class LongitudinalPlannerSP:
   dt: float
   v_desired_filter: FirstOrderFilter  # LongitudinalPlanner's
 
-  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc, profile: DriverProfile = DEFAULT_PROFILE,
+  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc, dt: float = DT_MDL, profile: DriverProfile = DEFAULT_PROFILE,
                wait_for_green: bool = False):
     self.events_sp = EventsSP()
     self.resolver = SpeedLimitResolver(profile.speed_limit)
@@ -66,6 +71,9 @@ class LongitudinalPlannerSP:
     self.soft_stop_car = bool(CP.openpilotLongitudinalControl and CP.brand == "hyundai" and CP_SP.flags & HyundaiFlagsSP.SOFT_STOP)
     self.soft_stop = profile.soft_stop
     self.early_stop = False
+    self.cruise_gain = CruiseGain()
+    self.stop_sign_stop = StopSignStop()
+    self.gas_resume = GasResume(dt, profile.gas_resume)
     self.follow_alert = SpeedLimitFollowAlert()
 
     self.output_v_target = 0.
@@ -135,13 +143,43 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
-        cloudlog.exception("wait_for_green: update failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
-        self.wait_for_green = None
-    sign_m = None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()  # this frame's lookup
+        self._wait_for_green_failed("update")
+    sign_m = self.map_stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
-      self.events_sp.add(custom.OnroadEventSP.EventName.speedLimitFollowActive)
+      self.events_sp.add(EventNameSP.speedLimitFollowActive)
+
+  def _wait_for_green_failed(self, stage: str) -> None:
+    cloudlog.exception(f"wait_for_green: {stage} failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
+    self.wait_for_green = None
+
+  def shape_candidates(self, sm: messaging.SubMaster, candidates, reset: bool, v_ego: float, v_cruise: float, curve_offset: float):
+    """upstream's (mpc, cruise, e2e) candidates with the cruise gain on the model candidate, the gas-resume easing of the cruise and MPC
+    candidates, the map-hold cap and the stop-sign stop (stop_sign_stop.py). Positional, upstream's order."""
+    (a_mpc, s_mpc, st_mpc), (a_cruise, s_cruise, st_cruise), (a_e2e, s_e2e, st_e2e) = candidates
+    if reset:
+      self.cruise_gain.reset()
+    a_e2e = self.cruise_gain.update(sm, a_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(), self.map_light_ahead())
+    # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
+    # urgent (gas_resume.py); the model candidate (stops, lights) is never eased
+    force_decel = sm['controlsState'].forceDecel
+    a_cruise = self.gas_resume.update(sm['carState'].gasPressed, v_ego, v_cruise, a_cruise, force_decel)
+    if self.cruise_gain.hold:  # near a mapped light past the comfortable-stop distance: no more speed (cruise_gain.map_hold)
+      a_cruise, a_e2e = min(a_cruise, 0.0), min(a_e2e, 0.0)
+    if self.stop_sign_stop.update(v_ego, self.map_stop_sign_ahead_m()):  # crawling at a mapped stop sign, not stopped yet: finish the stop
+      a_cruise, a_e2e = min(a_cruise, -STOP_SIGN_DECEL), min(a_e2e, -STOP_SIGN_DECEL)
+    rs = sm['radarState']
+    model_leads = sm['modelV2'].leadsV3 if self.openpilot_longitudinal else ()  # what the MPC planned with
+    a_mpc = self.gas_resume.ease_lead(a_mpc, (rs.leadOne, rs.leadTwo), v_ego, get_T_FOLLOW(sm['selfdriveState'].personality), force_decel,
+                                      model_leads)
+    return [(a_mpc, s_mpc, st_mpc), (a_cruise, s_cruise, st_cruise), (a_e2e, s_e2e, st_e2e)]
+
+  def plan_stop(self, sm: messaging.SubMaster, should_stop: bool, a_target: float, reset: bool, v_ego: float) -> tuple[bool, float]:
+    """(shouldStop, aTarget) with the early stop and the start-on-red guard; the caller assigns output_should_stop once (its setter is
+    upstream's release debounce, stop_hold.py: a second write would re-latch its held value)."""
+    self.early_stop = self.soft_stop_car and not reset and early_stop(v_ego, a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop)
+    return self.start_on_red_guard(should_stop or self.early_stop, a_target)
 
   def start_on_red_guard(self, should_stop: bool, a_target: float) -> tuple[bool, float]:
     """The plan's (shouldStop, aTarget) with the wait-for-green hold: a stop with no positive accel while it holds. The alert says why when
@@ -162,6 +200,10 @@ class LongitudinalPlannerSP:
   def map_light_ahead(self) -> bool:
     """The signal map_signal_ahead_m gives is a light (not a stop sign)."""
     return self.wait_for_green is not None and self.wait_for_green.map_ahead.light_ahead()
+
+  def map_stop_sign_ahead_m(self) -> float | None:
+    """m to a mapped stop sign ahead on a stopping approach, None without one or without the lookup."""
+    return None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
@@ -221,7 +263,9 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.fill(longitudinalPlanSP.waitForGreen)
       except Exception:
-        cloudlog.exception("wait_for_green: fill failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
-        self.wait_for_green = None
+        self._wait_for_green_failed("fill")
+      else:
+        longitudinalPlanSP.waitForGreen.mapHold = self.cruise_gain.hold
+        longitudinalPlanSP.waitForGreen.evenStopAccel = float(self.cruise_gain.even_stop.accel)
 
     pm.send('longitudinalPlanSP', plan_sp_send)

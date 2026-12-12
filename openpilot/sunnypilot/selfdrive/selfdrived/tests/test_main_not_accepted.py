@@ -11,7 +11,9 @@ from openpilot.cereal import custom
 from openpilot.common.realtime import DT_CTRL
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EVENTS_SP, ET, AudibleAlert, main_not_accepted_alert
-from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MAIN_ACCEPT_FRAMES, MAIN_ALERT_MAX_FRAMES, MainNotAccepted
+from openpilot.selfdrive.selfdrived.events import Events
+from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
+from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MAIN_ACCEPT_FRAMES, MAIN_ALERT_MAX_FRAMES
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
@@ -25,17 +27,17 @@ def car_state(available=False, main=None, v_ego=0.0):
 
 
 class Drive:
-  """selfdrived steps of MainNotAccepted on the GV70 (main-button engage); fired: the step indexes it held the event on."""
+  """selfdrived steps of MainNotAccepted (in CarSpecificEventsSP) on the GV70 (main-button engage); fired: the step indexes it held the event on."""
   def __init__(self, main_button_engage=True):
     CP = structs.CarParams(brand="hyundai")
     CP_SP = structs.CarParamsSP(safetyParam=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE) if main_button_engage else 0)
-    self.m = MainNotAccepted(CP, CP_SP)
+    self.car_events_sp = CarSpecificEventsSP(CP, CP_SP)
     self.frame = 0
     self.fired: list[int] = []
 
   def step(self, cs, n=1, fresh=True):
     for _ in range(n):
-      if self.m.update(cs, fresh):
+      if self.car_events_sp.update(cs, Events(), fresh).has(custom.OnroadEventSP.EventName.mainNotAccepted):
         self.fired.append(self.frame)
       self.frame += 1
       cs, fresh = car_state(cs.cruiseState.available, v_ego=cs.vEgo), True  # the press is on its first frame only

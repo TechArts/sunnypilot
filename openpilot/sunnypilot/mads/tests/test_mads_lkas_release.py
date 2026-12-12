@@ -13,11 +13,10 @@ ButtonType = structs.CarState.ButtonEvent.Type
 EventNameSP = custom.OnroadEventSP.EventName
 
 
-def build(mocker, fingerprint=CAR.GENESIS_GV70_2ND_GEN, ccnc=True):
+def build(mocker, fingerprint=CAR.GENESIS_GV70_2ND_GEN):
   _, sd = make_mads(mocker, MadsSteeringModeOnBrake.REMAIN_ACTIVE)
   sd.CP.carFingerprint = fingerprint
-  if ccnc:
-    sd.CP_SP.flags = int(HyundaiFlagsSP.CCNC)
+  sd.CP_SP.flags = int(HyundaiFlagsSP.CCNC)
   mads = ModularAssistiveDrivingSystem(sd)
   mads.enabled_toggle = True
   return mads, sd
@@ -81,5 +80,5 @@ class TestLkasRelease(OpenpilotTestCase):
 
   @parameterized.expand([(10,), (240,)], names=["frames"])
   def test_other_ccnc_cars_keep_press_down(self, mocker, frames):
-    mads, sd = build(mocker, fingerprint=CAR.HYUNDAI_IONIQ_5, ccnc=True)
+    mads, sd = build(mocker, fingerprint=CAR.HYUNDAI_IONIQ_5)
     assert hold(mads, sd, frames) == [0]

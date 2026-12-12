@@ -8,11 +8,9 @@ from openpilot.cereal import custom, messaging
 from openpilot.sunnypilot.selfdrive.controls.lib.cluster_cue import fired_e2e_alert
 
 
-def publish_alert_bookmark(sm, pm: messaging.PubMaster) -> bool:
+def publish_alert_bookmark(sm, pm: messaging.PubMaster) -> None:
   """Mark the moment a red/green/lead-depart alert fires so the clip can be labelled later: loggerd keeps the segment of a userBookmark and
   selfdrived shows the bookmark alert, exactly like the bookmark button. msgq allows one userBookmark publisher and the UI layouts own it,
   so the alert is forwarded through the layout's PubMaster."""
-  if fired_e2e_alert(sm) == custom.CarControlSP.ClusterAlert.none:
-    return False
-  pm.send('userBookmark', messaging.new_message('userBookmark', valid=True))
-  return True
+  if fired_e2e_alert(sm) != custom.CarControlSP.ClusterAlert.none:
+    pm.send('userBookmark', messaging.new_message('userBookmark', valid=True))

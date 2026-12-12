@@ -15,6 +15,7 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
+from opendbc.sunnypilot.car.hyundai.tests import recorded
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
 
 EXPECTED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expected.json")
@@ -39,17 +40,16 @@ def replay_fixture(name: str) -> tuple[str, dict]:
 
 def _opendbc_replay_fixture(name: str) -> tuple[str, dict]:
   from opendbc.car.carlog import carlog
-  from opendbc.sunnypilot.car.hyundai.tests import recorded
   carlog.setLevel("ERROR")  # the parser's per-message timeouts while a window warms up: noise next to the diff
   return name, recorded.replay_all([name]).get(name, {})
 
 
 def compute(names: list[str], jobs: int) -> tuple[dict, dict]:
-  from opendbc.sunnypilot.car.hyundai.tests import recorded
   can_names = [n for n in names if recorded.applicable(n)]
   with ProcessPoolExecutor(jobs) as ex:
-    sp = {n: r for n, r in ex.map(replay_fixture, names) if r}
-    odbc = {n: r for n, r in ex.map(_opendbc_replay_fixture, can_names) if r}
+    sp_it, odbc_it = ex.map(replay_fixture, names), ex.map(_opendbc_replay_fixture, can_names)
+    sp = {n: r for n, r in sp_it if r}
+    odbc = {n: r for n, r in odbc_it if r}
   return sp, odbc
 
 
@@ -81,7 +81,6 @@ def main(argv=None) -> int:
   ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
   args = ap.parse_args(argv)
   os.environ.setdefault(fixtures.ENV, os.path.expanduser("~/workspace/comma/fixtures"))
-  from opendbc.sunnypilot.car.hyundai.tests import recorded
 
   t = time.monotonic()
   idx = fixtures.index()

@@ -20,7 +20,7 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 # The tunable thresholds are DriverProfile.red_light (driver_profile.py).
 STOP_SPEED_THRESHOLD = 1.0              # m/s, the model's planned speed at its horizon counts as stopped below this
 STOP_SPEED_RATIO = 0.25                 # ... and it must also be well below the current speed
-STOPPED_SPEED = 0.5                     # m/s, the car being below this re-arms the cue
+REARM_SPEED = 0.5                       # m/s, the car being below this re-arms the cue
 
 
 class OneShotCue:
@@ -29,9 +29,7 @@ class OneShotCue:
   def __init__(self, hold_time: float, rearm_time: float):
     self.hold_frames = round(hold_time / DT_MDL)
     self.rearm_frames = round(rearm_time / DT_MDL)
-    self.fired = False
-    self.hold_timer = 0
-    self.clear_timer = 0
+    self.reset()
 
   def reset(self) -> None:
     self.fired = False
@@ -44,18 +42,16 @@ class OneShotCue:
       self.hold_timer = self.hold_timer + 1 if condition else 0
       if self.hold_timer >= self.hold_frames:
         self.fired = True
-        self.hold_timer = 0
-        self.clear_timer = 0
         return True
     else:
       self.clear_timer = 0 if present else self.clear_timer + 1
-      if v_ego < STOPPED_SPEED or self.clear_timer >= self.rearm_frames:
+      if v_ego < REARM_SPEED or self.clear_timer >= self.rearm_frames:
         self.reset()
 
     return False
 
 
-def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_ego: float, lead_status: bool, lead_d_rel: float,
+def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_ego: float, lead_present: bool, lead_d_rel: float,
                         cfg: RedLight = DEFAULT_PROFILE.red_light) -> float | None:
   """The model's path ends (10 s horizon) at near-zero speed close ahead, and no lead vehicle explains that stop: the stop distance, else None."""
   if len(model_x) == 0 or len(model_x) != len(model_v):
@@ -66,7 +62,7 @@ def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_eg
   if not stops or stop_dist > cfg.stop_dist_max_m:
     return None
 
-  return None if lead_status and lead_d_rel < stop_dist + cfg.lead_stop_margin_m else stop_dist
+  return None if lead_present and lead_d_rel < stop_dist + cfg.lead_stop_margin_m else stop_dist
 
 
 # "Already stopping" (most logged cues came while the driver was easing in): a brake press in the last brake_recent_s with no gas since, the
@@ -98,8 +94,12 @@ class RedLightAlertHelper:
     self.red_light_alert = False
     self.since_brake = 1e3  # s
     self.since_gas = 1e3  # s
-    self.stop_ahead = False  # the model plans a stop no lead explains (also the BRAKE! cue's stop source, stop_cue.py)
-    self.stop_dist: float | None = None  # m, that stop's distance (also the wait-for-green map lookup's stop point)
+    self.stop_dist: float | None = None  # m, the model's stop no lead explains (also the wait-for-green map lookup's stop point)
+
+  @property
+  def stop_ahead(self) -> bool:
+    """The model plans a stop no lead explains (also the BRAKE! cue's stop source, stop_cue.py)."""
+    return self.stop_dist is not None
 
   def _read_params(self) -> None:
     if self.frame % int(PARAMS_UPDATE_PERIOD / DT_MDL) == 0:
@@ -121,11 +121,9 @@ class RedLightAlertHelper:
     self.since_brake = 0.0 if CS.brakePressed else self.since_brake + DT_MDL
     self.since_gas = 0.0 if CS.gasPressed else self.since_gas + DT_MDL
 
-    stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
-    self.stop_dist = stop_dist
-    self.stop_ahead = stop_dist is not None
+    self.stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
     long_active = self.openpilot_longitudinal and op_long_active(sm['carControl'])
-    return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
+    return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, self.stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
 
   def update(self, sm: messaging.SubMaster, events_sp: EventsSP) -> None:
     self._read_params()

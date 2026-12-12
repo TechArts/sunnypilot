@@ -1,7 +1,10 @@
 import unittest
 from types import SimpleNamespace
+from typing import cast
 
+from opendbc.can import CANPacker
 from opendbc.car import structs
+from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.ccnc import CcncCarController
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
@@ -20,8 +23,8 @@ class FakeCar(CcncCarController):
     CP_SP.flags = int(HyundaiFlagsSP.CCNC | HyundaiFlagsSP.CANFD_LFA_ALT_STEER)
     CcncCarController.__init__(self, CP, CP_SP)
     self.CP = CP
-    self.packer = FakePacker()
-    self.CAN = SimpleNamespace(CAM=2, ECAN=0)
+    self.packer = cast(CANPacker, FakePacker())
+    self.CAN = cast(CanBus, SimpleNamespace(CAM=2, ECAN=0))
     self.frame = 1
 
 

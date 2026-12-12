@@ -1,6 +1,7 @@
 """The pinned GV70 fixture replays (expected.json) as unittest cases: one per (fixture, replay); skipped without $GV70_FIXTURES.
 An expected value only changes through `python -m openpilot.selfdrive.test.gv70_fixtures.run --update`, so a behaviour change shows as a
 diff of expected.json in review."""
+from opendbc.sunnypilot.car.hyundai.tests import recorded
 from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
@@ -30,7 +31,6 @@ class TestGV70Fixtures(OpenpilotTestCase):
   def test_every_fixture_is_routed(self):
     """A new fixture whose name prefix no applicable() knows would silently get no replay. One whose pins all need what this environment
     lacks (replays.skip_reason: $GV70_SIGNALS, a clip) is routed elsewhere."""
-    from opendbc.sunnypilot.car.hyundai.tests import recorded
     unrouted = {n for n in fixtures.index() if not replays.applicable(n) and not recorded.applicable(n) and
                 not any(replays.skip_reason(n, r) is not None for r in EXPECTED.get(n, {}))}
     assert unrouted == STUDY_ONLY, f"route in replays.py / recorded.py, or add to STUDY_ONLY: {sorted(unrouted ^ STUDY_ONLY)}"

@@ -82,18 +82,18 @@ static uint32_t hyundai_canfd_get_checksum(const CANPacket_t *msg) {
 // (.disable_static_blocking on 0xCB) so the nudge can pass. The camera's 0x1A0 (SCC_CONTROL) keeps upstream's static block: nothing of the
 // longitudinal axis is handed back.
 //   LKA NUDGE: the camera's 0xCB (and the real MDPS 0xEA for the camera) pass only inside the "lane-keeping window", else openpilot's frames go. The
-//              forward hook sees no data, so the window is built from the camera's earlier frames (research/stock-lfa-ownership.md, routes 2d/2f/30):
+//              forward hook sees no data, so the window is built from the camera's earlier frames (recorded drives):
 //                camera 0x161 LFA_ICON has been 0 for >= HYUNDAI_CANFD_HB_LKA_ICON_SETTLE_US (the LFA on/off blink lasts <= 1.3 s, a visible or
 //                blinking icon closes the window at once), AND
 //                camera 0x12A LKA_SysIndReq == 3 (lane departure) within HYUNDAI_CANFD_HB_LKA_HOLD_US.
 //              LFA lane centering never matches: its icon is 1/2 (or the 3,0,3,0 blink), and the frames that precede the icon on an LFA start have
 //              0x12A LKA_SysIndReq 1/2. "Not steering": no accepted ACTIVE 0xCB from openpilot for >= HYUNDAI_CANFD_HB_OP_IDLE_US, whatever its
-//              permission (route 48 T23: cruise on, steering off by the LFA button; openpilot stopped sending for the nudge, the camera stayed
-//              blocked, and the car got no 0xCB for 0.85 s, EPS flag 0.53 s in). An accepted ACTIVE frame while the window is open is dropped and
+//              permission (cruise on, steering off by the LFA button: openpilot stopped sending for the nudge, the camera stayed blocked, and
+//              the car got no 0xCB for 0.85 s, EPS flag 0.53 s in). An accepted ACTIVE frame while the window is open is dropped and
 //              closes it: the camera's frame of that cycle went out, openpilot's next frame takes over. Openpilot's own 0xCB / 0xEA are rejected
 //              while the camera owns the slot (never two senders).
 // Which 0xCB / MDPS 0xEA sender the car (and the camera) get is an explicit owner, so two senders never meet on the bus whatever the order of the
-// frames and status messages (R1 on 3a8016aa: a status frame between the two senders, the 0.2 s boundary inside a cycle, the MDPS copy after the
+// frames and status messages (a status frame between the two senders, the 0.2 s boundary inside a cycle, the MDPS copy after the
 // real one). A switch happens only after the old sender's frame was dropped or did not come: OURS -> TO_CAM (our frame dropped) -> CAM (the camera's
 // next frame forwarded), or OURS -> CAM directly when none of our frames went out since the camera's last one (openpilot silent);
 // CAM -> TO_OURS (our frame dropped) -> OURS (the camera's next frame blocked). At most one cycle without a 0xCB at a switch, never two senders.
@@ -107,23 +107,16 @@ static const uint32_t HYUNDAI_CANFD_HB_LKA_STALE_US = 500000U;  // no camera 0x1
 // MDPS 0xEA to the camera: ours = openpilot's copy (TX bus 2), else the real one (forwarded 0 -> 2). True = it may pass
 static bool hyundai_canfd_handback_mdps_ok(bool ours) {
   const uint32_t HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US = 7000U;  // the real MDPS and our copy less than this apart = the same 10 ms cycle
-  const uint32_t now = safety_ts;
-  // expire both marks first: an old timestamp never looks recent again after the timer wraps (R1 v3)
-  if (safety.hyundai_canfd_hb_real_mdps_seen && (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_real_mdps_ts) >= HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US)) {
-    safety.hyundai_canfd_hb_real_mdps_seen = false;
-  }
-  if (safety.hyundai_canfd_hb_op_mdps_seen && (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_op_mdps_ts) >= HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US)) {
-    safety.hyundai_canfd_hb_op_mdps_seen = false;
-  }
-  const bool other_recent = ours ? safety.hyundai_canfd_hb_real_mdps_seen : safety.hyundai_canfd_hb_op_mdps_seen;
+  // expire both marks first (>= SAME_CYCLE expires)
+  const bool real_recent = hyundai_mark_live(&safety.hyundai_canfd_hb_real_mdps, HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US - 1U);
+  const bool op_recent = hyundai_mark_live(&safety.hyundai_canfd_hb_op_mdps, HYUNDAI_CANFD_HB_MDPS_SAME_CYCLE_US - 1U);
+  const bool other_recent = ours ? real_recent : op_recent;
   const bool owner = ours ? (safety.hyundai_canfd_hb_lat_state == HYUNDAI_CANFD_HB_LAT_OURS) : (safety.hyundai_canfd_hb_lat_state == HYUNDAI_CANFD_HB_LAT_CAM);
   const bool ok = owner && !other_recent;
   if (ok && ours) {
-    safety.hyundai_canfd_hb_op_mdps_seen = true;
-    safety.hyundai_canfd_hb_op_mdps_ts = now;
+    hyundai_mark_set(&safety.hyundai_canfd_hb_op_mdps);
   } else if (ok) {
-    safety.hyundai_canfd_hb_real_mdps_seen = true;
-    safety.hyundai_canfd_hb_real_mdps_ts = now;
+    hyundai_mark_set(&safety.hyundai_canfd_hb_real_mdps);
   } else {
   }
   return ok;
@@ -153,8 +146,7 @@ static void hyundai_canfd_handback_camera_lka(const CANPacket_t *msg) {
   } else if (msg->addr == 0x12AU) {
     const int ind = ((msg->data[4] >> 6) & 0x3U) | ((msg->data[5] & 0x1U) << 2);
     if (ind == 3) {
-      safety.hyundai_canfd_hb_cam_lka_seen = true;
-      safety.hyundai_canfd_hb_cam_lka_ts = now;
+      hyundai_mark_set(&safety.hyundai_canfd_hb_cam_lka);
     }
   } else {
   }
@@ -163,38 +155,34 @@ static void hyundai_canfd_handback_camera_lka(const CANPacket_t *msg) {
 // the camera's own lane-keeping nudge may steer: openpilot owns the axis but is not steering (no permission, or no accepted ACTIVE frame for
 // HYUNDAI_CANFD_HB_OP_IDLE_US), and the window is open
 static bool hyundai_canfd_handback_camera_lka_open(void) {
-  const uint32_t HYUNDAI_CANFD_HB_LKA_HOLD_US = 500000U;  // LKA_SysIndReq 3 is held this long (longest gap in 2d/2f/30: 0.33 s)
+  const uint32_t HYUNDAI_CANFD_HB_LKA_HOLD_US = 500000U;  // LKA_SysIndReq 3 is held this long (longest gap in recorded drives: 0.33 s)
   const uint32_t HYUNDAI_CANFD_HB_OP_IDLE_US = 200000U;   // openpilot sent no accepted ACTIVE 0xCB for this long = it is not steering
   const uint32_t now = safety_ts;
-  if (safety.hyundai_canfd_hb_op_steer_seen && (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_op_steer_ts) >= HYUNDAI_CANFD_HB_OP_IDLE_US)) {
-    safety.hyundai_canfd_hb_op_steer_seen = false;  // expired
-  }
+  const bool op_steer_recent = hyundai_mark_live(&safety.hyundai_canfd_hb_op_steer, HYUNDAI_CANFD_HB_OP_IDLE_US - 1U);  // >= IDLE expires
   if (safety.hyundai_canfd_hb_cam_icon_zero && (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_cam_icon_ts) > HYUNDAI_CANFD_HB_LKA_STALE_US)) {
     safety.hyundai_canfd_hb_cam_icon_zero = false;  // no camera 0x161 for that long: the icon state and its settle time are gone
     safety.hyundai_canfd_hb_cam_icon_settled = false;
   }
-  if (safety.hyundai_canfd_hb_cam_lka_seen && (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_cam_lka_ts) > HYUNDAI_CANFD_HB_LKA_HOLD_US)) {
-    safety.hyundai_canfd_hb_cam_lka_seen = false;  // the lane-departure hold is over
-  }
-  const bool op_steering = (safety.controls_allowed || safety.controls_allowed_lateral) && safety.hyundai_canfd_hb_op_steer_seen;
-  return !op_steering && safety.hyundai_canfd_hb_cam_icon_zero && safety.hyundai_canfd_hb_cam_icon_settled && safety.hyundai_canfd_hb_cam_lka_seen;
+  const bool lka_recent = hyundai_mark_live(&safety.hyundai_canfd_hb_cam_lka, HYUNDAI_CANFD_HB_LKA_HOLD_US);  // the lane-departure hold
+  const bool op_steering = (safety.controls_allowed || safety.controls_allowed_lateral) && op_steer_recent;
+  return !op_steering && safety.hyundai_canfd_hb_cam_icon_zero && safety.hyundai_canfd_hb_cam_icon_settled && lka_recent;
 }
 
 static void hyundai_canfd_handback_lat_to_ours(void) {
   if (safety.hyundai_canfd_hb_lat_state != HYUNDAI_CANFD_HB_LAT_OURS) {
     safety.hyundai_canfd_hb_lat_state = HYUNDAI_CANFD_HB_LAT_OURS;
     safety.hyundai_canfd_hb_ours_hold = true;
-    safety.hyundai_canfd_hb_ours_since_ts = safety_ts;
+    safety.hyundai_canfd_hb_lat_ts = safety_ts;
   }
 }
 
 // the camera may take the slot from openpilot's frame (which is then dropped): its window is open and the slot has been openpilot's for at least
-// HYUNDAI_CANFD_HB_LAT_HOLD_US. Taking it while openpilot is silent drops nothing and needs no hold (R1 v3: else up to 30 ms without 0xCB)
+// HYUNDAI_CANFD_HB_LAT_HOLD_US. Taking it while openpilot is silent drops nothing and needs no hold (else up to 30 ms without 0xCB)
 static bool hyundai_canfd_handback_cam_may_take(bool eligible) {
   // after the slot came back to openpilot, no switch to the camera for this long: two switches in a row would drop two frames in a row
-  // (fuzz: the nudge hold ends and a new nudge frame arrives within one cycle)
+  // (the nudge hold ends and a new nudge frame arrives within one cycle)
   const uint32_t HYUNDAI_CANFD_HB_LAT_HOLD_US = 20000U;
-  if (safety.hyundai_canfd_hb_ours_hold && (safety_get_ts_elapsed(safety_ts, safety.hyundai_canfd_hb_ours_since_ts) >= HYUNDAI_CANFD_HB_LAT_HOLD_US)) {
+  if (safety.hyundai_canfd_hb_ours_hold && (safety_get_ts_elapsed(safety_ts, safety.hyundai_canfd_hb_lat_ts) >= HYUNDAI_CANFD_HB_LAT_HOLD_US)) {
     safety.hyundai_canfd_hb_ours_hold = false;  // expired: an old timestamp never looks recent again after the timer wraps
   }
   return eligible && !safety.hyundai_canfd_hb_ours_hold;
@@ -208,21 +196,21 @@ static bool hyundai_canfd_handback_lat_tx_ok(bool eligible) {
   if (safety.hyundai_canfd_hb_lat_state == HYUNDAI_CANFD_HB_LAT_OURS) {
     if (hyundai_canfd_handback_cam_may_take(eligible)) {
       safety.hyundai_canfd_hb_lat_state = HYUNDAI_CANFD_HB_LAT_TO_CAM;  // the camera's nudge: our frame is the one dropped at the switch
-      safety.hyundai_canfd_hb_lat_state_ts = now;
+      safety.hyundai_canfd_hb_lat_ts = now;
     } else {
       ok = true;
     }
   } else if (safety.hyundai_canfd_hb_lat_state == HYUNDAI_CANFD_HB_LAT_CAM) {
-    if (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_cam_cb_ts) > HYUNDAI_CANFD_HB_LAT_SWITCH_US) {
+    if (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_lat_ts) > HYUNDAI_CANFD_HB_LAT_SWITCH_US) {
       hyundai_canfd_handback_lat_to_ours();  // the camera stopped sending
       ok = true;
     } else if (!eligible) {
       safety.hyundai_canfd_hb_lat_state = HYUNDAI_CANFD_HB_LAT_TO_OURS;  // openpilot steers (or the window closed): ours is the frame dropped at the switch
-      safety.hyundai_canfd_hb_lat_state_ts = now;
+      safety.hyundai_canfd_hb_lat_ts = now;
     } else {
     }
   } else {  // TO_CAM, TO_OURS: waiting for the camera's frame; it did not come
-    if (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_lat_state_ts) > HYUNDAI_CANFD_HB_LAT_SWITCH_US) {
+    if (safety_get_ts_elapsed(now, safety.hyundai_canfd_hb_lat_ts) > HYUNDAI_CANFD_HB_LAT_SWITCH_US) {
       hyundai_canfd_handback_lat_to_ours();
       ok = true;
     }
@@ -246,7 +234,7 @@ static bool hyundai_canfd_handback_lat_fwd_ok(void) {
   safety.hyundai_canfd_hb_op_cb_since_cam = false;
   if (ok) {
     safety.hyundai_canfd_hb_lat_state = HYUNDAI_CANFD_HB_LAT_CAM;
-    safety.hyundai_canfd_hb_cam_cb_ts = now;
+    safety.hyundai_canfd_hb_lat_ts = now;
   } else {
     hyundai_canfd_handback_lat_to_ours();  // TO_OURS ends here: this camera frame is the one dropped at the switch
   }
@@ -298,8 +286,8 @@ static void hyundai_canfd_rx_hook(const CANPacket_t *msg) {
   // brake press
   if (msg_matches(msg, 0x175U, pt_bus)) {
     safety.brake_pressed = GET_BIT(msg, 81U);
-    if (safety.brake_pressed && safety_setup.hyundai_long_main_button_engage) {
-      hyundai_common_cancel_resume_disarm();  // a brake press during a pause-key hold cancels the resume, also when released again before the key
+    if (safety.brake_pressed) {
+      safety.hyundai_cancel_resume_armed = false;  // a brake press during a pause-key hold cancels the resume, also when released again before the key
     }
   }
 
@@ -428,10 +416,9 @@ static bool hyundai_canfd_tx_hook(const CANPacket_t *msg) {
         // one 0xCB sender (see HYUNDAI_CANFD_HB_LAT_*): openpilot's frames (also inactive) while it owns lateral, the camera's lane-departure nudge
         // while openpilot is not steering. An accepted ACTIVE frame (with permission) marks openpilot as steering: the window closes, and if the
         // camera owns the slot this frame is the one dropped at the switch. Never two senders; at most one cycle without a frame at a switch
-        // (route 48: 0.85 s without a frame, the EPS flagged 0.53 s in)
-        if (tx && steer_angle_req && (safety.controls_allowed || safety.controls_allowed_lateral)) {
-          safety.hyundai_canfd_hb_op_steer_seen = true;
-          safety.hyundai_canfd_hb_op_steer_ts = safety_ts;
+        // (0.85 s without a frame made the EPS flag a fault 0.53 s in)
+        if (tx && steer_angle_req) {  // tx: steer_angle_cmd_checks_vm already rejected an ACTIVE frame without permission
+          hyundai_mark_set(&safety.hyundai_canfd_hb_op_steer);
         }
         if (!hyundai_canfd_handback_lat_tx_ok(hyundai_canfd_handback_camera_lka_open())) {
           tx = false;
@@ -518,8 +505,7 @@ static bool hyundai_canfd_fwd_hook(int bus_num, int addr) {
       // the real MDPS reaches the camera until openpilot sends its own copy, then only while the camera's 0xCB steers
       if (!safety.hyundai_canfd_mdps_tx) {
         // passes without an owner decision, but counts as the camera's MDPS of this cycle: our first copy must not follow it within the same cycle
-        safety.hyundai_canfd_hb_real_mdps_seen = true;
-        safety.hyundai_canfd_hb_real_mdps_ts = safety_ts;
+        hyundai_mark_set(&safety.hyundai_canfd_hb_real_mdps);
       } else {
         block = !hyundai_canfd_handback_mdps_ok(false);
       }

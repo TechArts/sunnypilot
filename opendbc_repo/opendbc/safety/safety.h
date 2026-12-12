@@ -279,24 +279,21 @@ static void tick_copy(void) {
   uint32_t ts = safety_ts;
   for (int i=0; i < safety_setup.current_safety_config.rx_checks_len; i++) {
     RxStatus *status = &safety.rx_status[i];
+    uint32_t elapsed_time = safety_get_ts_elapsed(ts, status->last_timestamp);
+    // lagging after 1s, at least 10 missed messages since RX checks are >= 10Hz (see TestSafetyConfigs)
+    // 2s of lag is worst case, since the function is called at 1Hz
     const CanMsgCheck *msg_check = &safety_setup.current_safety_config.rx_checks[i].msg[status->index];
-    if (msg_check->optional) {
-      status->lagging = false;  // read in the rx hook only; the hook's own staleness rules apply
-    } else {
-      uint32_t elapsed_time = safety_get_ts_elapsed(ts, status->last_timestamp);
-      // lagging after 1s, at least 10 missed messages since RX checks are >= 10Hz (see TestSafetyConfigs)
-      // 2s of lag is worst case, since the function is called at 1Hz
-      uint32_t lag_threshold = 1000000U;
-      if (msg_check->ignore_frequency_check) {
-        // 10 missed messages, over 1s since flagged checks are below 10Hz (see TestSafetyConfigs)
-        lag_threshold = 10U * (1000000U / msg_check->frequency);
-      }
-      status->lagging = elapsed_time > lag_threshold;
-      if (status->lagging || !is_msg_valid(i)) {
-        rx_checks_invalid = true;
-        exit_controls();
-        mads_exit_controls(MADS_DISENGAGE_REASON_LAG);
-      }
+    uint32_t lag_threshold = 1000000U;
+    if (msg_check->ignore_frequency_check) {
+      // 10 missed messages, over 1s since flagged checks are below 10Hz (see TestSafetyConfigs)
+      lag_threshold = 10U * (1000000U / msg_check->frequency);
+    }
+    // sunnypilot: an optional message is only read in the rx hook, whose own staleness rules apply
+    status->lagging = !msg_check->optional && (elapsed_time > lag_threshold);
+    if (!msg_check->optional && (status->lagging || !is_msg_valid(i))) {
+      rx_checks_invalid = true;
+      exit_controls();
+      mads_exit_controls(MADS_DISENGAGE_REASON_LAG);
     }
   }
 

@@ -8,10 +8,10 @@ from opendbc.car.structs import car
 from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.selfdrive.car.cruise import VCruiseHelper, V_CRUISE_INITIAL, V_CRUISE_MAX, V_CRUISE_UNSET
+from openpilot.selfdrive.car.cruise import V_CRUISE_INITIAL, V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.selfdrive.selfdrived.events import Events, EventName
 from openpilot.selfdrive.selfdrived.state import StateMachine
-from openpilot.sunnypilot.selfdrive.car.main_button_engage import resume_blocked
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import ENGAGE_BUTTONS, MainButtonVCruiseHelper, resume_blocked
 from openpilot.sunnypilot.selfdrive.car.pause_resume import PauseResumeKey
 
 ButtonEvent = car.CarState.ButtonEvent
@@ -20,7 +20,6 @@ State = log.SelfdriveState.OpenpilotState
 
 MAIN_BUTTON_ENGAGE = int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE)
 MIN_MPH_KPH = int(round(20 * CV.MPH_TO_KPH))
-ENGAGE_BUTTONS = (ButtonType.mainCruise, ButtonType.setCruise, ButtonType.decelCruise, ButtonType.accelCruise)
 
 
 def make_cp(brand="hyundai", sp_param=MAIN_BUTTON_ENGAGE):
@@ -28,7 +27,7 @@ def make_cp(brand="hyundai", sp_param=MAIN_BUTTON_ENGAGE):
 
 
 def make_helper(brand="hyundai", sp_param=MAIN_BUTTON_ENGAGE):
-  return VCruiseHelper(*make_cp(brand, sp_param))
+  return MainButtonVCruiseHelper(*make_cp(brand, sp_param))
 
 
 def cs(v_ego_kph=0., events=(), available=True):
@@ -119,7 +118,7 @@ class Drive:
 
   def __init__(self, enable_delay=0, sp_param=MAIN_BUTTON_ENGAGE):
     self.CP, self.CP_SP = make_cp(sp_param=sp_param)
-    self.helper = VCruiseHelper(self.CP, self.CP_SP)
+    self.helper = MainButtonVCruiseHelper(self.CP, self.CP_SP)
     self.key = PauseResumeKey(self.CP, self.CP_SP)
     self.sm = StateMachine()
     self.enable_delay = enable_delay

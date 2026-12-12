@@ -1,4 +1,4 @@
-"""Scores a build on the scenario database: every scenario's expectations replayed through this checkout's code (test_scenarios.check),
+"""Scores a build on the scenario database: every scenario's expectations replayed through this checkout's code (testing.check),
 summed per kind, saved as one JSON per run and compared with the previous run of the same label. Use it to rank branches and experiments
 on the same test set: pass --scenarios to load the database from another checkout (the newest one), so an older branch is scored on the
 same scenarios as the newest.
@@ -24,7 +24,7 @@ import time
 from collections import defaultdict
 
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
-from openpilot.selfdrive.test.gv70_fixtures.test_scenarios import check
+from openpilot.selfdrive.test.gv70_fixtures.testing import check
 
 OUT = os.path.expanduser("~/workspace/comma/out/scores")
 

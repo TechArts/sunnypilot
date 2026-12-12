@@ -11,7 +11,6 @@ from openpilot.cereal import custom
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import OneShotCue
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MAP_SIGN_MIN_M, StopCueHelper, brake_now_needed,
                                                                   map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
@@ -61,46 +60,6 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
     self.assertTrue(stop_sign_not_slowing(True, True, V, 0.0, False, sign_m=None))
 
 
-class TestStopSignLatch(OpenpilotTestCase):
-  def test_fires_after_hold_time_only(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    self.assertFalse(any(cue.step(True, True, V) for _ in range(frames(CFG.stop_sign_hold_s) - 1)))
-    self.assertTrue(cue.step(True, True, V))
-
-  def test_once_per_sign(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    self.assertEqual(sum(cue.step(True, True, V) for _ in range(frames(9.0))), 1)
-
-  def test_flag_flicker_does_not_refire(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    for _ in range(frames(CFG.stop_sign_hold_s)):
-      cue.step(True, True, V)
-    # the flag drops for 1 s and returns: still the same sign
-    self.assertFalse(any(cue.step(False, False, V) for _ in range(frames(1.0))))
-    self.assertFalse(any(cue.step(True, True, V) for _ in range(frames(2.0))))
-
-  def test_rearms_after_flag_clear(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    for _ in range(frames(CFG.stop_sign_hold_s)):
-      cue.step(True, True, V)
-    for _ in range(frames(CFG.stop_sign_rearm_clear_s)):
-      cue.step(False, False, V)
-    self.assertEqual(sum(cue.step(True, True, V) for _ in range(frames(CFG.stop_sign_hold_s))), 1)
-
-  def test_rearms_when_car_stops(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    for _ in range(frames(CFG.stop_sign_hold_s)):
-      cue.step(True, True, V)
-    cue.step(True, True, 0.0)
-    self.assertFalse(cue.fired)
-
-  def test_driver_slowing_resets_hold(self):
-    cue = OneShotCue(CFG.stop_sign_hold_s, CFG.stop_sign_rearm_clear_s)
-    for _ in range(5):
-      self.assertFalse(any(cue.step(True, True, V) for _ in range(frames(CFG.stop_sign_hold_s) - 1)))
-      self.assertFalse(cue.step(False, True, V))
-
-
 class TestBrakeNowNeeded(OpenpilotTestCase):
   def args(self, **kw):
     a = dict(long_active=True, v_ego=BRAKE_NOW_MIN_SPEED_MS + 1.0, model_accel=CFG.brake_now_accel_mps2 - 0.5, brake_pressed=False,
@@ -123,11 +82,6 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
     self.assertFalse(brake_now_needed(**self.args(model_accel=CFG.brake_now_accel_mps2 + 0.1)))
     self.assertFalse(brake_now_needed(**self.args(brake_pressed=True)))
 
-  def test_debounce_and_once(self):
-    cue = OneShotCue(CFG.brake_now_hold_s, CFG.brake_now_rearm_clear_s)
-    self.assertFalse(any(cue.step(True, True, 15.0) for _ in range(frames(CFG.brake_now_hold_s) - 1)))
-    self.assertTrue(cue.step(True, True, 15.0))
-    self.assertFalse(any(cue.step(True, True, 15.0) for _ in range(frames(5.0))))
 
 
 class TestUpdateReadsRealSchema(OpenpilotTestCase):

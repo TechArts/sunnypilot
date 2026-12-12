@@ -14,14 +14,13 @@ from types import SimpleNamespace
 import numpy as np
 
 import openpilot.cereal.messaging as messaging
-from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import cruise_gain as cg
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
+from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm, radar_lead
 from openpilot.sunnypilot.selfdrive.controls.lib import stop_cue as sc
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (AHEAD_MAX_M, AHEAD_MIN_M, GO_SIDE_DECEL, INVALID, LIGHT, LINE_MARGIN_M,
@@ -112,16 +111,6 @@ def model_msg(v, accel=0.0, stop_m=None, lead=None):
   else:
     fill_model_leads(model, 1.0, *lead)
   return model
-
-
-def radar_lead(d_rel=0.0, v_lead=0.0, a_lead=0.0, present=False):
-  ld = log.RadarState.LeadData.new_message()
-  ld.present = present
-  ld.dRel, ld.vLead, ld.vLeadK, ld.aLeadK, ld.vRel = float(d_rel), float(v_lead), float(v_lead), float(a_lead), 0.0
-  ld.modelProb = 1.0 if present else 0.0
-  ld.aLeadTau = 1.5
-  ld.radar = present
-  return ld
 
 
 def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=None, driver_brake=None, x0=0.0):

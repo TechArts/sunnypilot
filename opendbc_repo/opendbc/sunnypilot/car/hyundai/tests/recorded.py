@@ -15,7 +15,12 @@ import hashlib
 import json
 import os
 from dataclasses import dataclass, field
+from typing import Any
 
+from opendbc.can.dbc import DBC
+from opendbc.can.packer import set_value
+from opendbc.car import CanData
+from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.hyundai.tests import gv70
 from opendbc.car.hyundai.tests.gv70 import DBC_NAME
 
@@ -26,9 +31,6 @@ RUN_GAP = 0.045  # s: our short MAIN goes out on even frames only (and old build
 PRESS_RUN_WINDOW = 1.0  # s after a long MAIN's release: a short MAIN run later than this is not this press's
 NAV_MATCH = 1e-3  # m/s
 NAV_WARMUP = 1.0  # s: HU_Navi_ISLW_PE is not yet received at the window start (the logged value is the old run's)
-
-# fixtures with can: true that the current code cannot replay, with the reason
-UNREPLAYABLE: dict[str, str] = {}
 
 _MESSAGES: dict[str, list] = {}
 _TRACES: dict[tuple, "Trace"] = {}
@@ -106,7 +108,7 @@ def skip_reason() -> str | None:
 
 def applicable(name) -> list[str]:
   entry = index().get(name, {})
-  if not entry.get("can") or name in UNREPLAYABLE:
+  if not entry.get("can"):
     return []
   if name.startswith("mainlong_"):
     return ["long_main", "buttons"]
@@ -121,22 +123,9 @@ def applicable(name) -> list[str]:
 
 # --- decoding ----------------------------------------------------------------------------------------------------------------------------
 
-_SIGS: dict[int, dict] = {}
-
-
 def decode(addr: int, dat: bytes, names) -> dict[str, int]:
-  """Raw values of little-endian DBC signals (all the ones used here are)."""
-  if addr not in _SIGS:
-    from opendbc.can.dbc import DBC
-    _SIGS[addr] = DBC(DBC_NAME).addr_to_msg[addr].sigs
-  sigs = _SIGS[addr]
-  raw = int.from_bytes(dat, "little")
-  out = {}
-  for n in names:
-    s = sigs[n]
-    assert s.is_little_endian
-    out[n] = (raw >> s.start_bit) & ((1 << s.size) - 1)
-  return out
+  sigs = DBC(DBC_NAME).addr_to_msg[addr].sigs
+  return {n: sigs[n].get_raw_value(dat) for n in names}
 
 
 # --- the replay --------------------------------------------------------------------------------------------------------------------------
@@ -166,8 +155,8 @@ class ApplyStep:
 
 @dataclass
 class Trace:
-  cp: object = None
-  cp_sp: object = None
+  cp: Any = None
+  cp_sp: Any = None
   can: list[CanStep] = field(default_factory=list)
   apply: list[ApplyStep] = field(default_factory=list)
   logged_buttons: list = field(default_factory=list)  # [(t, type name, pressed)] from carState.buttonEvents
@@ -193,13 +182,11 @@ def make_interface(name):
 
 def _camera_main_on(frame):
   """The camera's SCC_CONTROL frame with MainMode_ACC set (checksum recomputed)."""
-  from opendbc.can.dbc import DBC
-  from opendbc.can.packer import set_value
-  from opendbc.car import CanData
   sigs = DBC(DBC_NAME).addr_to_msg[SCC_CONTROL].sigs
   dat = bytearray(frame.dat)
   set_value(dat, sigs["MainMode_ACC"], 1)
   ck = sigs["CHECKSUM"]
+  assert ck.calc_checksum is not None
   set_value(dat, ck, ck.calc_checksum(SCC_CONTROL, ck, dat))
   return CanData(frame.address, bytes(dat), frame.src)
 
@@ -210,7 +197,6 @@ def trace(name, camera_main_from: float | None = None) -> Trace:
   key = (name, camera_main_from)
   if key in _TRACES:
     return _TRACES[key]
-  from opendbc.car import CanData
   msgs = messages(name)
   base = t0(name)
   cp, cp_sp, CI = make_interface(name)
@@ -226,7 +212,7 @@ def trace(name, camera_main_from: float | None = None) -> Trace:
         frames = [_camera_main_on(f) if f.address == SCC_CONTROL and f.src == 2 else f for f in frames]
       out, out_sp = CI.update([(m.logMonoTime, frames)])
       nav = out_sp.navSpeedLimit
-      tr.can.append(CanStep(t, bool(CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN", 0)), bool(CS.main_cruise_enabled),
+      tr.can.append(CanStep(t, bool(out_sp.mainCruiseLong), bool(CS.main_cruise_enabled),
                             bool(CS.speed_limiter_request), bool(CS.speed_limiter_on),
                             [(str(be.type), bool(be.pressed)) for be in out.buttonEvents], nav))
     elif w == "carControlSP":
@@ -256,13 +242,12 @@ def trace(name, camera_main_from: float | None = None) -> Trace:
 
 # --- structured results (used by the lines and by the named tests) -----------------------------------------------------------------------
 
-def edges(steps, key):
-  """[(t, value)] at every change of key(step), first step included (its value is the state at the window start)."""
+def edges(pairs):
+  """[(t, v)] at every change of v, first included (its value is the state at the window start)."""
   out, prev = [], object()
-  for s in steps:
-    v = key(s)
+  for t, v in pairs:
     if v != prev:
-      out.append((s.t, v))
+      out.append((t, v))
       prev = v
   return out
 
@@ -279,10 +264,14 @@ def presses(events):
   return sorted(out, key=lambda p: p[1])
 
 
+def held_spans(pairs):
+  """[(t_down, t_up or None)] of a [(t, held)] series."""
+  return [(a, b) for _, a, b in presses([(t, "", v) for t, v in edges(pairs)[1:]])]
+
+
 def long_main_presses(tr):
   """[(t_down, t_up)] of the car's long MAIN (NORMAL_CRUISE_MAIN_BTN) as the current CarState decodes it."""
-  ev = [(t, "mainLong", v) for t, v in edges(tr.can, lambda s: s.long_main)[1:]]
-  return [(a, b) for _, a, b in presses(ev)]
+  return held_spans((s.t, s.long_main) for s in tr.can)
 
 
 def short_main_runs(tr):
@@ -328,7 +317,7 @@ def camera_main_rise(tr, t_from, t_to):
 
 def _bool_edges(steps, key):
   """Changes of a flag; the window start only when the flag is already set there."""
-  e = edges(steps, key)
+  e = edges((s.t, key(s)) for s in steps)
   return e[1:] if e and not e[0][1] else e
 
 
@@ -383,22 +372,13 @@ def button_pairs(tr):
   now = presses([(s.t, typ, p) for s in tr.can for typ, p in s.button_events])
   now += [("mainLong", a, b) for a, b in long_main_presses(tr)]
   logged = presses(tr.logged_buttons)
-  logged += [("mainLong", a, b) for _, a, b in presses([(t, "mainLong", v) for t, v in edges_list(tr.logged_long_main)[1:]])]
+  logged += [("mainLong", a, b) for a, b in held_spans(tr.logged_long_main)]
   out = []
   for typ, a, b in sorted(now, key=lambda p: p[1]):
     overlapping = [p for p in logged if p[1] <= (b if b is not None else a) + 0.05 and (p[2] is None or p[2] >= a - 0.05)
                    and (p[0] == "mainLong") == (typ == "mainLong")]
     match = next((p for p in overlapping if p[0] == typ), overlapping[0] if overlapping else None)
     out.append((typ, (a, b), match))
-  return out
-
-
-def edges_list(pairs):
-  out, prev = [], object()
-  for t, v in pairs:
-    if v != prev:
-      out.append((t, v))
-      prev = v
   return out
 
 
@@ -414,7 +394,6 @@ def buttons(name) -> list[str]:
 
 
 def nav_limit(name) -> list[str]:
-  from opendbc.car.common.conversions import Conversions as CV
   tr = trace(name)
   lines, prev = [], None
   for s in tr.can:

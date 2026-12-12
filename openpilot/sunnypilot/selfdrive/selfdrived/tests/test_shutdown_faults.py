@@ -2,7 +2,7 @@ from openpilot.cereal import log, messaging
 from opendbc.car.structs import car
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.selfdrived.events import Events
-from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter
+from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
 
 Gear = car.CarState.GearShifter
 EventName = log.OnroadEvent.EventName

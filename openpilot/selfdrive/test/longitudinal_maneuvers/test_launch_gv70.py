@@ -51,9 +51,9 @@ def run(scenario, delivery, lag, duration=25.0, v_cruise=36.0):
                    cruise_values=[v_cruise] * len(bps), use_long_control=True, model_lead_now=True, actuator_delivery=delivery,
                    actuator_lag=lag)
   m.evaluate()
-  gaps, vs, reqs, ts = m.x_lead[1:len(m.t)] - m.x_ego[1:], m.v_ego[1:], m.a_req[1:], m.t[1:]
+  gaps, vs, ts = m.x_lead[1:len(m.t)] - m.x_ego[1:], m.v_ego[1:], m.t[1:]
   fast = np.where(vs >= 3.0)[0]
-  return {'min': float(gaps.min()), 'end': float(gaps[-1]), 'maxreq': float(reqs.max()), 'v_max': float(vs.max()),
+  return {'min': float(gaps.min()), 'end': float(gaps[-1]),
           't3': float(ts[fast[0]] - ts[0]) if len(fast) else float('nan')}
 
 

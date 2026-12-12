@@ -72,7 +72,7 @@ def _units(v: float, u: Units) -> int | None:
   return int(round(v / u.to_ms)) if v > 0. else None
 
 
-def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v_ego: int, u: Units,
+def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v: int, u: Units,
          reading: int | None = None, held: int | None = None) -> tuple[int | None, bool, bool]:
   """One frame's (limit, from_map, school_zone) in display units, before persistence. school_zone: the car's value is a school zone's
   conditional limit, which the caller replaces with the street's own limit. reading: the dash value when it is a sign the camera read
@@ -84,7 +84,7 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
   # school zone: the car's school-zone limit with a School Crossing sign, or below a much higher OSM at city speed (at freeway speed that is a
   # ramp snap); never under a freeway-class OSM or below school_min (a ramp's nav 20 under OSM 65 is a ramp)
   low = u.school_min <= car <= u.school_max and (osm is None or osm < u.freeway)
-  if low and (school_sign or (not camera_confirmed and osm is not None and osm >= u.school_base_min and v_ego <= u.fast)):
+  if low and (school_sign or (not camera_confirmed and osm is not None and osm >= u.school_base_min and v <= u.fast)):
     return car, False, True
   if camera_confirmed:
     return dash, False, False  # the camera's sign, confirmed by OSM
@@ -92,7 +92,7 @@ def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, 
     return reading, False, False  # the nav alone against the camera's reading in force: no OSM to break the tie, so the limit stays
   if osm is None or car == osm:
     return car, False, False
-  if car <= osm - u.disagree and v_ego > u.fast:
+  if car <= osm - u.disagree and v > u.fast:
     return osm, True, False  # the nav snapped to a ramp or a frontage road
   return car, False, False
 
@@ -183,7 +183,7 @@ class SpeedLimitVote:
       self.reading = d
     self.dash_last = d
     cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY, v, u, self.reading, self.applied)
-    low = self._limit_ahead(car, o, _units(ahead, u), ahead_dist, v_ego, u)
+    ahead_u = self._limit_ahead(car, o, _units(ahead, u), ahead_dist, v_ego, u)
 
     if not school:
       self.zone_base = None
@@ -199,8 +199,8 @@ class SpeedLimitVote:
       else:
         cand, from_map = self.applied, self.applied_from_map
 
-    if low is not None and cand is not None and cand > low:
-      cand, from_map = low, True
+    if ahead_u is not None and cand is not None and cand > ahead_u:
+      cand, from_map = ahead_u, True
 
     if cand is None or cand == self.applied:
       self.pending, self.pending_time = None, 0.
@@ -212,7 +212,7 @@ class SpeedLimitVote:
         hold = 0.
       elif cand > self.applied:
         hold = RAISE_HOLD
-      elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and (n if n is not None else d) == cand):
+      elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and car == cand):
         # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
         # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap
         hold = BIG_DROP_CAR_HOLD if d == n == cand and v <= self.applied - u.big_drop else BIG_DROP_HOLD

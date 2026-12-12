@@ -15,7 +15,7 @@ from openpilot.common.parameterized import parameterized
 
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_HOLD, BIG_DROP_CAR_HOLD,
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD,
                                                                          DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, SCHOOL_DROP_MEMORY,
                                                                          SCHOOL_SIGN_MEMORY)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
@@ -84,35 +84,6 @@ class TestVotePersistence(unittest.TestCase):
     run(v, 1, 45, 45, 45, 40)
     assert run(v, 1.5, 55, 55, 55, 45)[0] == 45
     assert run(v, 0.6, 55, 55, 55, 45)[0] == 55
-
-  def test_short_ramp_snap_never_applies(self):
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, None, 62)  # OSM missing: the vote has only the car
-    assert run(v, 3.1, 40, 40, None, 62)[0] == 65  # a 25 mph drop at 62 mph with one source must hold 10 s (the dash shows the nav's limit)
-    assert run(v, 1, 65, 65, None, 62)[0] == 65
-    run(v, 1, 65, 65, None, 62)
-    assert run(v, 3.1, 65, 40, None, 62)[0] == 65  # the nav's 40 at 62 mph, the dash still 65 (route 84 47:51)
-    run(v, 1, 65, 65, None, 62)
-    assert run(v, 3.1, 40, None, None, 62)[0] == 65  # the dash alone
-
-  def test_big_drop_the_dash_and_nav_agree_on_after_slowing_applies_after_its_short_hold(self):
-    # b3 19:12, an off-ramp at 46 mph: the dash and nav 30, no OSM; the 65 stayed 10 s
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, None, 51)
-    assert run(v, BIG_DROP_CAR_HOLD - 0.1, 30, 30, None, 46)[0] == 65
-    assert run(v, 0.2, 30, 30, None, 46)[0] == 30
-    # route 84 51:25, Orange Fwy: 40/40 with OSM invalid at 55 mph is no slower than 65 - 15: the 10 s hold
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, None, 62)
-    assert run(v, 3.1, 40, 40, None, 55)[0] == 65
-
-  def test_big_drop_applies_after_its_hold_or_when_both_maps_agree(self):
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, None, 62)
-    assert run(v, BIG_DROP_HOLD + 0.1, 40, 40, None, 50)[0] == 40
-    v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 65, 65, 65, 62)
-    assert run(v, 1.1, 40, 40, 40, 55)[0] == 40  # leaving the freeway: the maps agree
 
   def test_school_zone_keeps_the_street_limit(self):
     v = SpeedLimitVote(DT_MDL)

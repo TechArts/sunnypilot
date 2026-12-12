@@ -11,8 +11,7 @@ a missing or empty DriverProfile drives exactly as the constants did.
 - Read once per drive: card, selfdrived, plannerd and the UI's onroad start call load(); nothing re-reads it while onroad. Only card reports
   (logs the problems and sets or clears the offroad alert); the others load with report=False.
 - The device loader never raises and works per key: wrong type -> the default, out of range -> clamped, unknown key -> ignored, an unknown
-  schema_version -> all defaults. Each of these logs one warning and the offroad alert Offroad_DriverProfileInvalid lists them. Keys a
-  build removed (REMOVED_KEYS) are ignored without a warning, so a saved profile that still has them loads clean.
+  schema_version -> all defaults. Each of these logs one warning and the offroad alert Offroad_DriverProfileInvalid lists them.
 - parse(strict=True) is the notes tool's check: the same rules, but every problem is an error and nothing is clamped.
 - Nothing here reaches the panda or opendbc: no key sets, clears or depends on a safetyParam bit. Hard limits stay constants next to their
   feature (LEAD_URGENT_DECEL and lead_needs_more(), the ACCEL_MIN clip, Genesis mode's Park / standstill / not-engaged conditions, the EPS
@@ -173,9 +172,6 @@ class DriverProfile:
 
 DEFAULT_PROFILE = DriverProfile()
 SECTIONS: dict[str, Any] = {f.name: f.type for f in dataclasses.fields(DriverProfile)}  # section name -> its dataclass
-# keys older builds read: accepted in a saved profile and ignored (the clock-based school-zone rule and the gas-resume decel window are gone)
-REMOVED_KEYS: dict[str, frozenset[str]] = {"speed_limit": frozenset({"time_zone", "school_days", "school_hours", "non_school_dates"}),
-                                           "gas_resume": frozenset({"decel_time_s", "max_decel_mps2"})}
 
 
 def _show(v: Any) -> str:
@@ -259,9 +255,8 @@ def parse(raw: Any, strict: bool = False) -> tuple[DriverProfile, list[str]]:
       sections[name] = getattr(DEFAULT_PROFILE, name)
       continue
     fields = {f.name: f for f in dataclasses.fields(cls)}
-    removed = REMOVED_KEYS.get(name, frozenset())
     for key in raw_section:
-      if key not in fields and key not in removed:
+      if key not in fields:
         problems.append(f"{name}.{key}: unknown key, ignored")
     values = {key: _value(name, f, raw_section[key], strict, problems) for key, f in fields.items() if key in raw_section}
     sections[name] = cls(**values)
@@ -280,7 +275,8 @@ def load(params=None, report: bool = True) -> DriverProfile:
     if raw is None:  # missing, or a value json.loads rejected (Params.get returns None for both)
       try:
         with open(params.get_param_path(PARAM_KEY), "rb") as f:
-          raw = "invalid JSON" if f.read().strip() else None
+          if f.read().strip():
+            raise ValueError("invalid JSON")
       except OSError:
         pass
     profile, problems = parse(raw)

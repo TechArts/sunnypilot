@@ -63,48 +63,41 @@ class CarStateExt:
     self._camera_seen[name] = (ts_nanos, age)
     return ts_nanos != 0 and (age == 0 if new_only else age <= stale_frames)
 
+  def _fresh_msg(self, bus, name: str, ts_sig: str, new_only: bool = False, stale_frames: int = CAMERA_STALE_FRAMES) -> dict | None:
+    """bus.vl[name] while the message keeps arriving (_fresh), else None."""
+    msg = bus.vl[name]  # first: ts_nanos has no entry until vl registers the message
+    return msg if self._fresh(name, bus.ts_nanos[name][ts_sig], new_only, stale_frames) else None
+
   def update_nav_speed_limit(self, cp) -> float:
     """The head unit's navigation speed limit in m/s while HU_Navi_ISLW_PE keeps arriving (0 = none, stale, a unit other than mph, or 0/255)."""
     if not self.ccnc_lfa_steering:
       return 0.0
-    msg = cp.vl["HU_Navi_ISLW_PE"]
-    if not self._fresh("HU_Navi_ISLW_PE", cp.ts_nanos["HU_Navi_ISLW_PE"]["Navi_ISLW_SpdLimit"], stale_frames=NAV_STALE_FRAMES):
+    msg = self._fresh_msg(cp, "HU_Navi_ISLW_PE", "Navi_ISLW_SpdLimit", stale_frames=NAV_STALE_FRAMES)
+    if msg is None or msg["Navi_ISLW_SpdLimit"] in NAV_SPEED_NONE or msg["Navi_ISLW_SpdUnit"] != NAV_SPEED_UNIT_MPH:
       return 0.0
-    limit = msg["Navi_ISLW_SpdLimit"]
-    unit = msg["Navi_ISLW_SpdUnit"]
-    if limit in NAV_SPEED_NONE:
-      return 0.0
-    if unit == NAV_SPEED_UNIT_MPH:
-      return limit * CV.MPH_TO_MS
-    return 0.0
+    return msg["Navi_ISLW_SpdLimit"] * CV.MPH_TO_MS
 
   def update_speed_limiter(self, cp) -> tuple[bool, bool]:
     """The engine's speed limiter (Manual Speed Limit Assist), which a long MAIN starts on the car side (ccnc.py LongMain): (request, on) from
     EMS_01_10ms ENG_SldSwSta / ENG_SldFuncSta not 0; both False while the message is stale or never received."""
-    ems = cp.vl["EMS_01_10ms"]  # registers the message in the parser
-    if not self._fresh("EMS_01_10ms", cp.ts_nanos["EMS_01_10ms"]["COUNTER"]):
-      return False, False
-    return ems["ENG_SldSwSta"] != 0, ems["ENG_SldFuncSta"] != 0
+    ems = self._fresh_msg(cp, "EMS_01_10ms", "COUNTER")
+    return (False, False) if ems is None else (ems["ENG_SldSwSta"] != 0, ems["ENG_SldFuncSta"] != 0)
 
   def update_custom_button(self, cp) -> bool:
     """The programmable steering-wheel button (SWRC_01 Audio_CustomSw3Sta) is held, while SWRC_01 keeps arriving (stale: released, so a lost
     message can never look like a long press)."""
     if not self.ccnc_lfa_steering:
       return False
-    if not self._fresh("SWRC_01_200ms", cp.ts_nanos["SWRC_01_200ms"]["Audio_CustomSw3Sta"], stale_frames=SWRC_STALE_FRAMES):
-      return False
-    return cp.vl["SWRC_01_200ms"]["Audio_CustomSw3Sta"] == CUSTOM_BUTTON_PRESSED
+    swrc = self._fresh_msg(cp, "SWRC_01_200ms", "Audio_CustomSw3Sta", stale_frames=SWRC_STALE_FRAMES)
+    return swrc is not None and swrc["Audio_CustomSw3Sta"] == CUSTOM_BUTTON_PRESSED
 
   def update_school_sign(self, cp, cp_cam) -> bool:
     """The camera reports a "School Crossing" sign (FR_CMR_02_100ms ISLA_AddtnlSign == 1) while the message keeps arriving: one input of the
     speed-limit vote's school-zone rule (openpilot speed_limit/vote.py)."""
-    if not (self.CP.flags & HyundaiFlags.CANFD and self.CP_SP.flags & HyundaiFlagsSP.SPEED_LIMIT_AVAILABLE and
-            self.CP_SP.flags & HyundaiFlagsSP.CCNC):
+    if not (self.CP_SP.flags & HyundaiFlagsSP.SPEED_LIMIT_AVAILABLE and self.CP_SP.flags & HyundaiFlagsSP.CCNC):
       return False
-    bus = cp if self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG else cp_cam
-    if not self._fresh("FR_CMR_02_100ms", bus.ts_nanos["FR_CMR_02_100ms"]["ISLA_AddtnlSign"]):
-      return False
-    return bus.vl["FR_CMR_02_100ms"]["ISLA_AddtnlSign"] == ISLA_SIGN_SCHOOL_CROSSING
+    sign = self._fresh_msg(cp if self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG else cp_cam, "FR_CMR_02_100ms", "ISLA_AddtnlSign")
+    return sign is not None and sign["ISLA_AddtnlSign"] == ISLA_SIGN_SCHOOL_CROSSING
 
   def update_speed_limit(self, cp, cp_cam) -> float:
     speed_limit = 0
@@ -174,8 +167,8 @@ class CarStateExt:
     if self.ccnc_lfa_steering:
       self.msg_161 = copy.copy(cp_cam.vl["CCNC_0x161"])
       self.msg_162 = copy.copy(cp_cam.vl["CCNC_0x162"])
-      fresh_1b5 = self._fresh("FR_CMR_03_50ms", cp_cam.ts_nanos["FR_CMR_03_50ms"]["FR_CMR_AlvCnt3Val"])
-      self.msg_1b5 = copy.copy(cp_cam.vl["FR_CMR_03_50ms"]) if fresh_1b5 else {}  # stale or never sent: the dash keeps the camera's positions
+      msg_1b5 = self._fresh_msg(cp_cam, "FR_CMR_03_50ms", "FR_CMR_AlvCnt3Val")
+      self.msg_1b5 = copy.copy(msg_1b5) if msg_1b5 is not None else {}  # stale or never sent: the dash keeps the camera's positions
       # never copy before the real MDPS has arrived: the copy is re-sent to the camera, which must not get default values
       if cp.ts_nanos["MDPS"]["COUNTER"]:
         self.mdps = copy.copy(cp.vl["MDPS"])
@@ -189,8 +182,8 @@ class CarStateExt:
         if self.CP_SP.safetyParam & HyundaiSafetyFlagsSP.CAMERA_HANDBACK:
           # the camera's lane-keeping signals, also while the panda blocks its 0xCB: LFA_ICON (0x161) and LKA_SysIndReq (0x12A, 3 = lane departure).
           # The parser keeps the last value of a message that stopped: a signal is only passed on while its message is fresh (see _fresh)
-          lka = cp_cam.vl["LFA"]  # registers the message in the parser
-          self.cam_lka_ind = lka["LKA_SysIndReq"] if self._fresh("LFA", cp_cam.ts_nanos["LFA"]["COUNTER"], new_only=True) else None
+          lka = self._fresh_msg(cp_cam, "LFA", "COUNTER", new_only=True)
+          self.cam_lka_ind = lka["LKA_SysIndReq"] if lka is not None else None
           self.cam_lfa_icon = self.msg_161["LFA_ICON"] if self._fresh("CCNC_0x161", cp_cam.ts_nanos["CCNC_0x161"]["COUNTER"]) else None
 
     if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS and self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG:

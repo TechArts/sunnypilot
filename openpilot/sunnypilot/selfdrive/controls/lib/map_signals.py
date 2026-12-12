@@ -17,6 +17,7 @@ SIGNALS_PATH = "/data/media/0/osm/signals/signals.npz"
 EARTH_RADIUS = 6378137.0
 CELL = 0.01  # deg, must match the build script
 LIGHT, STOP_SIGN, CROSSING_LIGHT = 0, 1, 2
+LIGHTS = (LIGHT, CROSSING_LIGHT)  # the kinds with a light to wait at
 
 MAX_POS_ACC = 5.0  # m, fused position accuracy for a valid lookup
 MAX_POS_ACC_AHEAD = 2.0  # m, for the along-path test
@@ -208,7 +209,7 @@ class MapAhead:
 
   def light_ahead(self) -> bool:
     """signal_ahead_m's signal is a light."""
-    return self.valid and self.ahead_kind in (LIGHT, CROSSING_LIGHT)
+    return self.valid and self.ahead_kind in LIGHTS
 
   def stop_sign_ahead_m(self) -> float | None:
     """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map

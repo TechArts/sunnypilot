@@ -28,13 +28,12 @@ EVENT_NAME = {v: k for k, v in EventName.schema.enumerants.items()}
 
 
 class Events(EventsBase):
-  def __init__(self, quiet_silent_steer_fault: bool = False, quiet_brake_disengage: bool = False):  # upstream's alerts unless selfdrived asks
+  def __init__(self):
     super().__init__()
     self.event_counters = dict.fromkeys(EVENTS.keys(), 0)
-    self.mapping = events_mapping(quiet_silent_steer_fault, quiet_brake_disengage)
 
   def get_events_mapping(self) -> dict[int, dict[str, Alert | AlertCallbackType]]:
-    return self.mapping
+    return EVENTS
 
   def get_event_name(self, event: int):
     return EVENT_NAME[event]
@@ -912,34 +911,6 @@ if HARDWARE.get_device_type() == 'mici':
     },
     EventName.personalityChanged: {},
   })
-
-
-def pedal_pressed_disengage_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  # braking is the driver's choice: it still disengages, without the chime. The accelerator (DisengageOnAccelerator) and regen keep theirs
-  return EngagementAlert(AudibleAlert.none if CS.brakePressed else AudibleAlert.disengage)
-
-
-# DriverProfile.alerts quiets these two over upstream's EVENTS (selfdrived turns it on for Hyundai only). Kept out of EVENTS so upstream merges don't
-# conflict there.
-QUIET_ALERTS: dict[int, tuple[str, Alert | AlertCallbackType]] = {
-  EventName.steerTempUnavailableSilent: (ET.WARNING, Alert(
-    "Steering Assist Temporarily Unavailable",
-    "",
-    AlertStatus.userPrompt, AlertSize.small,
-    Priority.LOW, VisualAlert.none, AudibleAlert.none, 1.8)),
-  EventName.pedalPressed: (ET.USER_DISABLE, pedal_pressed_disengage_alert),
-}
-
-
-def events_mapping(quiet_silent_steer_fault: bool, quiet_brake_disengage: bool) -> dict[int, dict[str, Alert | AlertCallbackType]]:
-  quiet = [e for e, on in ((EventName.steerTempUnavailableSilent, quiet_silent_steer_fault), (EventName.pedalPressed, quiet_brake_disengage)) if on]
-  if not quiet:
-    return EVENTS
-  mapping = dict(EVENTS)
-  for e in quiet:
-    et, alert = QUIET_ALERTS[e]
-    mapping[e] = {**EVENTS[e], et: alert}
-  return mapping
 
 
 if __name__ == '__main__':

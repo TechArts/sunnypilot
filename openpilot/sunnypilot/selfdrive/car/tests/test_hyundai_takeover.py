@@ -2,7 +2,7 @@ from openpilot.cereal import custom, log
 from opendbc.car import DT_CTRL, structs
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.car.car_events import CarEvents
-from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover, TAKEOVER_ALERT_WINDOW
+from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover, steer_fault_alert_window, TAKEOVER_ALERT_WINDOW
 
 EventName = log.OnroadEvent.EventName
 
@@ -42,6 +42,14 @@ class TestHyundaiTakeover(OpenpilotTestCase):
 
 
 class TestSteerFaultAlertWindow(OpenpilotTestCase):
+  def test_steer_fault_window_is_upstream_without_the_takeover_filter(self):
+    def window(brand, torque):
+      CP, CP_SP = structs.CarParams(brand=brand), custom.CarParamsSP(hyundaiTakeoverTorque=torque)
+      return steer_fault_alert_window(CP, CP_SP), CarEvents(CP, CP_SP).steer_fault_window_frames
+    assert window("hyundai", 150) == (2.0, int(2.0 / DT_CTRL))
+    assert window("hyundai", 0) == (1.5, int(1.5 / DT_CTRL))
+    assert window("toyota", 150) == (1.5, int(1.5 / DT_CTRL))
+
   def run_events(self, torque_before_fault):
     """a temporary steer fault after `torque_before_fault` frames of a hard pull, then a gentle hand: which event is raised"""
     CP, CP_SP = make()

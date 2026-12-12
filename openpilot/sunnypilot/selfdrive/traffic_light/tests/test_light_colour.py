@@ -37,24 +37,25 @@ def b(colour, x, y):
   return lc.Blob(colour, float(x), float(y), 9)
 
 
+def above_horizon(img: np.ndarray) -> np.ndarray:
+  return img[:int(img.shape[0] * lc.ROI_Y)]
+
+
 class TestBlobs(OpenpilotTestCase):
-  def test_red_and_green_lamps_above_the_horizon(self):
-    found = lc.blobs(image([(100, 60, RED), (300, 80, GREEN)]))
+  def test_red_and_green_lamps(self):
+    found = lc.blobs_in(above_horizon(image([(100, 60, RED), (300, 80, GREEN)])))
     assert {(f.colour, round(f.x), round(f.y)) for f in found} == {('red', 100, 60), ('green', 300, 80)}
 
-  def test_below_the_horizon_is_ignored(self):
-    assert lc.blobs(image([(100, int(H * 0.8), RED)])) == []
-
   def test_blue_sky_is_not_green(self):
-    assert lc.blobs(image([(100, 60, SKY)], background=(150, 190, 240))) == []
+    assert lc.blobs_in(above_horizon(image([(100, 60, SKY)], background=(150, 190, 240)))) == []
 
   def test_scaled_frame_keeps_the_area_limits(self):
     big = np.kron(image([(100, 60, RED)]), np.ones((2, 2, 1), np.uint8))
-    found = lc.blobs(big, scale=2.0)
+    found = lc.blobs_in(above_horizon(big), scale=2.0)
     assert len(found) == 1 and found[0].colour == 'red'
 
   def test_too_much_lit_is_unreadable(self):
-    assert lc.blobs(image(background=RED)) is None
+    assert lc.blobs_in(above_horizon(image(background=RED))) is None
 
   def test_nv12_top_rgb_decodes_camerad_frames(self):
     rgb = np.kron(image([(100, 60, RED), (300, 80, GREEN)], background=(90, 120, 160)), np.ones((2, 2, 1), np.uint8))
@@ -69,7 +70,7 @@ class TestBlobs(OpenpilotTestCase):
   def test_states_match_the_message_enum(self):
     from openpilot.cereal import custom
     S = custom.TrafficLightSP.State
-    assert (lc.NONE, lc.COLLECTING, lc.NO_RED, lc.RED, lc.GREEN) == (S.none, S.collecting, S.noRed, S.red, S.green)
+    assert (lc.NONE, lc.COLLECTING, lc.NO_RED, lc.RED, lc.GREEN, lc.AMBER) == (S.none, S.collecting, S.noRed, S.red, S.green, S.amber)
 
 
 class TestLightTracker(OpenpilotTestCase):

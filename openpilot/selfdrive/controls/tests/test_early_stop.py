@@ -5,13 +5,12 @@ import numpy as np
 
 from opendbc.car.honda.interface import CarInterface as HondaInterface
 from opendbc.car.honda.values import CAR as HONDA
-from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
+from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm, radar_lead
 
 T = np.array(ModelConstants.T_IDXS)
 
@@ -50,14 +49,7 @@ def _model(x, v, desired_accel):
 
 
 def lead(present=False, v_lead=0.0, d_rel=6.0):
-  ld = log.RadarState.LeadData.new_message()
-  ld.present = present
-  ld.vLead = ld.vLeadK = float(v_lead)
-  ld.dRel = float(d_rel)
-  ld.modelProb = 1.0 if present else 0.0
-  ld.aLeadTau = 1.5
-  ld.radar = True
-  return ld
+  return radar_lead(d_rel, v_lead, present=present)
 
 
 class TestEarlyStopRule(unittest.TestCase):
@@ -189,8 +181,7 @@ class TestEarlyStopPlanner(unittest.TestCase):
     from openpilot.cereal import custom
 
     class Guard:
-      hold = hold_prompt = map_hold = False
-      even_stop_accel = 0.0
+      hold = hold_prompt = False
       map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
 

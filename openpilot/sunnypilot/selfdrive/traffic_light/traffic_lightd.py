@@ -23,10 +23,9 @@ from msgq.visionipc import VisionIpcClient
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHTS
 from openpilot.sunnypilot.selfdrive.traffic_light import approach as ap
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
-from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 READ_HZ = 5.0
 IDLE_HZ = 1.0
@@ -52,7 +51,7 @@ def intrinsics_for(width: int) -> np.ndarray:
 
 def approach_of(sm) -> Approach | None:
   g = sm['longitudinalPlanSP'].waitForGreen
-  if not (g.mapValid and g.mapAheadKind in (LIGHT, CROSSING_LIGHT) and 0.0 <= g.mapAheadDistance <= ap.APPROACH_M):
+  if not (g.mapValid and g.mapAheadKind in LIGHTS and 0.0 <= g.mapAheadDistance <= ap.APPROACH_M):
     return None
   md, cal = sm['modelV2'], sm['extrinsicsCalibration']
   if len(md.position.x) < 2 or len(cal.rpyCalib) != 3:
@@ -99,30 +98,16 @@ class TrafficLightD:
 
   def step(self, v_ego: float, now: float, approach: Approach | None = None) -> float:
     """One loop step; returns how long to sleep."""
-    if v_ego >= STOPPED_SPEED:
-      if self.tracker.state != lc.NONE:
-        self.tracker.reset()
+    if v_ego >= lc.STOPPED_SPEED:
+      self.tracker.reset()
       if approach is None or self.intrinsics is None:
         self.approach.reset()
         if self._due(now, IDLE_HZ):
           self.send(0, None, 0.0, True)
         return 1.0 / READ_HZ
-      return self._approach_step(now, approach)
-    self.approach.reset()
-    if not self._due(now, READ_HZ):
-      return 1.0 / READ_HZ - (now - self.last_pub)
-    buf = self.client.recv(100)
-    if buf is None:
-      self.send(0, None, 0.0, False)
-      return 0.0
-    t0 = time.monotonic()
-    rgb = lc.nv12_top_rgb(buf.data, buf.width, buf.height, buf.stride, buf.uv_offset)
-    blobs = lc.blobs_in(rgb, self.scale)
-    self.tracker.update(now, blobs)
-    self.send(self.client.frame_id, blobs, time.monotonic() - t0, blobs is not None)
-    return 0.0
-
-  def _approach_step(self, now: float, approach: Approach) -> float:
+    else:
+      self.approach.reset()
+      approach = None  # stopped: the stop read, approachDistance -1
     if not self._due(now, READ_HZ):
       return 1.0 / READ_HZ - (now - self.last_pub)
     buf = self.client.recv(100)
@@ -130,11 +115,14 @@ class TrafficLightD:
       self.send(0, None, 0.0, False, approach)
       return 0.0
     t0 = time.monotonic()
+    if approach is None:
+      blobs = lc.blobs_in(lc.nv12_top_rgb(buf.data, buf.width, buf.height, buf.stride, buf.uv_offset), self.scale)
+      self.tracker.update(now, blobs)
+      self.send(self.client.frame_id, blobs, time.monotonic() - t0, blobs is not None)
+      return 0.0
     box = ap.window_box(approach.distance, approach.y_path, approach.rpy, approach.cam_h, self.intrinsics, 0.5)  # chroma px
     box = None if box is None else ap.clip_box(box, buf.width // 2, int(buf.height * lc.ROI_Y) // 2)
-    counts = None
-    if box is not None:
-      counts = ap.window_counts(ap.nv12_box_rgb(buf.data, buf.stride, buf.uv_offset, box), self.scale)
+    counts = None if box is None else ap.window_counts(lc.nv12_box_rgb(buf.data, buf.stride, buf.uv_offset, box), self.scale)
     self.approach.update(now, counts)
     self.send(self.client.frame_id, None, time.monotonic() - t0, True, approach, counts)
     return 0.0

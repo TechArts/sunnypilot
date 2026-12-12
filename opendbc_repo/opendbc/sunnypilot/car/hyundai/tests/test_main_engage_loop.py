@@ -56,11 +56,7 @@ class TestMainEngageLoop(unittest.TestCase):
       for addr, dat, bus in CcncCarController.update_ccnc(self.cc, self.cs, structs.CarControl()):
         if (addr, bus) != (0x1CF, 2):
           continue
-        # the frame passes the panda tx checks and the (simulated) camera sees it
-        self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)))
-        parser = CANParser(DBC_NAME, [("CRUISE_BUTTONS", 0)], 2)
-        parser.update([(self.t, [(addr, dat, bus)])])
-        main_btn = bool(parser.vl["CRUISE_BUTTONS"]["ADAPTIVE_CRUISE_MAIN_BTN"])
+        main_btn = self._camera_gets(addr, bus, dat)
         self.sent_main_pulses += main_btn and not driver_main
         if main_btn and not self.cam_seen_main_btn:
           self.cam_main = not self.cam_main  # the camera toggles its main state on a press
@@ -69,6 +65,13 @@ class TestMainEngageLoop(unittest.TestCase):
 
     # carstate side of the same frame: the camera's main and the driver's press
     self.engage_requests += self.cs.update_camera_main(self.cam_main, driver_main)
+
+  def _camera_gets(self, addr, bus, dat) -> bool:
+    """Our 0x1CF passes the panda tx checks and the (simulated) camera sees it: its ADAPTIVE_CRUISE_MAIN_BTN."""
+    self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)))
+    parser = CANParser(DBC_NAME, [("CRUISE_BUTTONS", 0)], 2)
+    parser.update([(self.t, [(addr, dat, bus)])])
+    return bool(parser.vl["CRUISE_BUTTONS"]["ADAPTIVE_CRUISE_MAIN_BTN"])
 
   def _hold_main(self, frames):
     for _ in range(frames):
@@ -134,10 +137,7 @@ class TestMainEngageLoop(unittest.TestCase):
           parser.update([(self.t, [(addr, dat, bus)])])
           scc_main_frames += parser.vl["SCC_CONTROL"]["MainMode_ACC"] == 1 and self.cs.speed_limiter_on
         elif (addr, bus) == (0x1CF, 2):
-          self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)))
-          parser = CANParser(DBC_NAME, [("CRUISE_BUTTONS", 0)], 2)
-          parser.update([(self.t, [(addr, dat, bus)])])
-          main_btn = bool(parser.vl["CRUISE_BUTTONS"]["ADAPTIVE_CRUISE_MAIN_BTN"])
+          main_btn = self._camera_gets(addr, bus, dat)
           short_frames += [i] if main_btn else []
           if main_btn and not self.cam_seen_main_btn:
             if camera_drops:

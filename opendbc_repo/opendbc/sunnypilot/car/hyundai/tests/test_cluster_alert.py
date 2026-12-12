@@ -127,18 +127,17 @@ class TestCcncClusterAlert(unittest.TestCase):
 
   def test_values_survive_dbc_packing(self):
     packer = CANPacker(DBC)
-    out_161, out_162 = run_ccnc(*stock_frames(), ClusterAlert.red)
     parser = CANParser(DBC, [("CCNC_0x161", 0), ("CCNC_0x162", 0)], 0)
-    for name, vals in (("CCNC_0x161", out_161), ("CCNC_0x162", out_162)):
-      addr, dat, bus = packer.make_can_msg(name, 0, vals)
-      parser.update([(0, [(addr, dat, bus)])])
+
+    def pack(alert):
+      out_161, out_162 = run_ccnc(*stock_frames(), alert)
+      parser.update([(0, [packer.make_can_msg("CCNC_0x161", 0, out_161), packer.make_can_msg("CCNC_0x162", 0, out_162)])])
+
+    pack(ClusterAlert.red)
     self.assertEqual((parser.vl["CCNC_0x161"]["ALERTS_3"], parser.vl["CCNC_0x161"]["SOUNDS_3"], parser.vl["CCNC_0x162"]["VIBRATE"]), (18, 5, 1))
     for k, v in FAULT_VALUES.items():  # the camera's real faults survive the re-sent frame
       self.assertEqual(parser.vl["CCNC_0x162"][k], v)
-    out_161, out_162 = run_ccnc(*stock_frames(), ClusterAlert.green)
-    for name, vals in (("CCNC_0x161", out_161), ("CCNC_0x162", out_162)):
-      addr, dat, bus = packer.make_can_msg(name, 0, vals)
-      parser.update([(0, [(addr, dat, bus)])])
+    pack(ClusterAlert.green)
     self.assertEqual((parser.vl["CCNC_0x161"]["ALERTS_5"], parser.vl["CCNC_0x161"]["SOUNDS_2"]), (11, 2))
 
 

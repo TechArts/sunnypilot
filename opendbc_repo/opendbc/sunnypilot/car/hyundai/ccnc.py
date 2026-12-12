@@ -13,6 +13,7 @@ from opendbc.car.common.filter_simple import FirstOrderFilter
 from opendbc.car.crc import CRC8J1850, mk_crc8_fun
 from opendbc.car.hyundai.carstate import MAIN_PAIR_FRAMES
 from opendbc.car.hyundai.hyundaicanfd import CanBus
+from opendbc.car.hyundai.takeover import TakeoverFilter
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons
 from opendbc.sunnypilot.car.hyundai.carstate_ext import ccnc_lfa_steering
 from opendbc.sunnypilot.car.hyundai.lfa_alt import mdps_aci_lv2_for_camera
@@ -110,7 +111,7 @@ def lateral_dash(lat_active, hud_control, out, msg_1b5, cc) -> dict:
     "CENTERLINE": 1 if lat_active else 0,
     "LANELINE_LEFT": line(hud_control.leftLaneVisible, hud_control.leftLaneDepart),
     "LANELINE_RIGHT": line(hud_control.rightLaneVisible, hud_control.rightLaneDepart),
-    "LANELINE_CURVATURE": (LANELINE_CURVATURE.get(max(-15, min(int(out.steeringAngleDeg / 4.5), 15)), 14)
+    "LANELINE_CURVATURE": (LANELINE_CURVATURE[max(-15, min(int(out.steeringAngleDeg / 4.5), 15))]
                            if lat_active and not lane_change else LANE_POSITION_CENTRE),
     "LCA_LEFT_ICON": lca(change_left, out.leftBlindspot),
     "LCA_RIGHT_ICON": lca(change_right, out.rightBlindspot),
@@ -132,38 +133,25 @@ CCNC_CLUSTER_ALERTS = {
 }
 
 
-def cluster_alert_free(stock_161, cluster_alert) -> bool:
-  """True if our red/green-light cue may be shown over stock_161, the camera frame it yields to (cluster_cue): the cue is skipped if its
-  ALERTS_1 is set, a collision ALERTS_2 is showing, or the target text/chime field is in use."""
-  if cluster_alert not in CCNC_CLUSTER_ALERTS:
-    return False
-  alert_field, _, sound_field, _ = CCNC_CLUSTER_ALERTS[cluster_alert]
-  if stock_161["ALERTS_1"] != 0 or stock_161["ALERTS_2"] in CCNC_COLLISION_ALERTS_2:
-    return False
-  return stock_161[alert_field] == 0 and stock_161[sound_field] == 0
-
-
-def lead_departure_hidden(msg_161, enabled, long_enabled) -> tuple[bool, bool]:
-  """(text hidden, chime muted) of the camera's own lead-departure alert in its frame msg_161. It does not know openpilot drives the speed: it
-  comes ~3 s into openpilot's own launch (routes f5 67:58.2, 10c 19:24.4, 19:52.4). A convenience alert, not a fault: hidden only while
-  openpilot long is engaged. It set no sound in 11 of 11 logged onsets (LeadDepartAnalyst); a single chime with it (SOUNDS_2 2) is muted
-  too, unless a collision / emergency alert (ALERTS_1, ALERTS_2) owns it. Any other SOUNDS_2 is not its own: kept."""
-  hidden = bool(long_enabled and enabled) and msg_161["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING
-  muted = (hidden and msg_161["SOUNDS_2"] == SOUNDS_2_SINGLE_CHIME and msg_161["ALERTS_1"] == 0 and
-           msg_161["ALERTS_2"] in (0, ALERTS_2_TAKE_A_BREAK))
-  return hidden, muted
-
-
 def camera_frame(msg_161, enabled, long_enabled):
-  """The camera's frame msg_161 less the lead-departure alert we hide (lead_departure_hidden): what our 0x161 starts from and our cue yields
-  to (cluster_cue), so any other stock warning wins."""
-  hidden, muted = lead_departure_hidden(msg_161, enabled, long_enabled)
-  return dict(msg_161, ALERTS_5=0, SOUNDS_2=0 if muted else msg_161["SOUNDS_2"]) if hidden else msg_161
+  """The camera's frame msg_161 less its lead-departure alert, which does not know openpilot drives the speed (it comes ~3 s into openpilot's
+  own launch): what our 0x161 starts from and our cue yields to (cluster_cue), so any other stock warning wins. A convenience alert, not a
+  fault: hidden only while openpilot long is engaged. It sets no sound at onset; a single chime with it (SOUNDS_2 2) is muted too, unless a
+  collision / emergency alert (ALERTS_1, ALERTS_2) owns it. Any other SOUNDS_2 is not its own: kept."""
+  if not (long_enabled and enabled and msg_161["ALERTS_5"] == ALERTS_5_LEAD_DEPARTING):
+    return msg_161
+  muted = (msg_161["SOUNDS_2"] == SOUNDS_2_SINGLE_CHIME and msg_161["ALERTS_1"] == 0 and
+           msg_161["ALERTS_2"] in (0, ALERTS_2_TAKE_A_BREAK))
+  return dict(msg_161, ALERTS_5=0, SOUNDS_2=0 if muted else msg_161["SOUNDS_2"])
 
 
 def cluster_cue(stock_161, cluster_alert):
-  """The red/green-light cue this frame's 0x161 shows and its 0x162 vibrates for, or None. Decided once, on camera_frame."""
-  return cluster_alert if cluster_alert_free(stock_161, cluster_alert) else None
+  """The red/green-light cue this frame's 0x161 shows and its 0x162 vibrates for, or None. Decided once, on camera_frame: skipped if its
+  ALERTS_1 is set, a collision ALERTS_2 is showing, or the target text/chime field is in use."""
+  if cluster_alert not in CCNC_CLUSTER_ALERTS or stock_161["ALERTS_1"] != 0 or stock_161["ALERTS_2"] in CCNC_COLLISION_ALERTS_2:
+    return None
+  alert_field, _, sound_field, _ = CCNC_CLUSTER_ALERTS[cluster_alert]
+  return cluster_alert if stock_161[alert_field] == 0 and stock_161[sound_field] == 0 else None
 
 
 def create_ccnc_mdps(packer, CAN, mdps, lfa_alt=None):
@@ -347,9 +335,9 @@ class LongMain:
     itself, >= 14 ms) is a late answer to the first short MAIN: the retry stops at once, its frame not yet out if that is an odd frame (CRUISE_BUTTONS
     copies on even frames only), so the camera gets no second press that would turn its main off again.
   - From cruise main on: the camera gets the short MAIN at once and turns its main off, as for a short press (no retry). The engine starts its
-    limiter on the long bit all the same (request 30 ms, on 50 ms) and keeps it on while the car sees main off (f6 31:44.9: 17.7 s, 107 11:28.3:
-    3.8 s, until the driver's next MAIN, which the camera then drops): while it is on the car is shown cruise main on, as from main off, until
-    the engine has turned it off; none seen within LONG_MAIN_LIMITER_WAIT_FRAMES, or still on at LONG_MAIN_TIMEOUT_FRAMES: nothing more."""
+    limiter on the long bit all the same (request 30 ms, on 50 ms) and keeps it on while the car sees main off (seen for 4-18 s, until the
+    driver's next MAIN, which the camera then drops): while it is on the car is shown cruise main on, as from main off, until the engine has
+    turned it off; none seen within LONG_MAIN_LIMITER_WAIT_FRAMES, or still on at LONG_MAIN_TIMEOUT_FRAMES: nothing more."""
 
   def __init__(self):
     self.frames: int | None = None  # frames since the long MAIN started; None: none in progress
@@ -421,6 +409,9 @@ class CcncCarController:
   lead_distance: float
   lead_visible: bool
   cancel_counter: int
+  cluster_alert: structs.CarControlSP.ClusterAlert  # ClusterAlertCarController
+  takeover: TakeoverFilter  # CarController
+  lat_unsent: bool  # CarController
 
   def __init__(self, CP, CP_SP):
     self.handback = None  # CameraHandback on the GV70 (CAMERA_HANDBACK), set by the car controller
@@ -519,14 +510,15 @@ class CcncCarController:
 
       stock_161 = camera_frame(CS.msg_161, long_enabled_icons, self.CP.openpilotLongitudinalControl)
       cue = cluster_cue(stock_161, self.cluster_alert)
+      main_shown = self.main_shown(CS)
       can_sends.append(create_ccnc_0x161(self.packer, self.CAN, self.frame, stock_161, long_enabled_icons, lat_active, paused,
-                                         self.CP.openpilotLongitudinalControl, self.main_shown(CS), CC.cruiseControl.override,
+                                         self.CP.openpilotLongitudinalControl, main_shown, CC.cruiseControl.override,
                                          CC.hudControl, set_speed, CS.out.vEgo, self.lead_visible,
                                          self.distance_bar_frame is not None and self.frame - self.distance_bar_frame < 400, cue,
                                          passthrough_lat, camera_lfa_on, out=CS.out, cc=CC, msg_1b5=CS.msg_1b5,
                                          break_chime_tail=break_chime_tail))
       can_sends.append(create_ccnc_0x162(self.packer, self.CAN, CS.msg_162, long_enabled_icons, self.CP.openpilotLongitudinalControl,
-                                         self.main_shown(CS), CC.cruiseControl.override, self.lead_visible,
+                                         main_shown, CC.cruiseControl.override, self.lead_visible,
                                          self.lead_distance_filter.x, cue))
 
     return can_sends

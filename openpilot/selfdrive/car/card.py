@@ -19,15 +19,12 @@ from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
-from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.helpers import convert_to_capnp
 
 from openpilot.sunnypilot.mads.helpers import set_alternative_experience, set_car_specific_params
 from openpilot.sunnypilot.selfdrive.car import interfaces as sunnypilot_interfaces
-from openpilot.sunnypilot.selfdrive.car.pause_resume import PauseResumeKey, panda_fault
-from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
-from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
-from openpilot.sunnypilot.selfdrive import driver_profile
+from openpilot.sunnypilot.selfdrive.car.card_ext import CarExt
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import MainButtonVCruiseHelper
 
 REPLAY = "REPLAY" in os.environ
 
@@ -180,11 +177,8 @@ class Car:
     self.params.put("CarParamsSPCache", cp_sp_bytes)
     self.params.put("CarParamsSPPersistent", cp_sp_bytes)
 
-    self.v_cruise_helper = VCruiseHelper(self.CP, self.CP_SP)
-    self.pause_resume = PauseResumeKey(self.CP, self.CP_SP)
-    profile = driver_profile.load(self.params)  # the one process that logs the profile's problems and sets the offroad alert
-    self.genesis_mode = GenesisModeButton(self.CP, self.params, profile.wheel_button)
-    self.speed_limit_follow = SpeedLimitFollow(self.CP, self.CP_SP, self.params, profile)
+    self.v_cruise_helper = MainButtonVCruiseHelper(self.CP, self.CP_SP)
+    self.car_ext = CarExt(self.CP, self.CP_SP, self.params)
 
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
@@ -207,14 +201,7 @@ class Car:
 
     self.sm.update(0)
 
-    # Genesis: the pause key resumes openpilot cruise from standby (before anything reads the button events)
-    self.pause_resume.update(CS, self.sm['carControl'].enabled, panda_fault(self.sm['pandaStates']))
-    # Genesis: a long press of the programmable wheel button switches openpilot -> Genesis mode (dashcam mode, the car's own assists) while
-    # openpilot neither cruises nor steers (MADS active counts: latActive is false at a stop), and back only in Park
-    cc, cc_sp = self.sm['carControl'], self.sm['carControlSP']
-    if self.genesis_mode.update(CS_SP.customButton, CS, cc.enabled or cc.latActive or cc_sp.mads.active):
-      cloudlog.warning(f"genesis mode button: OpenpilotEnabledToggle -> {self.params.get_bool('OpenpilotEnabledToggle')}, onroad cycle")
-
+    self.car_ext.buttons(CS, CS_SP, self.sm)
     can_rcv_valid = len(can_strs) > 0
 
     # Check for CAN timeout
@@ -225,10 +212,8 @@ class Car:
       self.can_log_mono_time = messaging.log_from_bytes(can_strs[0]).logMonoTime
 
     self.v_cruise_helper.update_speed_limit_assist(self.is_metric, self.sm['longitudinalPlanSP'])
-    # Genesis: update_v_cruise / initialize_v_cruise, then a long MAIN from cruise off follows the speed limit (sets the speed over the helper's)
-    self.speed_limit_follow.card_step(CS, CS_SP, self.sm['carControl'].enabled, self.CC_prev.enabled, self.CS_prev, self.initial_cruise_speed,
-                                      self.sm['longitudinalPlanSP'].speedLimit.resolver, self.v_cruise_helper, self.is_metric)
-    self.speed_limit_follow.publish(CS_SP)
+    self.car_ext.set_speed(CS, CS_SP, self.sm['carControl'].enabled, self.CC_prev.enabled, self.CS_prev, self.initial_cruise_speed,
+                           self.sm['longitudinalPlanSP'].speedLimit.resolver, self.v_cruise_helper, self.is_metric)
 
     # TODO: mirror the carState.cruiseState struct?
     CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)

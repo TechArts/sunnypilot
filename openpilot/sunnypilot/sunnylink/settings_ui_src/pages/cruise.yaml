@@ -173,6 +173,8 @@ sections:
         label: Map Data Priority
       - value: 4
         label: Combined
+      - value: 5
+        label: Vote
     - key: SpeedLimitOffsetType
       widget: multiple_button
       title: Speed Limit Offset Type
@@ -200,7 +202,7 @@ sections:
     - key: SpeedLimitOverSpeedAlert
       widget: option
       title: Over Speed Chime
-      description: 'Plays a chime when driving over the speed limit plus this margin for 2 seconds, with or without cruise control. 0 = off.'
+      description: 'Chimes above the speed limit plus this margin, with or without cruise control. On freeways a profile freeway margin replaces it. 0 = off.'
       min: 0
       max: 15
       step: 5

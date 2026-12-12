@@ -22,21 +22,19 @@ from opendbc.sunnypilot.car.interfaces import setup_interfaces
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.common.realtime import DT_CTRL, DT_MDL
-from openpilot.selfdrive.car.car_events import CarEvents
+from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
-from openpilot.selfdrive.selfdrived.events import EVENTS, ET, Events
+from openpilot.selfdrive.selfdrived.events import ET
 from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
 from openpilot.sunnypilot.selfdrive import driver_profile as dp
 from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
-from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import steer_fault_alert_window
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
 from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue
 from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
-from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
+from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
 
 EventName = log.OnroadEvent.EventName
 SP_EventName = custom.OnroadEventSP.EventName
@@ -54,7 +52,7 @@ def as_json(p: dp.DriverProfile) -> dict:
 
 
 class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
-  """The cutover guard: a missing DriverProfile drives exactly as the constants did at 25615e941."""
+  """The cutover guard: a missing DriverProfile drives with the fork's signed-off defaults; a change here is a driver sign-off."""
 
   def test_values(self):
     p = dp.DEFAULT_PROFILE
@@ -69,6 +67,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
+    assert dataclasses.astuple(p.wait_for_green) == (True, 90.0)
 
   def test_every_default_is_inside_its_range(self):
     for name, cls in dp.SECTIONS.items():
@@ -131,12 +130,6 @@ class TestParse(OpenpilotTestCase):
   def test_not_an_object(self):
     assert dp.parse([1, 2])[0] == dp.DEFAULT_PROFILE and dp.parse("x")[1]
 
-  def test_removed_school_rule_keys_are_ignored_silently(self):
-    raw = {"speed_limit": {"time_zone": "Mars/Olympus", "school_days": [], "school_hours": ["17:00", "07:00"], "non_school_dates": 5,
-                           "freeway_min_mph": 60}}
-    for strict in (False, True):
-      assert dp.parse(raw, strict=strict) == (profile_with(speed_limit={"freeway_min_mph": 60}), [])
-
   def test_nan_is_a_wrong_type(self):
     p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": float("nan")}})
     assert p.gas_resume.lead_max_decel_mps2 == -0.8 and problems
@@ -169,7 +162,7 @@ def build_consumers(p: dp.DriverProfile) -> None:
   GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), SimpleNamespace(get_bool=lambda k: True), p.wheel_button)
   params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
   SpeedLimitFollow(structs.CarParams(brand="hyundai", pcmCruise=False), structs.CarParamsSP(), params, p)
-  Events(p.alerts.quiet_silent_steer_fault, p.alerts.quiet_brake_disengage)
+  QuietEvents(car.CarParams.new_message(brand="hyundai"), p.alerts)
 
 
 class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):
@@ -228,18 +221,6 @@ class TestProcessWiring(OpenpilotTestCase):
     # the speed_limit section reaches the vote: its school-zone detection is the only school behaviour left
     mph = lp.resolver._vote.mph
     assert (mph.school_max, mph.school_base_min, mph.school_min) == (20, 40, 20)
-
-  def test_planner_raises_the_follow_alert(self):
-    """The planner hooks SpeedLimitFollowAlert to carStateSP and carControl and adds speedLimitFollowActive."""
-    lp = gv70_planner(dp.DEFAULT_PROFILE)
-    for helper in (lp.e2e_alerts_helper, lp.red_light_alert_helper, lp.stop_cue_helper, lp.over_speed_alert_helper):
-      helper.update = lambda *args, **kwargs: None
-    cs_sp = custom.CarStateSP.new_message(speedLimitFollow=True, speedLimitFollowOffset=5.0)
-    sm = cast(dict, {'carStateSP': cs_sp, 'carControl': SimpleNamespace(enabled=True)})
-    LongitudinalPlannerSP.update(lp, sm)
-    assert SP_EventName.speedLimitFollowActive in lp.events_sp.names
-    LongitudinalPlannerSP.update(lp, sm)
-    assert SP_EventName.speedLimitFollowActive not in lp.events_sp.names  # once per change, not every frame
 
   def test_selfdrived(self):
     Params().put(dp.PARAM_KEY, as_json(NON_DEFAULT), block=True)
@@ -324,23 +305,6 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     assert SpeedLimitFollow(CP, CP_SP, params).available
     assert not SpeedLimitFollow(CP, CP_SP, params, profile_with(main_button={"long_press": "plain"})).available
 
-  def test_alert_quieting_off_is_upstream(self):
-    quiet, upstream = Events(True, True), Events()
-    steer = quiet.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
-    assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", log.SelfdriveState.AudibleAlert.none)
-    steer = upstream.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
-    assert steer.audible_alert == log.SelfdriveState.AudibleAlert.prompt
-    disengage = upstream.get_events_mapping()[EventName.pedalPressed][ET.USER_DISABLE]
-    assert disengage.audible_alert == log.SelfdriveState.AudibleAlert.disengage
-    assert EVENTS[EventName.steerTempUnavailableSilent][ET.WARNING].audible_alert == log.SelfdriveState.AudibleAlert.prompt  # upstream's, untouched
-
-  def test_steer_fault_window_is_upstream_without_the_takeover_filter(self):
-    def window(brand, torque):
-      CP, CP_SP = structs.CarParams(brand=brand), custom.CarParamsSP(hyundaiTakeoverTorque=torque)
-      return steer_fault_alert_window(CP, CP_SP), CarEvents(CP, CP_SP).steer_fault_window_frames
-    assert window("hyundai", 150) == (2.0, int(2.0 / DT_CTRL))
-    assert window("hyundai", 0) == (1.5, int(1.5 / DT_CTRL))
-    assert window("toyota", 150) == (1.5, int(1.5 / DT_CTRL))
 
 
 class TestSafety(OpenpilotTestCase):

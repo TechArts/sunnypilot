@@ -139,7 +139,7 @@ class TestLongitudinalTuningController(unittest.TestCase):
     # car still rolls, the brake request must stay; it goes to 0 only at standstill. Other cars keep the forced 0.
     for soft_stop, rolling_accel in ((True, -1.2), (False, 0.0)):
       with self.subTest(soft_stop=soft_stop):
-        cp_sp = CP(flags=self.CP_SP.flags | (HyundaiFlagsSP.SOFT_STOP if soft_stop else 0))
+        cp_sp = structs.CarParamsSP(flags=self.CP_SP.flags | (HyundaiFlagsSP.SOFT_STOP if soft_stop else 0))
         controller = LongitudinalController(CP(), cp_sp)
         self.CC.actuators.accel = -1.2
         self.CC.actuators.longControlState = LongCtrlState.stopping

@@ -32,6 +32,8 @@ class OnroadTimerStatus(Enum):
 
 
 class UIStateSP:
+  started: bool
+  _started_frame: int
   CP: "car.CarParams | None"
   has_longitudinal_control: bool
   chestnut_present: bool
@@ -78,15 +80,11 @@ class UIStateSP:
     self._sp_initialized: bool = False
     self.bookmark_pm: messaging.PubMaster | None = None  # set by the main layout, the UI's only userBookmark publisher
     self.alert_bookmark: bool = driver_profile.DEFAULT_PROFILE.cues.bookmark  # DriverProfile.cues.bookmark, read once per drive
-    self._profile_loaded_this_drive = False
 
   def update(self) -> None:
     if self.bookmark_pm is not None:
-      if not self.started:
-        self._profile_loaded_this_drive = False
-      elif not self._profile_loaded_this_drive:
+      if self.started and self.sm.frame == self._started_frame:  # onroad start, set by UIState._update_status this update
         self.alert_bookmark = driver_profile.load(self.params, report=False).cues.bookmark
-        self._profile_loaded_this_drive = True
       if self.alert_bookmark:
         publish_alert_bookmark(self.sm, self.bookmark_pm)
 

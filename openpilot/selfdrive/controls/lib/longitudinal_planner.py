@@ -9,17 +9,13 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
-from openpilot.sunnypilot.selfdrive.controls.lib.cruise_gain import CruiseGain
-from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
-from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
-from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
@@ -37,15 +33,13 @@ def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_
 
 
 class LongitudinalPlanner(LongitudinalPlannerSP):
-  def __init__(self, CP, CP_SP, init_v=0.0, init_a=0.0, dt=DT_MDL, profile: DriverProfile = DEFAULT_PROFILE, wait_for_green: bool = False):
+  def __init__(self, CP, CP_SP, init_v=0.0, init_a=0.0, dt=DT_MDL, **sp):
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt)
-    LongitudinalPlannerSP.__init__(self, self.CP, CP_SP, self.mpc, profile, wait_for_green)
+    LongitudinalPlannerSP.__init__(self, self.CP, CP_SP, self.mpc, dt, **sp)
     self.fcw = False
     self.dt = dt
-    self.cruise_gain = CruiseGain()
     self.curve_speed = CurveSpeed(dt)
-    self.gas_resume = GasResume(dt, profile.gas_resume)
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -80,7 +74,6 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       self.v_desired_filter.x = v_ego
       self.output_a_target = np.clip(sm['carState'].aEgo, ACCEL_MIN, ACCEL_MAX)
       self.a_cruise = self.output_a_target
-      self.cruise_gain.reset()
       self.curve_speed.reset()
 
     # Prevent divergence, smooth in current v_ego
@@ -125,33 +118,14 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, prev_output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.cruise_gain.update(sm, output_a_target_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(),
-                                                  self.map_light_ahead())
-
-    # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
-    # urgent (gas_resume.py); the model candidate (stops, lights) is never eased
-    cruise_a_target = self.gas_resume.update(sm['carState'].gasPressed, v_ego, v_cruise, self.a_cruise, sm['controlsState'].forceDecel)
-    if self.cruise_gain.hold:  # near a mapped light past the comfortable-stop distance: no more speed (cruise_gain.map_hold)
-      cruise_a_target, output_a_target_e2e = min(cruise_a_target, 0.0), min(output_a_target_e2e, 0.0)
-    if self.wait_for_green is not None:
-      self.wait_for_green.map_hold = self.cruise_gain.hold
-      self.wait_for_green.even_stop_accel = self.cruise_gain.even_stop.accel
-    model_leads = sm['modelV2'].leadsV3 if self.CP.openpilotLongitudinalControl else ()  # what the MPC planned with (mpc.update above)
-    output_a_target_mpc = self.gas_resume.ease_lead(output_a_target_mpc, (sm['radarState'].leadOne, sm['radarState'].leadTwo), v_ego,
-                                                    get_T_FOLLOW(sm['selfdriveState'].personality), sm['controlsState'].forceDecel,
-                                                    model_leads)
-
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (cruise_a_target, LongitudinalPlanSource.cruise, cruise_should_stop),
+                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
+    candidates = self.shape_candidates(sm, candidates, reset_state, v_ego, v_cruise, curve_offset)
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
-    self.early_stop = (self.soft_stop_car and not reset_state and
-                       early_stop(v_ego, output_a_target, sm['modelV2'], sm['radarState'].leadOne, self.early_stop))
-    should_stop_raw = any(should_stop for _, _, should_stop in candidates) or self.early_stop
-    # start-on-red guard (wait_for_green.py): at a mapped red with no car ahead the plan stays a stop until green, gas or RES+.
-    # One write per frame: the setter is upstream's release debounce (stop_hold.py), a second write would re-latch its held value.
-    self.output_should_stop, output_a_target = self.start_on_red_guard(should_stop_raw, output_a_target)
+    self.output_should_stop, output_a_target = self.plan_stop(sm, any(should_stop for _, _, should_stop in candidates), output_a_target,
+                                                              reset_state, v_ego)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

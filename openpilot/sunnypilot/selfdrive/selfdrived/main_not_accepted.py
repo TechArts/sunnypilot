@@ -10,17 +10,17 @@ from openpilot.sunnypilot.selfdrive.car.main_button_engage import main_button_en
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
-# the camera's main rose 0.04-0.18 s into every accepted MAIN from off (CruiseButtonAnalyst, drives f0-10e: 42 presses)
+# the camera's main rose 0.04-0.18 s into every accepted MAIN from off
 MAIN_ACCEPT_FRAMES = int(1.0 / DT_CTRL)
 MAIN_ALERT_MAX_FRAMES = int(3.0 / DT_CTRL)  # the alert is held at most this long
 
 
 class MainNotAccepted:
   """mainNotAccepted (main-button engage, Genesis): a MAIN press, short or long, while cruise main is off that the camera drops leaves cruise
-  off with no feedback (at a stop with the brake held, or while the engine's speed limiter is on: f6 32:02.6-32:15.2, 107 11:32.1,
-  10c 18:50.0). Held from MAIN_ACCEPT_FRAMES after the press while cruise main stays off, for at most MAIN_ALERT_MAX_FRAMES: cruise main
-  coming on or a newer press ends it at once (107 11:34.3: the next MAIN was accepted, its follow alert must not wait behind this one). A
-  press with main on (it turns cruise off) arms nothing; a newer press restarts the wait."""
+  off with no feedback (at a stop with the brake held, or while the engine's speed limiter is on). Held from MAIN_ACCEPT_FRAMES after the
+  press while cruise main stays off, for at most MAIN_ALERT_MAX_FRAMES: cruise main coming on or a newer press ends it at once (when the
+  next MAIN is accepted, its follow alert must not wait behind this one). A press with main on (it turns cruise off) arms nothing; a newer
+  press restarts the wait."""
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP):
     self.active = main_button_engage(CP, CP_SP)
