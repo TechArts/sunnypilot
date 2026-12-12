@@ -13,7 +13,7 @@ One pass per fixture (simulate) drives, like the device does:
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
   resolver), early_stop, wfg (the cross alarm), guard (the start-on-red guard's hold; on a drive openpilot long never drove, a second
-  pass as if engaged), map_hold (AccelBoost), yellow (yellowWouldBrake), even_stop (AccelBoost.even_stop, shadow) and planner (its
+  pass as if engaged), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop (CruiseGain.even_stop, shadow) and planner (its
   aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
@@ -299,7 +299,7 @@ class _PlannerLines:
   def step(self, t: float, sm, p, in_force: float, card: Card, out: Output, pending_alerts: list) -> None:
     """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
     cs, model, lead = sm["carState"], sm["modelV2"], sm["radarState"].leadOne
-    w, boost, v = p.wait_for_green, p.accel_boost, cs.vEgo
+    w, boost, v = p.wait_for_green, p.cruise_gain, cs.vEgo
     for n in (_event_name(e) for e in p.events_sp.names):
       if n == "e2eChime":
         kind = "green" if p.e2e_alerts_helper.green_light_alert else "lead_depart"

@@ -53,7 +53,7 @@ class LongitudinalPlannerSP:
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
     self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
-    # the map lookup (the light / stop sign ahead: the cruise gain's gate and map hold in accel_boost.py, the stop cue's map half) and the
+    # the map lookup (the light / stop sign ahead: the cruise gain's gate and map hold in cruise_gain.py, the stop cue's map half) and the
     # start-on-red guard (it holds only with the profile's wait_for_green.hold; logged either way), plus logged-only fields;
     # plannerd turns it on (it subscribes the services it reads)
     self.wait_for_green = WaitForGreen(config=profile.wait_for_green) if wait_for_green else None

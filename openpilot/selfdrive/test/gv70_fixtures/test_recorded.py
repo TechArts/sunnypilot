@@ -79,7 +79,7 @@ def plan_in(name: str, t0: float, t1: float, min_mph: float = 0.0) -> list[float
 
 @needs_fixtures
 class TestCruiseGainRecorded(OpenpilotTestCase):
-  """accel_boost.py on the clear-road stretches where the model crawled toward the set speed (3d boost on, 3f boost off)."""
+  """cruise_gain.py on the clear-road stretches where the model crawled toward the set speed (3d boost on, 3f boost off)."""
 
   @parameterized.expand([("slowgain_dd_0255", "2:56", "3:12"), ("slowgain_dc_0843", "8:44", "8:59"), ("slowgain_da_1226", "12:27", "12:36"),
                          ("slowgain_de_0112", "1:13", "1:20"), ("slowgain_de_0438", "4:39", "5:10")])

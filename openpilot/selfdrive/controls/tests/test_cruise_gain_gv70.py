@@ -4,7 +4,7 @@ import numpy as np
 
 from openpilot.cereal import log
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.selfdrive.controls.lib import accel_boost as ab
+from openpilot.sunnypilot.selfdrive.controls.lib import cruise_gain as cg
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 P = log.LongitudinalPersonality
@@ -32,25 +32,25 @@ class TestCruiseGain(OpenpilotTestCase):
 
   def test_clear_road_gains_toward_the_set_speed(self):
     # set 47 mph (21 m/s) at 33 mph (14.7 m/s), the model crawling at +0.1: the gain is the 15 m/s cap
-    out = self.run_frames(ab.AccelBoost(), sm(14.7, model(14.7)), 100)
-    assert abs(out - np.interp(14.7, ab.GAIN_MAX_BP, ab.GAIN_MAX_V)) < 0.02
+    out = self.run_frames(cg.CruiseGain(), sm(14.7, model(14.7)), 100)
+    assert abs(out - np.interp(14.7, cg.GAIN_MAX_BP, cg.GAIN_MAX_V)) < 0.02
 
   def test_blends_in_over_a_second(self):
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     first = self.run_frames(b, sm(14.7, model(14.7)), 1)
     assert 0.1 <= first < 0.2
     assert self.run_frames(b, sm(14.7, model(14.7)), 20) > 0.5
 
   def test_near_the_set_speed_it_eases_off(self):
-    out = self.run_frames(ab.AccelBoost(), sm(20.5, model(20.5)), 100)
-    assert abs(out - ab.GAIN_K * 0.5) < 0.02
+    out = self.run_frames(cg.CruiseGain(), sm(20.5, model(20.5)), 100)
+    assert abs(out - cg.GAIN_K * 0.5) < 0.02
 
   def test_a_model_lunge_is_held_to_the_gain(self):
-    assert self.run_frames(ab.AccelBoost(), sm(11.0, model(11.0, a=1.05)), 100, e2e=1.05) < 0.95
+    assert self.run_frames(cg.CruiseGain(), sm(11.0, model(11.0, a=1.05)), 100, e2e=1.05) < 0.95
 
   def test_personality_scales(self):
-    out = self.run_frames(ab.AccelBoost(), sm(14.7, model(14.7), personality=P.relaxed), 100)
-    assert abs(out - ab.GAIN_SCALE_RELAXED * np.interp(14.7, ab.GAIN_MAX_BP, ab.GAIN_MAX_V)) < 0.02
+    out = self.run_frames(cg.CruiseGain(), sm(14.7, model(14.7), personality=P.relaxed), 100)
+    assert abs(out - cg.GAIN_SCALE_RELAXED * np.interp(14.7, cg.GAIN_MAX_BP, cg.GAIN_MAX_V)) < 0.02
 
   def test_gates_leave_the_models_accel(self):
     cases = {
@@ -61,22 +61,22 @@ class TestCruiseGain(OpenpilotTestCase):
       'lead at our speed inside 2 s': sm(14.7, model(14.7), SimpleNamespace(present=True, dRel=30.0, vLead=14.7)),
     }
     for why, s in cases.items():
-      assert self.run_frames(ab.AccelBoost(), s, 50) == 0.1, why
-    assert self.run_frames(ab.AccelBoost(), sm(14.7, model(14.7)), 50, map_m=120.0) == 0.1, 'mapped light 120 m ahead'
+      assert self.run_frames(cg.CruiseGain(), s, 50) == 0.1, why
+    assert self.run_frames(cg.CruiseGain(), sm(14.7, model(14.7)), 50, map_m=120.0) == 0.1, 'mapped light 120 m ahead'
 
   def test_gains_behind_a_lead_pulling_away_and_far_leads(self):
     for lead in (SimpleNamespace(present=True, dRel=20.0, vLead=17.0), SimpleNamespace(present=True, dRel=120.0, vLead=10.0)):
-      assert self.run_frames(ab.AccelBoost(), sm(14.7, model(14.7), lead), 100) > 0.7
+      assert self.run_frames(cg.CruiseGain(), sm(14.7, model(14.7), lead), 100) > 0.7
 
   def test_a_shut_gate_drops_at_once(self):
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     self.run_frames(b, sm(14.7, model(14.7)), 100)
     assert self.run_frames(b, sm(14.7, model(14.7, a=-0.5)), 1, e2e=-0.5) == -0.5
     assert self.run_frames(b, sm(14.7, model(14.7)), 1) < 0.2  # and comes back over ~1 s
 
   def test_fades_smoothly_as_the_model_starts_to_slow(self):
     # review: de 1:20.1 stepped +0.83 -> -0.11 in one frame when the plan's slowdown crossed the old yes/no margin
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     prev = self.run_frames(b, sm(14.7, model(14.7)), 100)
     for k in range(1, 40):
       a = -0.3 * k / 40
@@ -87,7 +87,7 @@ class TestCruiseGain(OpenpilotTestCase):
 
   def test_a_lead_at_our_speed_fades_it_with_the_gap(self):
     # review: de 5:21.75, a lead at our speed crossing the 6 s gap dropped the old hard gate by 0.63 m/s^2 in a frame
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     v = 13.3
     prev = self.run_frames(b, sm(v, model(v), SimpleNamespace(present=True, dRel=60.0, vLead=13.8)), 100)
     assert prev > 0.7
@@ -101,10 +101,10 @@ class TestCruiseGain(OpenpilotTestCase):
     # 2026-12-07 SpeedGainAnalyst: the 6 s gate held the car 3.1 s behind leads at its own speed (up to 175 m at 65 mph)
     v = 29.0
     lead = SimpleNamespace(present=True, dRel=2.6 * v + 6.0, vLead=v)
-    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), lead), 100, v_cruise=35.0) > 0.5
+    assert self.run_frames(cg.CruiseGain(), sm(v, model(v), lead), 100, v_cruise=35.0) > 0.5
 
   def test_a_lead_pulling_away_keeps_it_until_under_the_lower_margin(self):
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     v = 14.7
     near = lambda dv: sm(v, model(v), SimpleNamespace(present=True, dRel=20.0, vLead=v + dv))
     assert self.run_frames(b, near(1.2), 100) > 0.7
@@ -116,12 +116,12 @@ class TestCruiseGain(OpenpilotTestCase):
     d_follow = 1.25 * v + 6.0
     far = SimpleNamespace(present=True, dRel=d_follow + 12.0 * (v - v_lead), vLead=v_lead)
     near = SimpleNamespace(present=True, dRel=d_follow + 4.0 * (v - v_lead), vLead=v_lead)
-    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), far), 100, v_cruise=35.0) > 0.5
-    assert self.run_frames(ab.AccelBoost(), sm(v, model(v), near), 100, v_cruise=35.0) == 0.1
+    assert self.run_frames(cg.CruiseGain(), sm(v, model(v), far), 100, v_cruise=35.0) > 0.5
+    assert self.run_frames(cg.CruiseGain(), sm(v, model(v), near), 100, v_cruise=35.0) == 0.1
 
   def test_a_cut_in_fades_the_gain_over_half_a_second(self):
     # 4c: a lead gate shutting dropped the plan by 0.36-0.45 m/s^2 in one frame, 1.0-1.6 times a minute (SpeedGainAnalyst)
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     v = 14.7
     prev = self.run_frames(b, sm(v, model(v)), 100)
     cut_in = sm(v, model(v), SimpleNamespace(present=True, dRel=15.0, vLead=v))
@@ -133,37 +133,37 @@ class TestCruiseGain(OpenpilotTestCase):
 
   def test_never_lifts_the_model_at_the_set_speed_or_on_force_decel(self):
     for v_cruise in (14.7, 0.0):
-      assert self.run_frames(ab.AccelBoost(), sm(14.7, model(14.7, a=-0.1)), 100, e2e=-0.1, v_cruise=v_cruise) == -0.1
+      assert self.run_frames(cg.CruiseGain(), sm(14.7, model(14.7, a=-0.1)), 100, e2e=-0.1, v_cruise=v_cruise) == -0.1
 
   def test_lead_two_gates(self):
     s = sm(14.7, model(14.7), lead2=SimpleNamespace(present=True, dRel=50.0, vLead=10.0))
-    assert self.run_frames(ab.AccelBoost(), s, 50) == 0.1
+    assert self.run_frames(cg.CruiseGain(), s, 50) == 0.1
 
   def test_a_dropped_map_lookup_is_held_a_second(self):
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     self.run_frames(b, sm(14.7, model(14.7)), 1, map_m=140.0)
-    assert self.run_frames(b, sm(14.7, model(14.7)), int(ab.MAP_KEEP_S / b.dt) - 1) == 0.1  # None lookups: still gated
+    assert self.run_frames(b, sm(14.7, model(14.7)), int(cg.MAP_KEEP_S / b.dt) - 1) == 0.1  # None lookups: still gated
     assert self.run_frames(b, sm(14.7, model(14.7)), 40) > 0.3  # then it clears
 
   def test_map_hold(self):
     # 18 m/s (40 mph): a stop at 1.3 m/s^2 takes 125 m, so the hold starts 128 m short of the line (dd 2:25, where openpilot sped up)
-    assert not ab.map_hold(18.0, 132.0) and ab.map_hold(18.0, 124.0)
-    assert not ab.map_hold(18.0, None)
-    assert not ab.map_hold(4.0, 5.0)  # below 10 mph: launches from the line it stands at
-    assert not ab.map_hold(8.0, 60.0)  # 18 mph after a launch, the next light 60 m on: 0.56 m/s^2
-    b = ab.AccelBoost()
+    assert not cg.map_hold(18.0, 132.0) and cg.map_hold(18.0, 124.0)
+    assert not cg.map_hold(18.0, None)
+    assert not cg.map_hold(4.0, 5.0)  # below 10 mph: launches from the line it stands at
+    assert not cg.map_hold(8.0, 60.0)  # 18 mph after a launch, the next light 60 m on: 0.56 m/s^2
+    b = cg.CruiseGain()
     self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=80.0)
     assert b.hold
     self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=None)
     assert b.hold  # the distance is kept through a dropped lookup
-    assert not ab.map_hold(18.0, -2.0)  # past the line (the kept distance runs negative for up to 1 s)
+    assert not cg.map_hold(18.0, -2.0)  # past the line (the kept distance runs negative for up to 1 s)
 
   def test_a_light_is_not_held_on_the_go_side(self):
     # 18 m/s: a stop takes 3.0 m/s^2 from 57 m. Closer, a yellow is driven through, so a light's hold ends there for good (a stop sign
     # keeps it to the line); a lookup that jitters back over 57 m doesn't bring it back, the next light does
-    assert not ab.go_side(18.0, 60.0) and ab.go_side(18.0, 50.0)
+    assert not cg.go_side(18.0, 60.0) and cg.go_side(18.0, 50.0)
     for light in (True, False):
-      b = ab.AccelBoost()
+      b = cg.CruiseGain()
       self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=80.0, map_light=light)
       assert b.hold
       self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=50.0, map_light=light)
@@ -179,7 +179,7 @@ class TestCruiseGain(OpenpilotTestCase):
     # stopped 40 m back from the line; the light goes green and the car launches at 1.5 m/s^2: from 16 mph the line would trip the
     # physics (22 m left), but the car was below 10 mph for this light; also with the lookup out for 1.2 s from 6 m/s (past MAP_KEEP_S)
     for dropout in (False, True):
-      b = ab.AccelBoost()
+      b = cg.CruiseGain()
       v, d, out = 0.0, 40.0, 0.0
       self.run_frames(b, sm(v, model(v)), 5, map_m=d)
       while d > 6.0:
@@ -195,7 +195,7 @@ class TestCruiseGain(OpenpilotTestCase):
       assert b.hold
 
   def test_the_next_light_re_arms_without_a_gap(self):
-    b = ab.AccelBoost()
+    b = cg.CruiseGain()
     self.run_frames(b, sm(3.0, model(3.0)), 1, map_m=8.0)  # creeping at the first light
     self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=124.0)  # its line passed, the next one comes straight in
     assert b.hold
@@ -255,21 +255,21 @@ class TestEvenStop(OpenpilotTestCase):
     return out
 
   def test_a_stop_once_the_model_has_been_braking_for_a_while(self):
-    es = ab.EvenStop()
-    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 1) == 0.0
+    es = cg.EvenStop()
+    assert self.drive(es, int(cg.EVEN_SUSTAIN_S / es.dt) - 1) == 0.0
     out = self.drive(es, 1)
     assert abs(out + self.V ** 2 / (2.0 * (120.0 - 3.0))) < 1e-6  # v^2 / 2d to 3 m short of the line: -1.81
 
   def test_the_10s_speed_jumping_back_neither_resets_nor_ends_it(self):
     # 116 3:36: the model's 10 s speed read 0.46, 0.87, 0.43, 0.86, 0.94 of the car's on successive frames while its accel fell steadily
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     self.drive(es, 4)
     self.drive(es, 1, v_end=0.9 * self.V)
-    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 5) < -1.0
+    assert self.drive(es, int(cg.EVEN_SUSTAIN_S / es.dt) - 5) < -1.0
     assert self.drive(es, 1, v_end=0.9 * self.V) < -1.0
-    es = ab.EvenStop()  # one frame of the 10 s speed down is enough
+    es = cg.EvenStop()  # one frame of the 10 s speed down is enough
     self.drive(es, 1)
-    assert self.drive(es, int(ab.EVEN_SUSTAIN_S / es.dt) - 1, v_end=0.9 * self.V) < -1.0
+    assert self.drive(es, int(cg.EVEN_SUSTAIN_S / es.dt) - 1, v_end=0.9 * self.V) < -1.0
 
   def test_no_stop_unless_the_model_is_stopping_at_a_mapped_light(self):
     cases = {
@@ -281,56 +281,56 @@ class TestEvenStop(OpenpilotTestCase):
       'below 10 mph': {'v': 4.0, 'v_end': 0.0},
     }
     for why, kw in cases.items():
-      assert self.drive(ab.EvenStop(), 60, **kw) == 0.0, why
+      assert self.drive(cg.EvenStop(), 60, **kw) == 0.0, why
 
   def test_moving_traffic_past_the_line_does_not_stop_it(self):
     # 116 3:36: cars past the yellow at 13-16 m/s, the model slowing well short of following them
-    assert self.drive(ab.EvenStop(), 60, lead=SimpleNamespace(present=True, dRel=150.0, vLead=14.0)) < -1.0
+    assert self.drive(cg.EvenStop(), 60, lead=SimpleNamespace(present=True, dRel=150.0, vLead=14.0)) < -1.0
 
   def test_a_slow_queue_past_the_line_keeps_it_off_for_that_light(self):
     # 118 7:29: the model slowing for a queue past a green light; the radar then drops the queue for frames
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     assert self.drive(es, 60, lead=SimpleNamespace(present=True, dRel=125.0, vLead=3.0)) == 0.0
     assert self.drive(es, 60, map_m=110.0) == 0.0, 'radar dropout, same light'
     assert self.drive(es, 60, map_m=140.0) < -1.0, 'the next light re-arms it'
 
   def test_go_side_stays_off_for_that_light(self):
     # 46 mph, the model starts stopping 60 m out: 3.9 m/s^2, past GO_SIDE_DECEL
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     assert self.drive(es, 60, map_m=60.0) == 0.0
     assert self.drive(es, 60, map_m=40.0, v=12.0) == 0.0, 'closer and slower, still the same light'
     assert self.drive(es, 60, map_m=140.0) < -1.0, 'the next light re-arms it'
 
   def test_the_latch_survives_slow_frames_and_lookup_outages(self):
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     assert self.drive(es, 60, lead=SimpleNamespace(present=True, dRel=125.0, vLead=3.0)) == 0.0
     self.drive(es, 1, v=4.0)
     assert self.drive(es, 60, map_m=100.0) == 0.0, 'one frame under 10 mph'
     self.drive(es, 30, map_m=None)
     assert self.drive(es, 60, map_m=70.0, v=15.0) == 0.0, '1.5 s without the lookup'
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     self.drive(es, 60, map_m=100.0, lead=SimpleNamespace(present=True, dRel=90.0, vLead=3.0))
     self.drive(es, 120, map_m=None)
     assert self.drive(es, 60, map_m=80.0) < -1.0, 'the latched line passed during the outage: a new light'
 
   def test_ends_when_the_model_stops_braking_or_a_car_cuts_in(self):
     for why, kw in {'model accel > 0': {'a': 0.2}, 'cut-in': {'lead': SimpleNamespace(present=True, dRel=30.0, vLead=10.0)}}.items():
-      es = ab.EvenStop()
+      es = cg.EvenStop()
       assert self.drive(es, 30) < -1.0
       assert self.drive(es, 1, **kw) == 0.0, why
 
   def test_ends_at_the_line_and_never_carries_to_the_next_light(self):
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     assert self.drive(es, 30) < -1.0
     assert self.drive(es, 1, map_m=40.0) < -1.0
     assert self.drive(es, 1, map_m=4.0) == 0.0, 'at the line'
-    es = ab.EvenStop()
+    es = cg.EvenStop()
     self.drive(es, 30)
     assert self.drive(es, 1, map_m=240.0, a=-0.1) == 0.0, 'the lookup handed over to the next light'
 
   def test_the_plan_is_unchanged(self):
-    # shadow: AccelBoost returns the same accel with the even stop on as with it stubbed out, near a mapped light, past the gate, without
-    b, ref = ab.AccelBoost(), ab.AccelBoost()
+    # shadow: CruiseGain returns the same accel with the even stop on as with it stubbed out, near a mapped light, past the gate, without
+    b, ref = cg.CruiseGain(), cg.CruiseGain()
     ref.even_stop.update = lambda *args: 0.0
     on = False
     for map_m in (120.0, 200.0, None):
