@@ -3825,6 +3825,27 @@
    "94:10.32 limit 20 car at 40 mph"
   ]
  },
+ "shutdown_117_3747": {
+  "even_stop": [],
+  "guard": [],
+  "mads": [
+   "37:27.01 enabled gear drive canValid 1 ign 1",
+   "37:28.40 overriding gear drive canValid 1 ign 1",
+   "37:28.73 paused gear reverse canValid 1 ign 1",
+   "37:42.13 overriding gear drive canValid 1 ign 1",
+   "37:44.26 enabled gear drive canValid 1 ign 1",
+   "37:44.37 overriding gear drive canValid 1 ign 1",
+   "37:45.21 enabled gear drive canValid 1 ign 1",
+   "37:46.27 overriding gear drive canValid 1 ign 1",
+   "37:46.32 enabled gear drive canValid 1 ign 1",
+   "37:46.56 paused gear park canValid 1 ign 1",
+   "37:47.40 paused gear park canValid 0 ign 0"
+  ],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
  "sl_84_ca138": {
   "over_speed": [],
   "vote": [

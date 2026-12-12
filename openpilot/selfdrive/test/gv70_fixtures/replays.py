@@ -516,6 +516,72 @@ def fault(name: str) -> list[str]:
   return out
 
 
+def mads(name: str) -> list[str]:
+  """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params: the car
+  events (skipped while carState is invalid, as selfdrived does), canError / canBusMissing through the shutdown filter, and
+  locationdTemporaryError from the latest deviceMotion; carControl and selfdrived's own engagement are the recorded ones. Starts in the recorded MADS
+  state. A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>"."""
+  from opendbc.car.hyundai.tests.gv70 import car_params
+  from openpilot.cereal import custom, log
+  from openpilot.common.params import Params
+  from openpilot.common.prefix import OpenpilotPrefix
+  from openpilot.selfdrive.car.car_events import CarEvents
+  from openpilot.selfdrive.selfdrived.events import Events
+  from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter, ignition_off
+  from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
+  from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+  EventName = log.OnroadEvent.EventName
+  states = {v: k for k, v in custom.ModularAssistiveDrivingSystem.ModularAssistiveDrivingSystemState.schema.enumerants.items()}
+  init = fixtures.init_params(name)
+  cp, cp_sp = car_params()
+  out, prev = [], None
+  with OpenpilotPrefix():
+    params = Params()
+    for k in ("Mads", "MadsMainCruiseAllowed", "MadsSteeringMode", "MadsUnifiedEngagementMode", "DisengageOnAccelerator"):
+      if k in init:
+        params.put(k, params.cpp2python(k, init[k]), block=True)
+    sd = SimpleNamespace(CP=cp, CP_SP=cp_sp, params=params, events=Events(), events_sp=EventsSP(), enabled=False, initialized=True,
+                         CS_prev=None, sm={"pandaStates": []},
+                         state_machine=SimpleNamespace(current_alert_types=[], soft_disable_timer=0))
+    m = ModularAssistiveDrivingSystem(sd)
+    car_events, faults = CarEvents(cp, cp_sp), ShutdownFaultFilter()
+    motion, cc, started = None, _default("carControl"), False
+    for t, w, msg in fixtures.events(name):
+      if w == "pandaStates":
+        sd.sm["pandaStates"] = msg
+      elif w == "deviceMotion":
+        motion = msg
+      elif w == "carControl":
+        cc = msg
+      elif w == "selfdriveState":
+        sd.enabled = msg.enabled
+      elif w == "selfdriveStateSP" and not started:
+        m.state_machine.state, m.enabled, m.active = msg.mads.state.raw, msg.mads.enabled, msg.mads.active
+        started = True
+      elif w == "carState" and started:
+        if sd.CS_prev is None:
+          sd.CS_prev = msg
+        sd.events.clear()
+        sd.events_sp.clear()
+        sd.state_machine.current_alert_types = []
+        if msg.canValid:
+          sd.events.add_from_msg(car_events.update(msg, sd.CS_prev, cc).to_msg())
+        if msg.canTimeout:
+          sd.events.add(EventName.canBusMissing)
+        elif not msg.canValid:
+          sd.events.add(EventName.canError)
+        if motion is not None and not motion.inputsOK:
+          sd.events.add(EventName.locationdTemporaryError)
+        faults.update(sd.events, msg.gearShifter, sd.sm["pandaStates"])
+        m.update(msg)
+        sd.CS_prev = msg
+        line = f"{states[m.state_machine.state]} gear {msg.gearShifter} canValid {int(msg.canValid)} ign {int(not ignition_off(sd.sm['pandaStates']))}"
+        if line != prev:
+          out.append(f"{fmt(t)} {line}")
+          prev = line
+  return out
+
+
 def long_main(name: str) -> list[str]:
   """The car-side long MAIN on the fixture's CAN (opendbc's recorded.long_main through the current CarInterface): the car's long bit, the
   engine's limiter, the camera's main, the main openpilot shows the car (show_main) and our short MAIN runs. Needs a fixture with CAN."""
@@ -552,6 +618,7 @@ REPLAYS = {
   "plannerd": _channel("planner"),
   "long_main": long_main,
   "fault": fault,
+  "mads": mads,
 }
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
@@ -574,6 +641,8 @@ def applicable(name: str) -> list[str]:
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
+  if name.startswith("shutdown_"):
+    out.append("mads")
   if name.startswith(E2E):
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):
