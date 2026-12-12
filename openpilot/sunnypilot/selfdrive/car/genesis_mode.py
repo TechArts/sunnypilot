@@ -5,6 +5,7 @@ This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
 from opendbc.car import structs
+from opendbc.sunnypilot.car.hyundai.lfa_alt import gv70
 from openpilot.common.realtime import DT_CTRL
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, WheelButton
 
@@ -12,7 +13,6 @@ GearShifter = structs.CarState.GearShifter
 
 RELEASE_TIME = 0.5  # s released before a hold counts: > 2 SWRC_01 periods (~5 Hz), so a button held through card's restart never re-arms
 STANDSTILL_SPEED = 0.1  # m/s
-GENESIS_MODE_CARS = ("GENESIS_GV70_2ND_GEN",)  # the button meaning (SWRC_01 Audio_CustomSw3Sta) is only verified on this car
 
 
 class GenesisModeButton:
@@ -26,7 +26,8 @@ class GenesisModeButton:
   hold from the press until the hold time; breaking one cancels the hold until the button is released. A new card (after the restart) only arms
   once the button has been released for RELEASE_TIME. Only with DriverProfile.wheel_button.long_press "genesis_mode"; the conditions are fixed."""
   def __init__(self, CP: structs.CarParams, params, cfg: WheelButton = DEFAULT_PROFILE.wheel_button):
-    self.active = CP.carFingerprint in GENESIS_MODE_CARS and cfg.long_press == "genesis_mode"
+    # the button meaning (SWRC_01 Audio_CustomSw3Sta) is only verified on the GV70
+    self.active = gv70(CP) and cfg.long_press == "genesis_mode"
     self.hold_time = cfg.hold_s
     self.params = params
     self.held_frames = 0

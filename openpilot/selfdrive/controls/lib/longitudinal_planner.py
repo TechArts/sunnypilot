@@ -7,7 +7,6 @@ from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
@@ -16,8 +15,10 @@ from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
+from openpilot.sunnypilot.selfdrive.controls.lib.cruise_gain import CruiseGain
 from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, DriverProfile
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
@@ -25,42 +26,6 @@ J_CRUISE_BP = [0., 10.0, 25., 40.]
 A_CRUISE_MIN = -0.5
 A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
-
-# Below this speed the planner's own speed state may not lag the real speed. Under-delivered small decel requests make the car stay
-# faster than the state, so the MPC plans a stop too gently (crawl, short gap).
-# Only with openpilot longitudinal control, where the planner state is not reset to v_ego every step.
-V_DESIRED_BOUND_SPEED = 15.0
-
-# GV70 early stop: below 1 m/s the car delivers about 0.6 of the small decel asks and the model's stop point moves ahead with the car, so
-# stops crawled 2.4-4 s at 0.4-0.7 m/s (past the line at a red) before should_stop's 0.3 m/s. Enter stopping below EARLY_STOP_SPEED once
-# the model's near plan is a stop: its speed EARLY_STOP_PLAN_T ahead below EARLY_STOP_PLAN_SPEED, its position EARLY_STOP_DIST_T ahead
-# within EARLY_STOP_DIST, both the planner and the model asking to slow, and no lead within EARLY_STOP_LEAD_DIST moving at
-# EARLY_STOP_LEAD_SPEED or more. Once in, the bounds widen to the HOLD values so a stop the model or the lead's speed wobbles on does not
-# drop back to pid; a plan to go (green, lead leaving) still releases it. The car's tuning controller keeps the stopping brake request
-# until standstill on the GV70 (opendbc LongitudinalController.brake_until_standstill), since this enters stopping while still rolling.
-EARLY_STOP_SPEED = 1.0
-EARLY_STOP_PLAN_T = 2.0
-EARLY_STOP_PLAN_SPEED = 0.2
-EARLY_STOP_HOLD_PLAN_SPEED = 0.5
-EARLY_STOP_DIST_T = 4.0
-EARLY_STOP_DIST = 3.0
-EARLY_STOP_HOLD_DIST = 5.0
-EARLY_STOP_LEAD_DIST = 15.0
-EARLY_STOP_LEAD_SPEED = 0.3
-EARLY_STOP_HOLD_LEAD_SPEED = 0.5
-
-
-def early_stop(v_ego, a_target, model, lead, active=False) -> bool:
-  if v_ego >= EARLY_STOP_SPEED or a_target >= 0.0 or model.action.desiredAcceleration >= 0.0:
-    return False
-  if len(model.velocity.x) != len(ModelConstants.T_IDXS) or len(model.position.x) != len(ModelConstants.T_IDXS):
-    return False
-  lead_speed, plan_speed, dist = ((EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_HOLD_PLAN_SPEED, EARLY_STOP_HOLD_DIST) if active else
-                                  (EARLY_STOP_LEAD_SPEED, EARLY_STOP_PLAN_SPEED, EARLY_STOP_DIST))
-  if lead.present and lead.dRel < EARLY_STOP_LEAD_DIST and lead.vLead >= lead_speed:
-    return False
-  return bool(np.interp(EARLY_STOP_PLAN_T, ModelConstants.T_IDXS, model.velocity.x) < plan_speed and
-              np.interp(EARLY_STOP_DIST_T, ModelConstants.T_IDXS, model.position.x) < dist)
 
 
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
@@ -78,32 +43,18 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     LongitudinalPlannerSP.__init__(self, self.CP, CP_SP, self.mpc, profile, wait_for_green)
     self.fcw = False
     self.dt = dt
-    self.accel_boost = AccelBoost()
+    self.cruise_gain = CruiseGain()
     self.curve_speed = CurveSpeed(dt)
     self.gas_resume = GasResume(dt, profile.gas_resume)
-    self.soft_stop = profile.soft_stop
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
     self.output_a_target = init_a
     self.output_should_stop = False
-    self.early_stop = False
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
-
-  def _bound_v_desired(self, v_ego):
-    if self.soft_stop_car and v_ego < V_DESIRED_BOUND_SPEED:
-      self.v_desired_filter.x = max(self.v_desired_filter.x, v_ego)
-
-  def _low_speed_decel_gain(self, v_ego):
-    # Low-speed decel feed-forward: the car delivers only part of small decel requests, so scale the published decel target by up to
-    # DriverProfile.soft_stop.low_speed_decel_gain below low_speed_decel_speed_mps (full gain one m/s below, linear ramp above; 1.0 = off).
-    if not self.soft_stop_car:
-      return 1.0
-    frac = np.clip(self.soft_stop.low_speed_decel_speed_mps - v_ego, 0.0, 1.0)
-    return 1.0 + (self.soft_stop.low_speed_decel_gain - 1.0) * float(frac)
 
   def update(self, sm):
     LongitudinalPlannerSP.update(self, sm)
@@ -129,7 +80,7 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       self.v_desired_filter.x = v_ego
       self.output_a_target = np.clip(sm['carState'].aEgo, ACCEL_MIN, ACCEL_MAX)
       self.a_cruise = self.output_a_target
-      self.accel_boost.reset()
+      self.cruise_gain.reset()
       self.curve_speed.reset()
 
     # Prevent divergence, smooth in current v_ego
@@ -174,17 +125,17 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, prev_output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(),
+    output_a_target_e2e = self.cruise_gain.update(sm, output_a_target_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(),
                                                   self.map_light_ahead())
 
     # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
     # urgent (gas_resume.py); the model candidate (stops, lights) is never eased
     cruise_a_target = self.gas_resume.update(sm['carState'].gasPressed, v_ego, v_cruise, self.a_cruise, sm['controlsState'].forceDecel)
-    if self.accel_boost.hold:  # near a mapped light past the comfortable-stop distance: no more speed (accel_boost.map_hold)
+    if self.cruise_gain.hold:  # near a mapped light past the comfortable-stop distance: no more speed (cruise_gain.map_hold)
       cruise_a_target, output_a_target_e2e = min(cruise_a_target, 0.0), min(output_a_target_e2e, 0.0)
     if self.wait_for_green is not None:
-      self.wait_for_green.map_hold = self.accel_boost.hold
-      self.wait_for_green.even_stop_accel = self.accel_boost.even_stop.accel
+      self.wait_for_green.map_hold = self.cruise_gain.hold
+      self.wait_for_green.even_stop_accel = self.cruise_gain.even_stop.accel
     model_leads = sm['modelV2'].leadsV3 if self.CP.openpilotLongitudinalControl else ()  # what the MPC planned with (mpc.update above)
     output_a_target_mpc = self.gas_resume.ease_lead(output_a_target_mpc, (sm['radarState'].leadOne, sm['radarState'].leadTwo), v_ego,
                                                     get_T_FOLLOW(sm['selfdriveState'].personality), sm['controlsState'].forceDecel,

@@ -97,11 +97,11 @@ class TestScenarios(OpenpilotTestCase):
       self.skipTest(f"can't replay here: {sorted({f'{c} ({replays.skip_reason(scenario['name'], c)})' for c in skipped})}")
     assert not failed, f"{scenario['name']} ({scenario['kind']}):\n" + "\n".join(failed)
 
-  @parameterized.expand([s for s in SCENARIOS if not s.get("known_bad")], ids=lambda s: s["name"])
+  @parameterized.expand(sorted((s for s in SCENARIOS if not s.get("known_bad")), key=lambda s: s["name"]), ids=lambda s: s["name"])
   def test_scenario(self, scenario):
     self._check(scenario)
 
-  @parameterized.expand([s for s in SCENARIOS if s.get("known_bad")], ids=lambda s: s["name"])
+  @parameterized.expand(sorted((s for s in SCENARIOS if s.get("known_bad")), key=lambda s: s["name"]), ids=lambda s: s["name"])
   def test_known_bad(self, scenario):
     self._check(scenario)
 

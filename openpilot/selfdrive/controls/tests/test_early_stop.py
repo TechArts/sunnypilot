@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -7,7 +8,8 @@ from opendbc.car.honda.values import CAR as HONDA
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
 
@@ -189,10 +191,8 @@ class TestEarlyStopPlanner(unittest.TestCase):
     class Guard:
       hold = hold_prompt = map_hold = False
       even_stop_accel = 0.0
+      map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
-      def stop_sign_ahead_m(self): return None
-      def signal_ahead_m(self): return None
-      def light_ahead(self): return False
 
     for hold in (True, False):
       planner = _planner('gv70')

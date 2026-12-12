@@ -1,5 +1,5 @@
 """GV70 closed loop at mapped lights and stop signs: the real LongitudinalPlanner (with its sunnypilot planner: map hold and cruise gain in
-accel_boost.py, the map stop-sign cue in stop_cue.py, the wait-for-green shadow in wait_for_green.py) on a straight road, the car's position
+cruise_gain.py, the map stop-sign cue in stop_cue.py, the start-on-red guard and map lookup in wait_for_green.py) on a straight road, the car's position
 integrated from the plan (ideal actuator: the car does what aTarget asks, unless the driver brakes). Synthetic inputs: stop lines at fixed
 positions behind a MapSignals stand-in that answers each lookup from the integrated position (the real lookup's ahead window), a model plan
 per frame (holding an accel, or stopping at a point), a radar lead, radarTracks for crossing cars, trafficLightSP at 5 Hz.
@@ -17,7 +17,7 @@ import openpilot.cereal.messaging as messaging
 from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib import accel_boost as ab
+from openpilot.sunnypilot.selfdrive.controls.lib import cruise_gain as cg
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
 from openpilot.selfdrive.modeld.constants import ModelConstants
@@ -193,13 +193,13 @@ def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=N
     rows['model_a'].append(model.action.desiredAcceleration)
     rows['a_target'].append(float(planner.output_a_target))
     rows['lead_source'].append(planner.mpc.source in (LongitudinalPlanSource.lead0, LongitudinalPlanSource.lead1))
-    rows['hold'].append(planner.accel_boost.hold)
+    rows['hold'].append(planner.cruise_gain.hold)
     rows['guard_hold'].append(bool(w and w.guard_hold))
     rows['mapped_light'].append(bool(w and w.mapped_light))
     rows['alarm'].append(bool(w and w.would_alarm))
     rows['yellow'].append(bool(w and w.yellow_would_brake))
     rows['yellow_accel'].append(float(w.yellow_accel) if w else 0.0)
-    rows['ahead_m'].append(float(w.ahead_distance) if w else 0.0)
+    rows['ahead_m'].append(float(w.map_ahead.ahead_distance) if w else 0.0)
     rows['stop_cue'].append(planner.stop_cue_helper.stop_sign_alert)
 
     a_new = planner.output_a_target if brake is None else brake
@@ -217,12 +217,12 @@ def simulate(duration, v0, v_set, plan, lines=(), lead=None, crosses=(), light=N
 
 
 def hold_distance(v):
-  """m to the line from which map_hold caps the accel at v (accel_boost: a stop at the line, LINE_MARGIN_M short, needs MAP_HOLD_DECEL)."""
-  return v * v / (2.0 * ab.MAP_HOLD_DECEL) + LINE_MARGIN_M
+  """m to the line from which map_hold caps the accel at v (cruise_gain: a stop at the line, LINE_MARGIN_M short, needs MAP_HOLD_DECEL)."""
+  return v * v / (2.0 * cg.MAP_HOLD_DECEL) + LINE_MARGIN_M
 
 
 def go_distance(v):
-  """m to the line from which a light's hold is over at v (accel_boost.go_side: a stop would need more than GO_SIDE_DECEL)."""
+  """m to the line from which a light's hold is over at v (cruise_gain.go_side: a stop would need more than GO_SIDE_DECEL)."""
   return v * v / (2.0 * GO_SIDE_DECEL) + LINE_MARGIN_M
 
 
@@ -251,8 +251,8 @@ class TestMapHoldAtGreen(unittest.TestCase):
     r = simulate(15.0, 40 * MPH, 45 * MPH, cruise(self.MODEL_A), lines=[(LIGHT, self.LINE)])
     d, a = r['to_line'], r['a_target']
     approach = d > 0.0
-    self.assertGreater(a[approach & (d > ab.MAP_GATE_M + 3.0)].max(), self.MODEL_A + 0.05)  # gain on before the gate
-    gated = approach & (d < ab.MAP_GATE_M)
+    self.assertGreater(a[approach & (d > cg.MAP_GATE_M + 3.0)].max(), self.MODEL_A + 0.05)  # gain on before the gate
+    gated = approach & (d < cg.MAP_GATE_M)
     self.assertLessEqual(a[gated].max(), self.MODEL_A + 1e-6)  # the gate: the model's accel, no gain
 
     on = first(r['hold'])
@@ -274,9 +274,9 @@ class TestMapHoldAtGreen(unittest.TestCase):
 
     past = first(~approach)  # the first frame past the line
     self.assertFalse(r['hold'][past + 1:].any())
-    lookup_drop = first(approach & (d < AHEAD_MIN_M))  # the lookup stops giving the line here; accel_boost keeps it MAP_KEEP_S
+    lookup_drop = first(approach & (d < AHEAD_MIN_M))  # the lookup stops giving the line here; cruise_gain keeps it MAP_KEEP_S
     gain = first((np.arange(len(d)) > past) & (a > self.MODEL_A + 0.01))
-    self.assertAlmostEqual(r['t'][gain] - r['t'][lookup_drop], ab.MAP_KEEP_S, delta=2 * DT + 1e-6)
+    self.assertAlmostEqual(r['t'][gain] - r['t'][lookup_drop], cg.MAP_KEEP_S, delta=2 * DT + 1e-6)
     self.assertGreater(a[gain + round(2.0 / DT)], self.MODEL_A + 0.15)  # gain building
 
 
@@ -427,8 +427,8 @@ class TestQueueLaunch(unittest.TestCase):
     self.assertAlmostEqual(self.LINE - x[stop], 40.0, delta=3.0)
     launch = (t >= self.T_GREEN + 1.0) & (x < self.LINE)
     self.assertFalse(r['hold'][launch].any())
-    fast = launch & (v > ab.GAIN_MIN_SPEED)
-    self.assertTrue(np.any(fast & np.array([ab.map_hold(vi, di) for vi, di in zip(v, d, strict=True)])))  # an armed hold would cap here
+    fast = launch & (v > cg.GAIN_MIN_SPEED)
+    self.assertTrue(np.any(fast & np.array([cg.map_hold(vi, di) for vi, di in zip(v, d, strict=True)])))  # an armed hold would cap here
     self.assertGreater(a[fast].min(), 0.3)  # nothing capped the launch
 
     second = x > self.LINE + 5.0

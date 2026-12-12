@@ -9,7 +9,8 @@ Traffic light colour from the full-res road camera, published as trafficLightSP,
 - stopped: the light at the stop (light_colour.py: red heads, then the green under them);
 - approaching a mapped light (plannerd's map lookup, longitudinalPlanSP.waitForGreen, a light within approach.APPROACH_M): only a window
   around the signal (approach.py), its colour as approachState.
-Shadow only: selfdrived ignores this process, and an exception in a step is logged and the loop goes on.
+Its stopped colour latches the start-on-red guard (wait_for_green.py); the approach colour is logged only. selfdrived ignores this process
+(its death does not disengage: the guard then latches no red), and an exception in a step is logged and the loop goes on.
 """
 import os
 import time

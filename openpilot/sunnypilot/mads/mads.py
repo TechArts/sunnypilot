@@ -8,7 +8,8 @@ See the LICENSE.md file in the root directory for more details.
 from openpilot.cereal import log, custom
 
 from opendbc.car import structs
-from opendbc.car.hyundai.values import CAR as HYUNDAI_CAR, HyundaiFlags
+from opendbc.car.hyundai.values import HyundaiFlags
+from opendbc.sunnypilot.car.hyundai.lfa_alt import gv70
 from openpilot.common.params import Params
 from openpilot.selfdrive.selfdrived.helpers import ignition_off
 from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake, read_steering_mode_param, MADS_NO_ACC_MAIN_BUTTON
@@ -60,7 +61,7 @@ class ModularAssistiveDrivingSystem:
       self.no_main_cruise = True
 
     # LFA press timing (see LKAS_LONG_PRESS_FRAMES): only observed on the GV70
-    self.lkas_on_release = self.CP.carFingerprint == HYUNDAI_CAR.GENESIS_GV70_2ND_GEN
+    self.lkas_on_release = gv70(self.CP)
     self.lkas_press_frame: int | None = None
     self.frame = 0
 

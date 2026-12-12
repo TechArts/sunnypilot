@@ -16,6 +16,7 @@ ButtonType = car.CarState.ButtonEvent.Type
 
 MAIN_ENGAGE_MIN_SET_SPEED = 30  # kph, or 20 mph, like the stock cruise
 ENGAGE_BUTTONS = (ButtonType.mainCruise, ButtonType.setCruise, ButtonType.decelCruise, ButtonType.accelCruise)
+RESUME_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise)  # up / RES+ (resume_blocked, speed-limit follow, the start-on-red guard)
 
 
 def main_button_engage(CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> bool:
@@ -27,7 +28,7 @@ def resume_blocked(CP: structs.CarParams, CP_SP: structs.CarParamsSP, CS: car.Ca
   """A resume/up press with no set speed yet (carState.vCruise unset) is blocked ('Press Set to Engage') on non-PCM cars. Not with main-button engage:
   there pause and up/SET start at the current speed (MainButtonCruise.initial_speed), which is also what the panda allows (a SET/RES/pause release
   with main on grants controls), so the NO_ENTRY must not reject them."""
-  resume_pressed = any(be.type in (ButtonType.accelCruise, ButtonType.resumeCruise) for be in CS.buttonEvents)
+  resume_pressed = any(be.type in RESUME_BUTTONS for be in CS.buttonEvents)
   return not CP.pcmCruise and CS.vCruise > 250 and resume_pressed and not main_button_engage(CP, CP_SP)
 
 

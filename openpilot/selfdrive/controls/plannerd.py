@@ -24,16 +24,17 @@ def main():
   cloudlog.info("plannerd got CarParamsSP")
 
   gps_location_service = get_gps_location_service(params)
-  # gpsLocationSP, radarTracks and trafficLightSP feed only the wait-for-green shadow log: they never mark the plan invalid
-  shadow_services = ["gpsLocationSP", "radarTracks", "trafficLightSP"]
-  ignore_services = ["liveMapDataSP", "carStateSP", "selfdriveStateSP", gps_location_service] + shadow_services
+  # gpsLocationSP, radarTracks and trafficLightSP feed wait-for-green (the map lookup, the start-on-red guard, its logs): they never mark the
+  # plan invalid, so a missing one turns those off, not openpilot
+  wait_for_green_services = ["gpsLocationSP", "radarTracks", "trafficLightSP"]
+  ignore_services = ["liveMapDataSP", "carStateSP", "selfdriveStateSP", gps_location_service] + wait_for_green_services
 
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP, CP_SP, profile=driver_profile.load(params, report=False),  # card reports
                                              wait_for_green=True)
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'longitudinalPlanSP'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters',
-                            'liveMapDataSP', 'carStateSP', 'selfdriveStateSP', gps_location_service] + shadow_services,
+                            'liveMapDataSP', 'carStateSP', 'selfdriveStateSP', gps_location_service] + wait_for_green_services,
                            poll='modelV2', ignore_alive=ignore_services, ignore_avg_freq=ignore_services, ignore_valid=ignore_services)
 
   while True:

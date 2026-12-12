@@ -10,6 +10,7 @@ from opendbc.car import structs
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.constants import CV
+from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollowAlert
@@ -19,6 +20,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.over_speed_alert import OverSpe
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import StopCueHelper
 from openpilot.sunnypilot.selfdrive.controls.lib.wait_for_green import WaitForGreen
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.smart_cruise_control import SmartCruiseControl
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import V_DESIRED_BOUND_SPEED, low_speed_decel_gain
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_assist import SpeedLimitAssist
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.speed_limit_resolver import SpeedLimitResolver
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_hold import StopHold
@@ -40,6 +42,7 @@ class NoCurveSpeed:
 
 class LongitudinalPlannerSP:
   dt: float
+  v_desired_filter: FirstOrderFilter  # LongitudinalPlanner's
 
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP, mpc, profile: DriverProfile = DEFAULT_PROFILE,
                wait_for_green: bool = False):
@@ -53,13 +56,16 @@ class LongitudinalPlannerSP:
     self.red_light_alert_helper = RedLightAlertHelper(CP.openpilotLongitudinalControl, profile.red_light)
     self.stop_cue_helper = StopCueHelper(CP.openpilotLongitudinalControl, profile)
     self.over_speed_alert_helper = OverSpeedAlertHelper(profile.over_speed, profile.speed_limit)
-    # logged shadow (no alarm; the start-on-red hold acts only with the profile's wait_for_green.hold), plus the map lookup's light / stop
-    # sign ahead that gates the cruise gain (accel_boost.py);
+    # the map lookup (the light / stop sign ahead: the cruise gain's gate and map hold in cruise_gain.py, the stop cue's map half) and the
+    # start-on-red guard (it holds only with the profile's wait_for_green.hold; logged either way), plus logged-only fields;
     # plannerd turns it on (it subscribes the services it reads)
     self.wait_for_green = WaitForGreen(config=profile.wait_for_green) if wait_for_green else None
     self.openpilot_longitudinal = CP.openpilotLongitudinalControl
-    # the car's soft-stop calibration (Hyundai SOFT_STOP flag: early stop, low-speed decel gain, v_desired bound); other cars keep upstream's
+    # the car's soft-stop calibration (Hyundai SOFT_STOP flag: early stop, low-speed decel gain, v_desired bound, soft_stop.py); other cars
+    # keep upstream's
     self.soft_stop_car = bool(CP.openpilotLongitudinalControl and CP.brand == "hyundai" and CP_SP.flags & HyundaiFlagsSP.SOFT_STOP)
+    self.soft_stop = profile.soft_stop
+    self.early_stop = False
     self.follow_alert = SpeedLimitFollowAlert()
 
     self.output_v_target = 0.
@@ -74,6 +80,13 @@ class LongitudinalPlannerSP:
   @output_should_stop.setter
   def output_should_stop(self, should_stop: bool) -> None:
     self.stop_hold.update(should_stop)
+
+  def _bound_v_desired(self, v_ego: float) -> None:
+    if self.soft_stop_car and v_ego < V_DESIRED_BOUND_SPEED:
+      self.v_desired_filter.x = max(self.v_desired_filter.x, v_ego)
+
+  def _low_speed_decel_gain(self, v_ego: float) -> float:
+    return low_speed_decel_gain(self.soft_stop, v_ego) if self.soft_stop_car else 1.0
 
   def update_targets(self, sm: messaging.SubMaster, v_ego: float, a_ego: float, v_cruise: float) -> tuple[float, float]:
     CS = sm['carState']
@@ -122,9 +135,9 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
-        cloudlog.exception("wait_for_green: update failed, shadow off for this drive")
+        cloudlog.exception("wait_for_green: update failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
         self.wait_for_green = None
-    sign_m = None if self.wait_for_green is None else self.wait_for_green.stop_sign_ahead_m()  # this frame's lookup
+    sign_m = None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
@@ -144,11 +157,11 @@ class LongitudinalPlannerSP:
 
   def map_signal_ahead_m(self) -> float | None:
     """m to a mapped light or stop sign ahead (the wait-for-green map lookup), None without one or without the lookup."""
-    return None if self.wait_for_green is None else self.wait_for_green.signal_ahead_m()
+    return None if self.wait_for_green is None else self.wait_for_green.map_ahead.signal_ahead_m()
 
   def map_light_ahead(self) -> bool:
     """The signal map_signal_ahead_m gives is a light (not a stop sign)."""
-    return self.wait_for_green is not None and self.wait_for_green.light_ahead()
+    return self.wait_for_green is not None and self.wait_for_green.map_ahead.light_ahead()
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')
@@ -208,7 +221,7 @@ class LongitudinalPlannerSP:
       try:
         self.wait_for_green.fill(longitudinalPlanSP.waitForGreen)
       except Exception:
-        cloudlog.exception("wait_for_green: fill failed, shadow off for this drive")
+        cloudlog.exception("wait_for_green: fill failed, off for this drive (no map lookup, map hold or guard; the cruise gain runs near lights)")
         self.wait_for_green = None
 
     pm.send('longitudinalPlanSP', plan_sp_send)

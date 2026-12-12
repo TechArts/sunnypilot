@@ -206,7 +206,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   aTarget @5 :Float32;
   events @6 :List(OnroadEventSP.Event);
   e2eAlerts @7 :E2eAlerts;
-  waitForGreen @8 :WaitForGreen;  # GV70 fork: shadow only, no effect on driving
+  waitForGreen @8 :WaitForGreen;  # GV70 fork: the map lookup and the start-on-red guard (holdActive acts), plus logged-only fields
 
   deprecated :group {
     dec @0 :DynamicExperimentalControlDEPRECATED;
@@ -326,16 +326,16 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
     wouldHoldDEPRECATED @7 :Bool;
     wouldAlarm @8 :Bool;
-    active @9 :Bool;  # false: the shadow is off (plannerd without it, or it hit an error this drive); the other fields are defaults
+    active @9 :Bool;  # false: off (plannerd without it, or an error this drive): no map lookup (cruise gain ungated near lights), no guard; fields default
     yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead
     yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
     yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)
-    mapHold @13 :Bool;  # active: no acceleration near a mapped light (accel_boost.map_hold)
+    mapHold @13 :Bool;  # active: no acceleration near a mapped light (cruise_gain.map_hold)
     guardHold @14 :Bool;  # the start-on-red guard would hold this frame (logged with DriverProfile wait_for_green.hold off too)
     holdActive @15 :Bool;  # it holds: the plan is a stop with no positive accel
     redLatch @16 :Bool;  # traffic_lightd read red at this stop and no green since
     holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
-    evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (accel_boost.EvenStop), 0 when off
+    evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (cruise_gain.EvenStop), 0 when off
   }
 }
 

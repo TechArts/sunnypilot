@@ -12,6 +12,7 @@ from opendbc.car.car_helpers import interfaces
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
+from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, GreenLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 
@@ -79,7 +80,7 @@ class E2EAlertsHelper:
     # openpilot drives the speed: it follows the lead off by itself (or rightly stays put when the lead only creeps), so a lead-departure
     # cue is noise (route f5 15:03.7). The green cue stays for a stop openpilot keeps holding, but not once openpilot asks to pull away: the
     # car starts moving ~0.5 s after the command, past the wait (113 28:03.4 chimed while openpilot launched on green).
-    self.long_active = sm['carControl'].longActive
+    self.long_active = op_long_active(sm['carControl'])
     self.op_going = self.long_active and sm['carControl'].actuators.accel > OP_GO_ACCEL
 
     model_x = sm['modelV2'].position.x
