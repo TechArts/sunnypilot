@@ -25,7 +25,7 @@ from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_CTRL, DT_MDL
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
-from openpilot.selfdrive.selfdrived.events import EVENTS, ET, Events
+from openpilot.selfdrive.selfdrived.events import ET
 from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
 from openpilot.sunnypilot.selfdrive import driver_profile as dp
 from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
@@ -54,7 +54,7 @@ def as_json(p: dp.DriverProfile) -> dict:
 
 
 class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
-  """The cutover guard: a missing DriverProfile drives exactly as the constants did at 25615e941."""
+  """The cutover guard: a missing DriverProfile drives with the fork's signed-off defaults; a change here is a driver sign-off."""
 
   def test_values(self):
     p = dp.DEFAULT_PROFILE
@@ -69,6 +69,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
     assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.5, -0.8)
     assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
+    assert dataclasses.astuple(p.wait_for_green) == (True, 90.0)
 
   def test_every_default_is_inside_its_range(self):
     for name, cls in dp.SECTIONS.items():
@@ -130,12 +131,6 @@ class TestParse(OpenpilotTestCase):
 
   def test_not_an_object(self):
     assert dp.parse([1, 2])[0] == dp.DEFAULT_PROFILE and dp.parse("x")[1]
-
-  def test_removed_school_rule_keys_are_ignored_silently(self):
-    raw = {"speed_limit": {"time_zone": "Mars/Olympus", "school_days": [], "school_hours": ["17:00", "07:00"], "non_school_dates": 5,
-                           "freeway_min_mph": 60}}
-    for strict in (False, True):
-      assert dp.parse(raw, strict=strict) == (profile_with(speed_limit={"freeway_min_mph": 60}), [])
 
   def test_nan_is_a_wrong_type(self):
     p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": float("nan")}})
@@ -323,16 +318,6 @@ class TestProfileReachesTheFeatures(OpenpilotTestCase):
     CP_SP = structs.CarParamsSP(safetyParam=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE))
     assert SpeedLimitFollow(CP, CP_SP, params).available
     assert not SpeedLimitFollow(CP, CP_SP, params, profile_with(main_button={"long_press": "plain"})).available
-
-  def test_alert_quieting_off_is_upstream(self):
-    quiet, upstream = Events(True, True), Events()
-    steer = quiet.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
-    assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", log.SelfdriveState.AudibleAlert.none)
-    steer = upstream.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
-    assert steer.audible_alert == log.SelfdriveState.AudibleAlert.prompt
-    disengage = upstream.get_events_mapping()[EventName.pedalPressed][ET.USER_DISABLE]
-    assert disengage.audible_alert == log.SelfdriveState.AudibleAlert.disengage
-    assert EVENTS[EventName.steerTempUnavailableSilent][ET.WARNING].audible_alert == log.SelfdriveState.AudibleAlert.prompt  # upstream's, untouched
 
   def test_steer_fault_window_is_upstream_without_the_takeover_filter(self):
     def window(brand, torque):

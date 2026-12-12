@@ -92,7 +92,8 @@ class SpeedLimitSettingsLayout(Widget):
       min_value=0,
       max_value=15,
       value_change_step=5,
-      description=lambda: tr("Plays a chime when driving over the speed limit plus this margin for 2 seconds, with or without cruise control. Off: no chime."),
+      description=lambda: tr(
+        "Chimes above the speed limit plus this margin, with or without cruise control. On freeways a profile freeway margin replaces it. Off: no chime."),
       label_callback=self._get_over_speed_label,
     )
 
