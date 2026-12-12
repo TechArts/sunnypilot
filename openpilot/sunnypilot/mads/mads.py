@@ -10,6 +10,7 @@ from openpilot.cereal import log, custom
 from opendbc.car import structs
 from opendbc.car.hyundai.values import CAR as HYUNDAI_CAR, HyundaiFlags
 from openpilot.common.params import Params
+from openpilot.selfdrive.selfdrived.helpers import ignition_off
 from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake, read_steering_mode_param, MADS_NO_ACC_MAIN_BUTTON
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import main_button_engage
 from openpilot.sunnypilot.mads.state import StateMachine, GEARS_ALLOW_PAUSED_SILENT
@@ -84,6 +85,11 @@ class ModularAssistiveDrivingSystem:
     return False
 
   def should_silent_lkas_enable(self, CS: structs.CarState) -> bool:
+    # selfdrived skips the car events while carState is invalid, and at ignition off the car's ECUs go to sleep: the gear, door and
+    # seatbelt events that hold the pause are then missing, not cleared (GV70 route 117 37:47.4 re-enabled in Park, then soft-disabled)
+    if not CS.canValid or ignition_off(self.selfdrive.sm['pandaStates']):
+      return False
+
     if self.steering_mode_on_brake == MadsSteeringModeOnBrake.PAUSE and (CS.brakePressed or CS.regenBraking or self.pedal_pressed_non_gas_pressed(CS)):
       return False
 
