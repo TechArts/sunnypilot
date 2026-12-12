@@ -7,7 +7,8 @@ from opendbc.car.honda.values import CAR as HONDA
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner, early_stop
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import early_stop
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import fill_model_leads, gv70_planner, planner_sm
 

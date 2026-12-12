@@ -4,7 +4,7 @@ Skipped without $GV70_FIXTURES."""
 from openpilot.common.parameterized import parameterized
 from openpilot.common.test import OpenpilotTestCase
 
-from openpilot.selfdrive.controls.lib.longitudinal_planner import EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_LEAD_DIST, EARLY_STOP_SPEED
+from openpilot.sunnypilot.selfdrive.controls.lib.soft_stop import EARLY_STOP_HOLD_LEAD_SPEED, EARLY_STOP_LEAD_DIST, EARLY_STOP_SPEED
 from openpilot.selfdrive.test.gv70_fixtures import fixtures, replays
 from openpilot.selfdrive.test.gv70_fixtures.testing import events, needs_fixtures, seconds
 
