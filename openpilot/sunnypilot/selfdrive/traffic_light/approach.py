@@ -7,8 +7,8 @@ See the LICENSE.md file in the root directory for more details.
 Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
 the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
 tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
-light is not a yellow), else amber, else red; a change needs APPROACH_FRAMES frames in a row, and a state is held HOLD_S through frames
-with nothing in the window.
+light is not a yellow), else amber (a lit lamp: sunlit yellow signs and leaves are not), else red; a change needs APPROACH_FRAMES frames
+in a row, and a state is held HOLD_S through frames with nothing in the window.
 """
 import numpy as np
 
@@ -25,6 +25,8 @@ CAM_H = 1.25  # m, the camera above the road when the calibration has none
 MIN_X_M = 3.0
 APPROACH_FRAMES = 2
 HOLD_S = 1.0
+TEAL_HUE_MAX = 190.0  # deg: green lamps run into teal, where blue sky is never this saturated
+MIN_S_TEAL = 0.6
 
 
 def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
@@ -49,10 +51,16 @@ def clip_box(box, width: int, height: int) -> tuple[int, int, int, int] | None:
 
 
 def window_counts(rgb: np.ndarray, scale: float) -> dict[str, int] | None:
-  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W. None when a colour
-  lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade filling the window near the light: no read, and no slow flood fill)."""
-  found = lc.lamps(dict(zip(('red', 'green', 'amber'), lc.colour_masks(rgb, amber=True), strict=True)), scale)
-  return None if found is None else {n: len(cs) for n, cs in found.items()}
+  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W. An amber blob counts
+  only with a pixel at lc.AMBER_MIN_PEAK_V; green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX
+  (a sunset sky or a lit facade filling the window near the light: no read, and no slow flood fill)."""
+  hue, s, mx = lc.hsv(rgb)
+  red, green, amber = lc.hsv_masks(hue, s, mx, amber=True)
+  green |= (hue > lc.GREEN_HUE[1]) & (hue <= TEAL_HUE_MAX) & (s >= MIN_S_TEAL) & (mx >= lc.MIN_V)
+  found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale, mx)
+  if found is None:
+    return None
+  return {'red': len(found['red']), 'green': len(found['green']), 'amber': sum(c[3] >= lc.AMBER_MIN_PEAK_V for c in found['amber'])}
 
 
 def frame_state(counts: dict[str, int]) -> int:

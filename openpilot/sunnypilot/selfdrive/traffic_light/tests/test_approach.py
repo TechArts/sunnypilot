@@ -76,6 +76,16 @@ class TestWindow(OpenpilotTestCase):
     assert ap.frame_state(c) == ap.AMBER
     assert ap.frame_state({'red': 1, 'amber': 1, 'green': 1}) == ap.GREEN  # a red or yellow turn arrow beside a green through light
 
+  def test_a_sunlit_sign_is_not_amber_and_a_teal_lamp_is_green(self):
+    scale = (W // 2) / lc.SCALE_REF_W
+    rgb = np.full((40, 40, 3), 20, np.uint8)
+    rgb[5:8, 5:8] = (190, 150, 40)  # a yellow sign in the sun: amber hue and saturation, not a lamp's brightness
+    rgb[20:23, 20:23] = (0, 220, 220)  # a green lamp at the teal end of its hue
+    rgb[30:33, 5:8] = (140, 215, 230)  # blue sky at the same hue
+    c = ap.window_counts(rgb, scale)
+    assert c is not None and (c['amber'], c['red'], c['green']) == (0, 0, 1)
+    assert ap.frame_state(c) == ap.GREEN
+
   def test_a_lit_window_is_not_read(self):
     # a sunset sky filling the window near the light: no read (and no flood fill over it)
     scale = (W // 2) / lc.SCALE_REF_W
