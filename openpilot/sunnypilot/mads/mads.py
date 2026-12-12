@@ -11,7 +11,7 @@ from opendbc.car import structs
 from opendbc.car.hyundai.values import HyundaiFlags
 from opendbc.sunnypilot.car.hyundai.lfa_alt import gv70
 from openpilot.common.params import Params
-from openpilot.selfdrive.selfdrived.helpers import ignition_off
+from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ignition_off
 from openpilot.sunnypilot.mads.helpers import MadsSteeringModeOnBrake, read_steering_mode_param, MADS_NO_ACC_MAIN_BUTTON
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import main_button_engage
 from openpilot.sunnypilot.mads.state import StateMachine, GEARS_ALLOW_PAUSED_SILENT
@@ -25,7 +25,7 @@ SafetyModel = structs.CarParams.SafetyModel
 
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
-# The GV70's CCNC camera (routes 6b/6c) toggles its own LFA on the release of an LFA press and ignores long presses: a 1.88 s hold
+# The GV70's CCNC camera toggles its own LFA on the release of an LFA press and ignores long presses: a 1.88 s hold
 # toggled it, 2.10–3.21 s holds did not. MADS acting on the press-down of every press put it and the car's LFA out of step after a
 # long press, so on this car MADS acts on the release of a press shorter than this (the observed boundary; holds within ~0.1 s of
 # it are not covered by the logs) and ignores longer ones. MADS runs every selfdrived cycle (100 Hz). Other CCNC cars are not
@@ -87,7 +87,7 @@ class ModularAssistiveDrivingSystem:
 
   def should_silent_lkas_enable(self, CS: structs.CarState) -> bool:
     # selfdrived skips the car events while carState is invalid, and at ignition off the car's ECUs go to sleep: the gear, door and
-    # seatbelt events that hold the pause are then missing, not cleared (GV70 route 117 37:47.4 re-enabled in Park, then soft-disabled)
+    # seatbelt events that hold the pause are then missing, not cleared (re-enabling in Park, then soft-disabling)
     if not CS.canValid or ignition_off(self.selfdrive.sm['pandaStates']):
       return False
 
@@ -230,7 +230,7 @@ class ModularAssistiveDrivingSystem:
     self.events.remove(EventName.wrongCruiseMode)
 
   def lkas_toggle(self, be: structs.CarState.ButtonEvent) -> bool:
-    """True when this LFA button event toggles MADS: the press-down, or on CCNC cameras the release of a short press."""
+    """True when this LFA button event toggles MADS: the press-down, or on the GV70's CCNC camera the release of a short press."""
     if not self.lkas_on_release:
       return bool(be.pressed)
     if be.pressed:

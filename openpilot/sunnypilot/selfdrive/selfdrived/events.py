@@ -73,23 +73,17 @@ def speed_limit_pre_active_alert(CP: car.CarParams, CS: car.CarState, sm: messag
     Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleLow, .1)
 
 
-def _limit_and_unit(sm: messaging.SubMaster, metric: bool) -> tuple[int, str]:
-  """The resolver's last limit (m/s) in the displayed unit."""
-  limit = round(sm['longitudinalPlanSP'].speedLimit.resolver.speedLimitLast * (CV.MS_TO_KPH if metric else CV.MS_TO_MPH))
-  return limit, "km/h" if metric else "mph"
-
-
 def speed_limit_follow_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   # the follow's own offset (carStateSP, displayed unit), not the set speed: the planner raises the event up to 50 ms late, when carState can
   # already show cruise off (vCruiseCluster 255 km/h would read "+118 mph")
-  limit, unit = _limit_and_unit(sm, metric)
+  limit = round(sm['longitudinalPlanSP'].speedLimit.resolver.speedLimitLast * (CV.MS_TO_KPH if metric else CV.MS_TO_MPH))
+  unit = "km/h" if metric else "mph"
   offset = round(sm['carStateSP'].speedLimitFollowOffset)
   text = f"Following the speed limit {offset:+d} {unit}" if limit > 0 else "Following the speed limit (none known yet)"
   return Alert(text, "", AlertStatus.normal, AlertSize.small, Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleHigh, 3.)
 
 
-# m/s: at a stop the camera dropped MAIN up to 5 times in a row (f6 32:02.6-32:15.2, 10c 18:50.0); the next press while moving was accepted
-# (f6 32:21.8 at 17 mph, 107 11:34.3)
+# m/s: at a stop the camera dropped MAIN up to 5 times in a row; the next press while moving was accepted
 MAIN_RETRY_MOVING_SPEED = 1.0
 
 

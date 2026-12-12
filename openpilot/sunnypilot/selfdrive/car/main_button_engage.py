@@ -10,6 +10,7 @@ from opendbc.car import structs
 from opendbc.car.structs import car
 from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
 from openpilot.common.constants import CV
+from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.sunnypilot.selfdrive.car.cruise_ext import V_CRUISE_MAX
 
 ButtonType = car.CarState.ButtonEvent.Type
@@ -36,7 +37,7 @@ class MainButtonCruise:
   """Set speed on a main-button engage, like the stock cruise: the pause key (resumeCruise, see PauseResumeKey) resumes the last set speed; MAIN,
   SET and up set the current speed, at least 30 kph / 20 mph (no 40 kph floor)."""
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> None:
-    self.active = main_button_engage(CP, CP_SP)
+    self.active = main_button_engage(CP, CP_SP) and not CP.pcmCruise  # initialize_v_cruise returns early for PCM cruise
     self.resume_requested = False  # a pause-key release (resumeCruise) is waiting for its enable, kept across card iterations
 
   def update_resume_request(self, CS: car.CarState) -> None:
@@ -64,3 +65,20 @@ class MainButtonCruise:
       return v_cruise_kph_last
     min_speed = MAIN_ENGAGE_MIN_SET_SPEED if is_metric else 20 * CV.MPH_TO_KPH
     return int(round(np.clip(CS.vEgo * CV.MS_TO_KPH, min_speed, V_CRUISE_MAX)))
+
+
+class MainButtonVCruiseHelper(VCruiseHelper):
+  """Upstream's VCruiseHelper with the main-button set speed (MainButtonCruise) on the enable edge."""
+  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP):
+    super().__init__(CP, CP_SP)
+    self.main_button = MainButtonCruise(CP, CP_SP)
+
+  def update_v_cruise(self, CS, enabled, is_metric):
+    super().update_v_cruise(CS, enabled, is_metric)
+    self.main_button.update_resume_request(CS)
+
+  def initialize_v_cruise(self, CS, initial_speed: int, is_metric: bool = True) -> None:
+    initialized = self.v_cruise_initialized  # read before upstream overwrites v_cruise_kph
+    super().initialize_v_cruise(CS, initial_speed)
+    if (speed := self.main_button.initial_speed(CS, self.v_cruise_kph_last, initialized, is_metric)) is not None:
+      self.v_cruise_kph = self.v_cruise_cluster_kph = speed

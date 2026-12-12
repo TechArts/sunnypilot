@@ -36,6 +36,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
 from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
 from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlannerSP
 
 EventName = log.OnroadEvent.EventName
@@ -164,7 +165,7 @@ def build_consumers(p: dp.DriverProfile) -> None:
   GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), SimpleNamespace(get_bool=lambda k: True), p.wheel_button)
   params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
   SpeedLimitFollow(structs.CarParams(brand="hyundai", pcmCruise=False), structs.CarParamsSP(), params, p)
-  Events(p.alerts.quiet_silent_steer_fault, p.alerts.quiet_brake_disengage)
+  QuietEvents(car.CarParams.new_message(brand="hyundai"), p.alerts)
 
 
 class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):

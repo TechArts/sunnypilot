@@ -74,7 +74,7 @@ class Card:
 
   def __init__(self, name: str, params, profile):
     from opendbc.car.hyundai.tests.gv70 import car_params
-    from openpilot.selfdrive.car.cruise import VCruiseHelper
+    from openpilot.sunnypilot.selfdrive.car.main_button_engage import MainButtonVCruiseHelper
     from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
     cp, cp_sp = car_params()
     init = fixtures.init_params(name)
@@ -83,7 +83,7 @@ class Card:
       params.put(key, _int_param(init.get(key), default), block=True)
     params.put_bool("CustomAccIncrementsEnabled", init.get("CustomAccIncrementsEnabled") == b"1", block=True)  # the drive's RES+/SET- step
     self.initial_speed = _int_param(init.get("InitialCruiseSpeedKph"), 0)
-    self.vch = VCruiseHelper(cp, cp_sp)
+    self.vch = MainButtonVCruiseHelper(cp, cp_sp)
     self.follow = SpeedLimitFollow(cp, cp_sp, params, profile)
     self.cs_prev = None
     self.enabled_prev = False
@@ -496,7 +496,7 @@ def fault(name: str) -> list[str]:
   (helpers.ShutdownFaultFilter), stepped per carState on the latest onroadEvents and pandaStates: a line per change of the kept faults,
   "m:ss <fault,...|none> gear <gear> v <vEgo>"."""
   from openpilot.cereal import log
-  from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter
+  from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
   names = {v: k for k, v in log.OnroadEvent.EventName.schema.enumerants.items()}
   f = ShutdownFaultFilter()
   out, prev, recorded, pandas = [], (), [], []
@@ -531,7 +531,7 @@ def mads(name: str) -> list[str]:
   from openpilot.common.prefix import OpenpilotPrefix
   from openpilot.selfdrive.car.car_events import CarEvents
   from openpilot.selfdrive.selfdrived.events import Events
-  from openpilot.selfdrive.selfdrived.helpers import ShutdownFaultFilter, ignition_off
+  from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter, ignition_off
   from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
   from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
   EventName = log.OnroadEvent.EventName

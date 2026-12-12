@@ -18,8 +18,8 @@ from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
-from openpilot.selfdrive.selfdrived.events import Events, ET
-from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck, ShutdownFaultFilter
+from openpilot.selfdrive.selfdrived.events import ET
+from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
 
@@ -33,6 +33,8 @@ from openpilot.sunnypilot.selfdrive.car.main_button_engage import resume_blocked
 from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover, TAKEOVER_ALERT_WINDOW
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
+from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
+from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
 from openpilot.sunnypilot.selfdrive import driver_profile
@@ -137,10 +139,7 @@ class SelfdriveD:
 
     self.CS_prev = car.CarState.new_message()
     self.AM = AlertManager()
-    # the fork's quiet silent-steer-fault and brake-disengage alerts: Hyundai only, and only when the driver profile keeps them
-    hyundai = self.CP.brand == "hyundai"
-    self.events = Events(quiet_silent_steer_fault=hyundai and self.profile.alerts.quiet_silent_steer_fault,
-                         quiet_brake_disengage=hyundai and self.profile.alerts.quiet_brake_disengage)
+    self.events = QuietEvents(self.CP, self.profile.alerts)
 
     self.initialized = False
     self.enabled = False
@@ -254,11 +253,13 @@ class SelfdriveD:
       paired = prime_type is not None and int(prime_type) >= 0
       self.events.add(EventName.userBookmark if paired else EventName.userBookmarkNotPaired)
 
-    # Don't add any more events while in dashcam mode, except the red-light and green-light / lead-depart cues (DriverProfile.cues.in_dashcam_mode)
+    # Don't add any more events while in dashcam mode
     if self.CP.passive:
-      for e in self.sm['longitudinalPlanSP'].events:
-        if self.profile.cues.in_dashcam_mode and e.name.raw in PASSIVE_CUES:
-          self.events_sp.add(e.name.raw)
+      # except the red-light and green-light / lead-depart cues (DriverProfile.cues.in_dashcam_mode)
+      if self.profile.cues.in_dashcam_mode:
+        for e in self.sm['longitudinalPlanSP'].events:
+          if e.name.raw in PASSIVE_CUES:
+            self.events_sp.add(e.name.raw)
       return
 
     # Block resume if cruise never previously enabled

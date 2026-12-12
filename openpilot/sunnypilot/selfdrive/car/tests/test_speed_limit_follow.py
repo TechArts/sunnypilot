@@ -17,7 +17,8 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.selfdrive.car.cruise import VCruiseHelper, CRUISE_LONG_PRESS
+from openpilot.selfdrive.car.cruise import CRUISE_LONG_PRESS
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import MainButtonVCruiseHelper
 from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow, SpeedLimitFollowAlert
 from openpilot.sunnypilot.selfdrive.controls.lib import over_speed_alert
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
@@ -59,7 +60,7 @@ class Car:
       self.params.put(k, int(v), block=True)  # Mode is an IntEnum: the param stores its int
     self.f = SpeedLimitFollow(CP, CP_SP, Params(), profile)
     self.metric = metric
-    self.vch = VCruiseHelper(structs.CarParams(pcmCruise=False), custom.CarParamsSP())
+    self.vch = MainButtonVCruiseHelper(structs.CarParams(pcmCruise=False), custom.CarParamsSP())
     self.limit_mph = 40
     self.available, self.enabled, self.v_mph, self.gas = False, False, 38, False
     self.long_bit = False  # the car's long-MAIN bit (carStateSP.mainCruiseLong)
