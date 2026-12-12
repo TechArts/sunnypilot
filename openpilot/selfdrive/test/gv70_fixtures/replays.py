@@ -517,11 +517,14 @@ def fault(name: str) -> list[str]:
 
 
 def mads(name: str) -> list[str]:
-  """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params: the car
-  events (skipped while carState is invalid, as selfdrived does), canError / canBusMissing through the shutdown filter, and
-  locationdTemporaryError from the latest deviceMotion; carControl and selfdrived's own engagement are the recorded ones. Starts in the recorded MADS
-  state. A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>"."""
+  """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params, with the
+  events MADS reacts to at a stop and at shutdown: CarEvents (skipped while carState is invalid, as selfdrived does), canError /
+  canBusMissing through the Park mute and the shutdown filter, and locationdTemporaryError from the latest deviceMotion. Not modelled:
+  CarSpecificEventsSP, mainNotAccepted, commIssue and the other locationd / paramsd events. carControl and selfdrived's engagement are
+  the recorded ones (the engagement one cycle late: selfdriveState is published after the step). Starts in the recorded MADS state.
+  A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>" (ign 1 before the first pandaStates)."""
   from opendbc.car.hyundai.tests.gv70 import car_params
+  from opendbc.car.structs import car
   from openpilot.cereal import custom, log
   from openpilot.common.params import Params
   from openpilot.common.prefix import OpenpilotPrefix
@@ -572,7 +575,10 @@ def mads(name: str) -> list[str]:
           sd.events.add(EventName.canError)
         if motion is not None and not motion.inputsOK:
           sd.events.add(EventName.locationdTemporaryError)
+        if msg.gearShifter == car.CarState.GearShifter.park and m.enabled:
+          sd.events.remove(EventName.canBusMissing)
         faults.update(sd.events, msg.gearShifter, sd.sm["pandaStates"])
+        sd.state_machine.soft_disable_timer = max(0, sd.state_machine.soft_disable_timer - 1)
         m.update(msg)
         sd.CS_prev = msg
         line = f"{states[m.state_machine.state]} gear {msg.gearShifter} canValid {int(msg.canValid)} ign {int(not ignition_off(sd.sm['pandaStates']))}"

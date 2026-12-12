@@ -406,7 +406,7 @@ SCENARIOS: list[dict] = [
    "truth": [_t("31:46.1", "(log) gear P, 0 mph, pandaStates ignitionLine True->False in the same 0.1 s; canError logged, the log ends")],
    "expect": [_e("fault", "accFaulted|canError|canBusMissing", absent=True)],
    "known_bad": None},
-  # shutdown_banner: at ignition off in Park MADS stays paused; carState going invalid must not re-enable it (drives 112-119 finding 1)
+  # shutdown_banner: at ignition off in Park MADS stays paused; carState going invalid must not re-enable it
   {"name": "shutdown_117_3747", "kind": "shutdown_banner", "picture_checked": False,
    "truth": [_t("37:46.6", "(log) gear P, MADS paused by silentWrongGear (silentSeatbeltNotLatched from 37:46.8)"),
              _t("37:47.4", "(log) pandaStates ignition off, 20 ms later carState canValid False; MADS silentLkasEnable -> enabled, the next "
