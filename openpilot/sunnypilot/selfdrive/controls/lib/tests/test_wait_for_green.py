@@ -501,6 +501,22 @@ class TestRedAhead(WaitForGreenCase):
     self.hold(60.0, State.red, self.CONFIRM + 5, kind=STOP_SIGN)
     assert self.w.red_light_ahead_m() is None
 
+  def test_a_flashing_amber_lapses_without_a_red(self):
+    self.hold(100.0, State.amber, self.CONFIRM + 5)
+    assert self.w.red_light_ahead_m() == 100.0
+    self.hold(100.0, State.amber, round((wfg.AMBER_RED_S + wfg.RED_CONFIRM_S) / DT))  # it never turns red: a flashing yellow
+    assert self.w.red_light_ahead_m() is None
+    self.hold(100.0, State.amber, 100)
+    assert self.w.red_light_ahead_m() is None
+
+  def test_the_next_light_starts_unread(self):
+    self.hold(8.0, State.red, self.CONFIRM + 5)
+    assert self.w.red_light_ahead_m() == 8.0
+    self.hold(120.0, State.red, 1)  # past the line, the lookup gives the next light; the state still carries the last one's red
+    assert self.w.red_light_ahead_m() is None
+    self.hold(120.0, State.red, self.CONFIRM + 5)
+    assert self.w.red_light_ahead_m() == 120.0
+
 
 class TestStopSignAhead(WaitForGreenCase):
 

@@ -290,6 +290,14 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
       helper.update(self.sm(none), events, red_light_m=90.0)
     assert len(events.names) == 1
 
+  def test_a_model_stop_decides_over_the_map(self, helper):
+    # openpilot drives toward the model's stop (60 m, not late: its planner brakes); a mapped red 30 m ahead that is late on paper does not cue
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    sm = self.sm(SimpleNamespace(present=False, dRel=0.0), long_active=True)
+    for _ in range(FRAMES_HOLD * 3):
+      helper.update(sm, events, red_light_m=30.0)
+    assert helper.stop_ahead and events.names == []
+
   def test_stock_scc_does_not_silence_it(self):
     # R1 3: longActive is also true while stock SCC drives (ICBM, no openpilot longitudinal); SCC does not stop for lights
     stock = RedLightAlertHelper(openpilot_longitudinal=False)

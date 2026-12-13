@@ -79,9 +79,12 @@ YELLOW_MIN_SPEED = 4.5  # m/s
 # fixtures, amber at 65 m to red at the line, ~5 s). Not at a crossing light, whose amber is often a flashing caution (a mid-block crossing
 # read amber 6.4 s out that the driver passed on its green). It counts once it has read so for RED_CONFIRM_S, longer than approach.HOLD_S
 # (1 s), through which the approach state carries a lamp seen for a frame or two: one glimpse, held, is not a red to cue for (the true reds
-# in the fixtures had read 1.75-3.9 s at their cue; a two-frame red the driver drove on through, 1.2 s).
+# in the fixtures had read 1.75-3.9 s at their cue; a two-frame red the driver drove on through, 1.2 s). A red credited from an amber lapses
+# AMBER_RED_S + RED_CONFIRM_S after it with no red read (a flashing yellow, which never turns red). A new light (the lookup's distance jumps up
+# NEW_LIGHT_M) starts unread: the approach state carries the last light's red into it for up to approach.HOLD_S.
 AMBER_RED_S = 5.0  # s
 RED_CONFIRM_S = 1.5  # s
+NEW_LIGHT_M = 10.0  # m
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,8 @@ class WaitForGreen:
     self.red_ahead = False  # the approach reads red at the mapped light ahead, or an amber that turns red first (AMBER_RED_S)
     self.red_since = 0.0  # s, the frame red_ahead turned on
     self.red_age = 0.0  # s red_ahead has been on
+    self.red_from_amber = False  # red_ahead is an amber's credit, no red read since
+    self._light_m: float | None = None  # m to the mapped light ahead at the last update, None without one
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -253,13 +258,20 @@ class WaitForGreen:
       need = stop_decel(v, self.map_ahead.ahead_distance)
       if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
+    d = self.map_ahead.ahead_distance
+    if light and self._light_m is not None and d > self._light_m + NEW_LIGHT_M:  # the lookup moved on to the next light
+      self.red_ahead = self.red_from_amber = False
+      was = TrafficLightState.none
+    self._light_m = d if light else None
     red = self.red_ahead
     if self.yellow_state == TrafficLightState.red:
-      red = True
+      red, self.red_from_amber = True, False
     elif self.yellow_state != TrafficLightState.amber:
-      red = False
+      red = self.red_from_amber = False
     elif was not in (TrafficLightState.amber, TrafficLightState.red):  # an amber's first frame; after a red it stays that red
-      red = self.map_ahead.ahead_kind == LIGHT and self.map_ahead.ahead_distance > v * AMBER_RED_S
+      red = self.red_from_amber = self.map_ahead.ahead_kind == LIGHT and d > v * AMBER_RED_S
+    elif self.red_from_amber and t - self.red_since > AMBER_RED_S + RED_CONFIRM_S:
+      red = self.red_from_amber = False
     if red and not self.red_ahead:
       self.red_since = t
     self.red_ahead = red

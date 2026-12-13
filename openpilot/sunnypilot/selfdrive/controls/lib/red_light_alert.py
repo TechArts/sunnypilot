@@ -148,12 +148,12 @@ class RedLightAlertHelper:
   def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_sign_m: float | None = None, red_light_m: float | None = None) -> None:
     """stop_sign_m: m to the mapped stop sign ahead whose approach stops (MapAhead.stop_sign_ahead_m), None without one; a model stop at it
     gets the stop sign cue (stop_cue.py), not this one. red_light_m: m to the mapped light ahead while traffic_lightd reads it red
-    (WaitForGreen.red_light_ahead_m), None otherwise: the map source (map_red_late). One cue for both sources."""
+    (WaitForGreen.red_light_ahead_m), None otherwise: the map source (map_red_late), only without a model stop. One cue for both sources."""
     self._read_params()
 
     CS = sm['carState']
-    condition = (self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)) or \
-      map_red_late(CS.vEgo, CS.aEgo, CS.brakePressed, red_light_m, self.cfg)
+    model = self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)  # every frame: its brake / gas timers
+    condition = model or (not self.stop_ahead and map_red_late(CS.vEgo, CS.aEgo, CS.brakePressed, red_light_m, self.cfg))
     self.red_light_alert = self.step(condition, CS.vEgo, self.stop_ahead or red_light_m is not None)
     if self.red_light_alert:
       events_sp.add(custom.OnroadEventSP.EventName.redLightAlert)
