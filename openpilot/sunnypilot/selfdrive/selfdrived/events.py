@@ -292,7 +292,7 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "Cross traffic",
       "",
       AlertStatus.userPrompt, AlertSize.small,
-      Priority.HIGH, VisualAlert.none, AudibleAlert.promptRepeat, 2.),
+      Priority.MID, VisualAlert.none, AudibleAlert.promptRepeat, 2.),
   },
 
   EventNameSP.crossTrafficHold: {

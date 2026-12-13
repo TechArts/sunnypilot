@@ -1070,6 +1070,22 @@ SCENARIOS: list[dict] = [
              _t("1:10.0", "empty junction, cars parked at the far kerb (frames 1:09.4-1:11.2)"),
              _t("1:14.3", "(log) moves off at 2 mph; the junction still empty (frames 1:13.9-1:15.3)")],
    "expect": [_e("guard", "sign hold on", "1:10.1", 0.5, absent=True), _e("wfg", "cross traffic alert", "1:14.3", 0.5, absent=True)],
-   "known_bad": "the radar's track on the parked cars 31-39 m ahead across the junction passes as a car crossing toward the path "
-                "(1:09.6 v_lat -6 m/s, 1:14.3 -18 m/s, one or two frames): a 0.5 s hold (as if engaged) and an alert on the move-off"},
+   "known_bad": None},
+  # alerts with no road video on this Mac (the segment's fcamera was never copied): the alert stays, the row stays failing until a sheet
+  # shows whether a car crossed (then true: expect it; false: a bug)
+  {"name": "cruisebtn_f6_3144", "kind": "cross_alert_unverified", "picture_checked": False,
+   "truth": [_t("32:17.9", "(log) stopped; radar: a track 19 m ahead, 10 m to the right, moving left at 6-7 m/s (toward the path)"),
+             _t("32:18.4", "(log) the car moves off at 1 mph")],
+   "expect": [_e("wfg", "cross traffic alert", "32:18.4", 0.5, absent=True)],
+   "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 19 m"},
+  {"name": "green_f5_3129", "kind": "cross_alert_unverified", "picture_checked": False,
+   "truth": [_t("31:40.2", "(log) stopped; radar: a track 34 m ahead, 9-10 m to the right, moving left at 6-10 m/s (toward the path)"),
+             _t("31:40.9", "(log) the car moves off at 1 mph (the light green per the green_start row)")],
+   "expect": [_e("wfg", "cross traffic alert", "31:40.9", 0.5, absent=True)],
+   "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 34 m as the light turned green"},
+  {"name": "stopsign_bf_2153", "kind": "cross_alert_unverified", "picture_checked": False,
+   "truth": [_t("22:02.9", "(log) creeping at 2.6 mph past the mapped stop sign; radar: a track 11 m ahead, 5-7 m to the right, moving "
+                           "left at 6-8 m/s (toward the path)")],
+   "expect": [_e("wfg", "cross traffic alert", "22:03.1", 0.5, absent=True)],
+   "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 11 m"},
 ]

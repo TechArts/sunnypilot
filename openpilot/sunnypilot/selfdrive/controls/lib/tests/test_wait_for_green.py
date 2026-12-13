@@ -128,6 +128,15 @@ class WaitForGreenCase(OpenpilotTestCase):
       self.w.update(self.sm, stop_dist)
       self.sm.step()
 
+  def stop_at_sign(self, sign_m=12.0, crawl_s=1.0):
+    self.sm.cs.vEgo = 3.0
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, sign_m))
+    self.frames(10)
+    self.signals.result = Lookup(True)  # close to the line the lookup loses the sign
+    self.frames(int(crawl_s / DT))
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+
 
 class TestWaitForGreen(WaitForGreenCase):
 
@@ -295,10 +304,10 @@ class TestWaitForGreen(WaitForGreenCase):
 
 
 class TestCrossTrafficAlert(WaitForGreenCase):
-  def alerts(self, frames=12):
+  def alerts(self, frames=12, track=1, d=20.0):
     n_alerts = 0
     for n in range(frames):
-      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.sm.points = [point(track, d, -8.0 + 10.0 * n * DT)]
       self.frames(1)
       n_alerts += self.w.cross_alert
     return n_alerts
@@ -311,8 +320,17 @@ class TestCrossTrafficAlert(WaitForGreenCase):
     self.sm.cs.vEgo = 0.0  # stops again, then moves off into the next car
     self.frames(1)
     self.sm.cs.vEgo = 1.0
-    self.w.crossing.reset()
-    assert self.alerts() == 1
+    assert self.alerts(track=2) == 1
+
+  def test_at_a_stop_sign_only_a_near_crossing_sounds(self):
+    for d, want in ((35.0, 0), (20.0, 1)):  # a car on the street beyond the junction (or the radar on cars parked there), and one at it
+      self.setUp()
+      self.stop_at_sign()
+      self.sm.cs.vEgo = 1.0
+      assert self.alerts(d=d) == want, d
+    self.setUp()  # away from a stop sign the alarm keeps CROSS_D: a wide intersection
+    self.sm.cs.vEgo = 1.0
+    assert self.alerts(d=35.0) == 1
 
   def test_no_alert_once_under_way_or_while_braking(self):
     self.sm.cs.vEgo = 3.0  # moving off done: the alarm is still logged, it does not sound
@@ -328,18 +346,9 @@ class TestCrossTrafficAlert(WaitForGreenCase):
 
 
 class TestStopSignHold(WaitForGreenCase):
-  def stop_at_sign(self, sign_m=12.0, crawl_s=1.0):
-    self.sm.cs.vEgo = 3.0
-    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, sign_m))
-    self.frames(10)
-    self.signals.result = Lookup(True)  # close to the line the lookup loses the sign
-    self.frames(int(crawl_s / DT))
-    self.sm.cs.vEgo = 0.0
-    self.frames(1)
-
-  def cross(self, y0=-8.0, v_lat=10.0, frames=12):
+  def cross(self, y0=-8.0, v_lat=10.0, frames=12, d=20.0):
     for n in range(frames):
-      self.sm.points = [point(1, 20.0, y0 + v_lat * n * DT)]
+      self.sm.points = [point(1, d, y0 + v_lat * n * DT)]
       self.frames(1)
     self.sm.points = []
 
@@ -370,6 +379,45 @@ class TestStopSignHold(WaitForGreenCase):
     self.sm.cs.gasPressed = True
     self.cross()
     assert not self.w.sign_hold
+
+  def test_res_and_a_car_ahead_release_it(self):
+    self.stop_at_sign()
+    self.sm.tap(structs.CarState.ButtonEvent.Type.resumeCruise)
+    self.cross()
+    assert not self.w.sign_hold
+    self.setUp()
+    self.stop_at_sign()
+    self.sm.lead.present, self.sm.lead.dRel = True, 8.0  # stopped behind a car at the sign: it is followed
+    self.frames(int(wfg.LEAD_STEADY_S / DT) + 1)
+    self.cross()
+    assert not self.w.sign_hold
+
+  def test_only_a_near_crossing_holds(self):
+    self.stop_at_sign()
+    self.cross(d=35.0)  # the street beyond a T junction, where the radar reads parked cars as crossing
+    assert not self.w.sign_hold
+    self.cross(d=20.0)
+    assert self.w.sign_hold
+
+  def test_no_sign_hold_at_a_mapped_light(self):
+    self.sm.cs.vEgo = 3.0
+    self.signals.result = Lookup(True, near_stop=LIGHT, ahead=SignalAhead(STOP_SIGN, 12.0))
+    self.frames(10)
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    self.cross()
+    assert self.w.mapped_light and not self.w.stop_sign and not self.w.sign_hold
+
+  def test_a_re_stop_after_a_creep_past_the_line_is_not_at_the_sign(self):
+    for creep_s, at_sign in ((2.0, True), (6.0, False)):  # 3 m on: still at the line; 9 m on: in the intersection
+      self.setUp()
+      self.stop_at_sign()
+      self.sm.cs.vEgo = 1.5
+      self.frames(int(creep_s / DT))
+      self.sm.cs.vEgo = 0.0
+      self.frames(1)
+      self.cross()
+      assert self.w.sign_hold == at_sign, creep_s
 
   def test_the_sign_is_kept_past_the_mapped_line_and_dropped_beyond_it(self):
     self.stop_at_sign(sign_m=4.0, crawl_s=2.0)  # 2 m past the mapped line: the painted line was past it

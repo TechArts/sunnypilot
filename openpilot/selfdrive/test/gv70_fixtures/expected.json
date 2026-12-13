@@ -5761,12 +5761,7 @@
  },
  "stopsign_fe_0103": {
   "even_stop": [],
-  "guard": [
-   "1:10.10 sign hold on v 0.30",
-   "1:10.65 sign hold off v 0.18",
-   "1:14.30 sign hold on v 0.84",
-   "1:14.55 sign hold off v 1.02"
-  ],
+  "guard": [],
   "map_hold": [
    "1:03.10 map hold on 26 m v 7.87",
    "1:06.10 map hold off v 5.82"
@@ -5777,7 +5772,6 @@
   ],
   "wfg": [
    "1:14.30 cross alarm on v 0.84 a 0.72",
-   "1:14.30 cross traffic alert 2 mph",
    "1:14.80 cross alarm off v 1.20 a 0.66"
   ],
   "yellow": [

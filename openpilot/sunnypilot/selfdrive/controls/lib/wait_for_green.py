@@ -14,12 +14,13 @@ No timeout: after prompt_s one prompt chime, the hold stays.
 
 The stop-sign hold (the same switch and plan hold, logged as signHold): stopped at a mapped stop sign (SIGN_NEAR_M short of its mapped line
 to SIGN_PAST_M past it, no mapped light), with openpilot longitudinal active, the plan stays a stop while a car crossing toward or across
-the car's path (toward_path) was seen within CROSSING_HOLD_S; then the usual go rules. Gas, RES+ or a car ahead release it as they release
-the guard.
+the car's path (toward_path) within SIGN_CROSS_M was seen within CROSSING_HOLD_S; then the usual go rules. Gas, RES+ or a car ahead release
+it as they release the guard.
 
 The cross-traffic alarm (logged as wouldAlarm): the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight, in drive) while a
 car is crossing toward or across its path ahead, its track seen with the wheel near straight throughout. It sounds (crossTrafficAlert, with
-openpilot longitudinal on or off) below ALERT_MAX_SPEED, once per move-off: again only after the car stops or passes ALARM_MAX_SPEED.
+openpilot longitudinal on or off) below ALERT_MAX_SPEED, once per move-off: again only after the car stops or passes ALARM_MAX_SPEED. Near a
+mapped stop sign it takes only a crossing within SIGN_CROSS_M.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -63,7 +64,11 @@ CREEP_M = 6.0  # m: a re-stop within this of a stop at a mapped light is at the 
 # the lookup loses a stop sign within map_signals.AHEAD_MIN_M of its mapped line, and the line is off the painted one by a few metres either
 # way: the last sighting is counted down by the distance driven, and a stop from SIGN_NEAR_M short of the mapped line to SIGN_PAST_M past it
 # is at the sign. A farther sign seen while the kept one is still ahead (the lookup moves on once it loses it) waits until that one is passed.
+# After a stop at the sign, a creep of more than CREEP_M from it leaves the sign: a re-stop farther on is in the intersection.
 SIGN_PAST_M = 10.0
+# m: at a stop sign a crossing counts only this close (the cross street is right ahead); farther, the radar's tracks on cars parked across
+# a T junction pass as crossing. At lights CROSS_D's 50 m: a wide intersection
+SIGN_CROSS_M = 25.0
 LEAD_AHEAD_M = 30.0  # m: a radar lead this close, steadily for LEAD_STEADY_S, is a car ahead (it is followed, no hold)
 LEAD_STEADY_S = 2.0  # s: a car crossing through the lane is the lead for ~0.5 s (bf 28:41)
 CROSSING_HOLD_S = 1.0
@@ -163,6 +168,7 @@ class WaitForGreen:
     self.last_light_t = -NEVER
     self.last_crossing_t = -NEVER
     self.last_toward_t = -NEVER
+    self.last_near_toward_t = -NEVER  # the last crossing toward the path within SIGN_CROSS_M
     self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
     self.crossing_age = NEVER
@@ -173,6 +179,7 @@ class WaitForGreen:
     self.stop_sign = False  # this stop is at a mapped stop sign's line (and not at a mapped light)
     self._sign_left: float | None = None  # m to the line of the last mapped stop sign seen ahead, counted down by the distance driven
     self._sign_t = 0.0  # s, the frame _sign_left was last counted at
+    self._sign_floor = -SIGN_PAST_M  # m: _sign_left below this leaves the sign
     self.light_state = TrafficLightState.none
     self.would_alarm = False
     self.cross_alert = False  # this frame: the alarm sounds (below ALERT_MAX_SPEED, the first time since the car stopped or passed ALARM_MAX_SPEED)
@@ -209,8 +216,8 @@ class WaitForGreen:
     if self._sign_left is not None:
       self._sign_left -= v * max(t - self._sign_t, 0.0)
       self._sign_t = t
-      if self._sign_left < -SIGN_PAST_M:
-        self._sign_left = None
+      if self._sign_left < self._sign_floor:
+        self._sign_left, self.stop_sign = None, False
     if v > MOVING_SPEED:
       r = self.map_ahead.update(sm, stop_dist)
       light_ahead = r.ahead is not None and r.ahead.kind in LIGHTS and r.ahead.distance <= AHEAD_LIGHT_M
@@ -218,7 +225,7 @@ class WaitForGreen:
         self.last_light_t = t
       sign_m = self.map_ahead.stop_sign_ahead_m()
       if sign_m is not None and (self._sign_left is None or sign_m <= self._sign_left + NEW_SIGN_M):
-        self._sign_left, self._sign_t = sign_m, t
+        self._sign_left, self._sign_t, self._sign_floor = sign_m, t, -SIGN_PAST_M
       self.stopped = self.mapped_light = self.stop_sign = False
       self.red_latch = self.green_seen = self.released = False
     elif v < STOPPED_SPEED and not self.stopped:
@@ -227,13 +234,18 @@ class WaitForGreen:
       self.creep_m, self.creep_t = (0.0 if self.mapped_light else None), t
       left = self._sign_left
       self.stop_sign = not self.mapped_light and left is not None and left <= SIGN_NEAR_M
+      if self.stop_sign and left is not None:
+        self._sign_floor = max(-SIGN_PAST_M, left - CREEP_M)
 
     if sm.updated['radarTracks'] and v < ALARM_MAX_SPEED:
       crossings = self.crossing.update(sm.logMonoTime['radarTracks'] * 1e-9, sm['radarTracks'].points)
       if crossings:
         self.last_crossing_t = t
-      if any(toward_path(c) for c in crossings):
+      toward = [c for c in crossings if toward_path(c)]
+      if toward:
         self.last_toward_t = t
+      if any(c.d_rel <= SIGN_CROSS_M for c in toward):
+        self.last_near_toward_t = t
     elif v >= ALARM_MAX_SPEED:
       self.crossing.reset()
     self.crossing_age = min(t - self.last_crossing_t, NEVER)
@@ -249,12 +261,14 @@ class WaitForGreen:
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
     if v > ALARM_MIN_SPEED and abs(CS.steeringAngleDeg) >= ALARM_MAX_STEER_DEG:
       self.turn_t = t
-    self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
-                            CS.gearShifter == GearShifter.drive and t - self.last_toward_t <= CROSS_WINDOW_S and
-                            self.last_toward_t - CROSS_WINDOW_S > self.turn_t)
+    moving_off = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
+                      CS.gearShifter == GearShifter.drive)
+    self.would_alarm = moving_off and self._crossing_now(t, self.last_toward_t)
+    at_sign = not self.mapped_light and self._sign_left is not None and self._sign_left <= SIGN_NEAR_M
     if v < STOPPED_SPEED or v >= ALARM_MAX_SPEED:
       self._alerted = False
-    self.cross_alert = self.would_alarm and v < ALERT_MAX_SPEED and not self._alerted
+    self.cross_alert = (moving_off and v < ALERT_MAX_SPEED and not self._alerted and
+                        self._crossing_now(t, self.last_near_toward_t if at_sign else self.last_toward_t))
     self._alerted = self._alerted or self.cross_alert
     ss_sp = sm['selfdriveStateSP']
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
@@ -262,6 +276,10 @@ class WaitForGreen:
     self._release_toggle = ss_sp.buttonsReleaseToggle
     self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
     self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+
+  def _crossing_now(self, t: float, toward_t: float) -> bool:
+    """A crossing toward the path seen within CROSS_WINDOW_S (at toward_t), its track taken with the wheel near straight throughout."""
+    return t - toward_t <= CROSS_WINDOW_S and toward_t - CROSS_WINDOW_S > self.turn_t
 
   def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
     if self.light_state == TrafficLightState.green:
@@ -279,7 +297,7 @@ class WaitForGreen:
     if hold and not self.guard_hold:
       self.hold_since, self._prompted = t, False
     self.guard_hold = hold
-    toward = t - self.last_toward_t <= CROSSING_HOLD_S
+    toward = t - self.last_near_toward_t <= CROSSING_HOLD_S
     self.sign_hold = bool(self.stopped and self.stop_sign and long_active and not self.released and toward)
     self.hold = (hold or self.sign_hold) and self.config.hold
     self.hold_prompt = hold and self.config.hold and not self._prompted and t - self.hold_since >= self.config.prompt_s
