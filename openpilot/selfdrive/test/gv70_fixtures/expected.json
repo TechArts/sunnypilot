@@ -1591,8 +1591,6 @@
   "even_stop": [],
   "guard": [
    "25:20.60 guard hold on v 0.27",
-   "25:21.85 guard hold off v 0.02",
-   "25:22.85 guard hold on v 0.02",
    "25:45.30 guard hold off v 0.00"
   ],
   "map_hold": [
@@ -1635,8 +1633,6 @@
   ],
   "guard": [
    "2:33.25 guard hold on v 0.30",
-   "2:36.75 guard hold off v 0.01",
-   "2:37.20 guard hold on v 0.01",
    "2:41.95 guard hold off v -0.00"
   ],
   "light": [
@@ -1665,8 +1661,6 @@
   ],
   "guard": [
    "4:10.95 guard hold on v 0.27",
-   "4:11.00 guard hold off v 0.24",
-   "4:13.05 guard hold on v 0.02",
    "4:21.85 guard hold off v 0.00"
   ],
   "light": [
@@ -1711,8 +1705,6 @@
   ],
   "guard": [
    "3:55.97 guard hold on v 0.28",
-   "3:56.12 guard hold off v 0.15",
-   "3:58.02 guard hold on v 0.02",
    "4:01.62 guard hold off v -0.00"
   ],
   "map_hold": [
@@ -1821,8 +1813,6 @@
   "even_stop": [],
   "guard": [
    "11:32.50 guard hold on v 0.25",
-   "11:34.40 guard hold off v 0.02",
-   "11:34.70 guard hold on v 0.02",
    "11:35.50 guard hold off v 0.01"
   ],
   "map_hold": [
@@ -2387,7 +2377,9 @@
    "2:45.91 a -0.5 stop cruise v 0.24",
    "2:46.21 a +0.0 stop cruise v 0.13"
   ],
-  "red_cue": [],
+  "red_cue": [
+   "2:38.91 red cue 37 mph a -0.43"
+  ],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -2462,7 +2454,9 @@
    "6:23.66 a -0.5 stop cruise v 0.28",
    "6:24.16 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [],
+  "red_cue": [
+   "6:16.36 red cue 38 mph a -0.46"
+  ],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -3136,15 +3130,11 @@
    "6:39.89 even stop off v 4.43"
   ],
   "follow": [
-   "6:35.01 follow +7 set 47 limit 40",
-   "7:05.96 follow +7 set 42 limit 35",
-   "7:20.65 follow +7 set 47 limit 40"
+   "6:35.01 follow +7 set 47 limit 40"
   ],
   "follow_alert": [],
   "guard": [
    "6:43.84 guard hold on v 0.26",
-   "6:44.79 guard hold off v 0.03",
-   "6:45.24 guard hold on v 0.02",
    "6:59.84 guard hold off v -0.00"
   ],
   "map_hold": [
@@ -3154,9 +3144,7 @@
   "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "6:35.24 limit 40 car at 24 mph",
-   "7:05.94 limit 35 map at 14 mph",
-   "7:20.64 limit 40 car at 39 mph"
+   "6:35.24 limit 40 car at 24 mph"
   ],
   "wfg": [],
   "yellow": [
@@ -3221,24 +3209,15 @@
   "even_stop": [],
   "follow": [
    "47:50.01 follow +15 set 80 limit 65",
-   "48:20.30 follow +7 set 52 limit 45",
-   "48:38.20 follow +15 set 80 limit 65",
    "48:48.74 follow off"
   ],
-  "follow_alert": [
-   "48:20.36 Following the speed limit +7 mph",
-   "48:38.26 Following the speed limit +15 mph"
-  ],
+  "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "48:35.80 over-speed chime 60 mph in 45 follow +7"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "47:50.25 limit 65 car at 70 mph",
-   "48:20.30 limit 45 car at 63 mph",
-   "48:38.20 limit 65 car at 63 mph"
+   "47:50.25 limit 65 car at 70 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3410,14 +3389,10 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "37:07.84 over-speed chime 71 mph in 45"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "36:25.79 limit 65 car at 68 mph",
-   "37:05.49 limit 45 car at 71 mph",
-   "37:20.19 limit 65 car at 69 mph"
+   "36:25.79 limit 65 car at 68 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3451,15 +3426,10 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "37:39.76 over-speed chime 60 mph in 40",
-   "37:58.31 over-speed chime 54 mph in 40"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "37:20.46 limit 65 car at 57 mph",
-   "37:37.76 limit 40 car at 58 mph",
-   "37:59.86 limit 65 car at 57 mph"
+   "37:20.46 limit 65 car at 57 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3473,18 +3443,14 @@
    "1:39.45 map hold on 93 m v 15.33",
    "1:42.45 map hold off v 15.97"
   ],
-  "over_speed": [],
+  "over_speed": [
+   "1:42.75 over-speed chime 36 mph in 25"
+  ],
   "stop_cue": [],
   "vote": [
-   "0:55.09 limit 25 car at 0 mph",
-   "1:25.60 limit 30 map at 22 mph"
+   "0:55.09 limit 25 car at 0 mph"
   ],
-  "wfg": [
-   "1:04.59 cross alarm on v 2.97 a 1.45",
-   "1:04.74 cross alarm off v 3.20 a 1.50",
-   "1:20.75 cross alarm on v 3.64 a 1.33",
-   "1:20.85 cross alarm off v 3.77 a 1.32"
-  ],
+  "wfg": [],
   "yellow": [
    "1:38.90 yellow brake on amber 101 m accel -1.18 v 15.23",
    "1:40.90 yellow brake off v 15.69",
@@ -4285,7 +4251,7 @@
   "even_stop": [],
   "guard": [
    "57:21.11 guard hold on v 0.28",
-   "57:23.11 guard hold off v 0.02",
+   "57:23.21 guard hold off v 0.02",
    "57:24.96 guard hold on v 0.01",
    "57:26.21 guard hold off v 0.00"
   ],
@@ -4358,7 +4324,7 @@
    "57:21.56 a +0.0 stop cruise v 0.07"
   ],
   "red_cue": [
-   "57:16.01 red cue 26 mph a -0.49"
+   "57:15.96 red cue 26 mph a -0.41"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4421,7 +4387,7 @@
    "82:40.39 a +0.0 stop cruise v 0.23"
   ],
   "red_cue": [
-   "82:33.39 red cue 22 mph a 0.09"
+   "82:33.19 red cue 22 mph a 0.08"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4497,8 +4463,6 @@
   ],
   "guard": [
    "11:48.54 guard hold on v 0.28",
-   "11:49.84 guard hold off v 0.02",
-   "11:50.54 guard hold on v 0.02",
    "12:04.19 guard hold off v 1.00"
   ],
   "light": [
@@ -4952,9 +4916,7 @@
   "stop_cue": [],
   "vote": [
    "36:39.55 limit 40 car at 31 mph",
-   "37:01.05 limit 30 car at 16 mph",
-   "37:09.35 limit 25 map at 20 mph",
-   "37:19.60 limit 30 car at 19 mph"
+   "37:01.05 limit 30 car at 16 mph"
   ],
   "wfg": [],
   "yellow": [
@@ -4971,15 +4933,10 @@
   "stop_cue": [],
   "vote": [
    "0:02.40 limit 30 car at 0 mph",
-   "0:17.35 limit 25 map at 8 mph",
-   "0:22.50 limit 30 car at 11 mph",
    "0:28.60 limit 25 car at 16 mph",
    "0:38.40 limit 30 car at 4 mph"
   ],
-  "wfg": [
-   "0:17.70 cross alarm on v 4.12 a 1.87",
-   "0:17.95 cross alarm off v 4.54 a 1.53"
-  ],
+  "wfg": [],
   "yellow": [
    "0:27.70 yellow brake on red 124 m accel -0.18 v 6.54",
    "0:36.95 yellow brake off v 4.48"
@@ -5660,10 +5617,7 @@
   "stop_cue": [
    "7:51.32 stop sign cue 22 mph"
   ],
-  "wfg": [
-   "7:45.92 cross alarm on v 3.78 a 1.64",
-   "7:46.42 cross alarm off v 4.50 a 1.41"
-  ],
+  "wfg": [],
   "yellow": [
    "8:02.97 yellow brake on red 67 m accel -0.44 v 7.55",
    "8:04.77 yellow brake on amber 54 m accel -0.84 v 9.29"
@@ -5727,10 +5681,7 @@
   "stop_cue": [
    "0:34.80 stop sign cue 14 mph"
   ],
-  "wfg": [
-   "0:25.65 cross alarm on v 4.23 a 1.25",
-   "0:25.80 cross alarm off v 4.37 a 1.14"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "stopsign_dd_0917": {
@@ -5757,8 +5708,6 @@
    "0:33.56 stop sign cue 16 mph"
   ],
   "wfg": [
-   "0:26.12 cross alarm on v 3.96 a 1.03",
-   "0:26.51 cross alarm off v 4.39 a 1.17",
    "0:41.81 cross alarm on v 1.52 a 0.13",
    "0:42.31 cross alarm off v 1.59 a 0.09"
   ],
@@ -5798,10 +5747,7 @@
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
-  "wfg": [
-   "0:20.85 cross alarm on v 4.49 a 1.17",
-   "0:20.90 cross alarm off v 4.56 a 1.26"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "stopsign_fe_0103": {
@@ -5816,10 +5762,6 @@
    "1:02.20 stop sign cue 17 mph"
   ],
   "wfg": [
-   "0:54.05 cross alarm on v 3.21 a 1.42",
-   "0:54.35 cross alarm off v 3.62 a 1.30",
-   "0:54.40 cross alarm on v 3.67 a 1.23",
-   "0:54.90 cross alarm off v 4.24 a 1.12",
    "1:14.30 cross alarm on v 0.84 a 0.72",
    "1:14.80 cross alarm off v 1.20 a 0.66"
   ],
@@ -5901,10 +5843,7 @@
   ],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [
-   "27:44.65 cross alarm on v 4.00 a 2.22",
-   "27:44.70 cross alarm off v 4.10 a 2.17"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "yellow_dd_0223": {

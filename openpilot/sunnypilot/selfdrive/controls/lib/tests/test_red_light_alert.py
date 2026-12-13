@@ -10,7 +10,8 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, model_stop_distance, red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, map_red_late, model_stop_distance, \
+  red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.red_light
@@ -124,6 +125,33 @@ class TestRedAheadNotSlowing(RedLightTestCase):
     assert red_ahead_not_slowing(V_CITY, 0.5, False, STOP_FAR, since_brake=1.0, since_gas=0.2)
 
 
+V_MAP = 17.0  # m/s (38 mph)
+
+
+class TestMapRedLate(RedLightTestCase):
+  def test_late_at_the_mapped_line(self):
+    # slowing (no reaction margin): 17^2 / (2 * (d - 3 m short of the line)) is 2.03 m/s^2 at 74 m (cue), 1.98 at 76 m (silent)
+    assert map_red_late(V_MAP, -0.3, False, 74.0)
+    assert not map_red_late(V_MAP, -0.3, False, 76.0)
+
+  def test_not_slowing_counts_the_reaction(self):
+    # 1.3 s at 17 m/s (22 m) gone before braking: 79 m needs 2.68 m/s^2 when not slowing, 1.90 when already slowing
+    assert map_red_late(V_MAP, 0.0, False, 79.0)
+    assert not map_red_late(V_MAP, -0.3, False, 79.0)
+
+  def test_only_the_late_half(self):
+    # 12 m/s, 60 m: 144 / (2 * 41.4) = 1.74 after the reaction, not late; the map source never cues a driver merely not slowing yet
+    assert not map_red_late(12.0, 0.3, False, 60.0)
+
+  def test_silent_without_a_red_braking_slowing_slow_or_far(self):
+    assert not map_red_late(V_MAP, 0.0, False, None)
+    assert not map_red_late(V_MAP, 0.0, True, 40.0)
+    assert not map_red_late(V_MAP, -1.0, False, 40.0)
+    assert not map_red_late(CFG.min_speed_mph * CV.MPH_TO_MS - 0.1, 0.0, False, 5.0)
+    assert not map_red_late(30.0, 0.0, False, CFG.stop_dist_max_m + 5.0)
+
+
+
 class TestRedLightDebounce(RedLightTestCase):
   def test_fires_after_hold_time_only(self, helper):
     assert not any(run(helper, True, FRAMES_HOLD - 1))
@@ -173,8 +201,8 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
   """RadarState.LeadData has 'present' (no 'status'): a stand-in that only has the real fields makes any other lead access fail."""
 
   @staticmethod
-  def sm(lead, blinker=False, long_active=False, gas=False, brake=False):
-    model = SimpleNamespace(position=SimpleNamespace(x=path(stop_dist=60.0)[0]), velocity=SimpleNamespace(x=path(stop_dist=60.0)[1]))
+  def sm(lead, blinker=False, long_active=False, gas=False, brake=False, stop_dist=60.0):
+    model = SimpleNamespace(position=SimpleNamespace(x=path(stop_dist)[0]), velocity=SimpleNamespace(x=path(stop_dist)[1]))
     car_state = SimpleNamespace(vEgo=V_CITY, aEgo=0.0, brakePressed=brake, gasPressed=gas, leftBlinker=blinker, rightBlinker=False)
     return {'carState': car_state, 'modelV2': model, 'radarState': SimpleNamespace(leadOne=lead),
             'carControl': SimpleNamespace(longActive=long_active)}
@@ -238,6 +266,37 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
     for _ in range(round((CFG.gas_lift_s + 1.0) / DT_MDL)):
       helper.update(coast, events)
     assert len(events.names) == 1
+
+  def test_a_mapped_red_cues_without_a_model_stop(self, helper):
+    # no model stop (glare): the mapped light 30 m ahead reads red, 12 m/s not slowing needs 6.3 m/s^2 after the reaction; one cue
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    sm = self.sm(SimpleNamespace(present=False, dRel=0.0), stop_dist=None)
+    for _ in range(FRAMES_HOLD * 3):
+      helper.update(sm, events)
+    assert events.names == []
+    for _ in range(FRAMES_HOLD * 3):
+      helper.update(sm, events, red_light_m=30.0)
+    assert len(events.names) == 1 and not helper.stop_ahead
+
+  def test_the_mapped_red_keeps_one_cue_for_the_light(self, helper):
+    # the model's stop fades for longer than the re-arm time while the light still reads red: its stop coming back is not a second cue
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    none = SimpleNamespace(present=False, dRel=0.0)
+    for _ in range(FRAMES_HOLD):
+      helper.update(self.sm(none), events, red_light_m=90.0)
+    for _ in range(FRAMES_REARM + 1):
+      helper.update(self.sm(none, stop_dist=None), events, red_light_m=90.0)
+    for _ in range(FRAMES_HOLD):
+      helper.update(self.sm(none), events, red_light_m=90.0)
+    assert len(events.names) == 1
+
+  def test_a_model_stop_decides_over_the_map(self, helper):
+    # openpilot drives toward the model's stop (60 m, not late: its planner brakes); a mapped red 30 m ahead that is late on paper does not cue
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    sm = self.sm(SimpleNamespace(present=False, dRel=0.0), long_active=True)
+    for _ in range(FRAMES_HOLD * 3):
+      helper.update(sm, events, red_light_m=30.0)
+    assert helper.stop_ahead and events.names == []
 
   def test_stock_scc_does_not_silence_it(self):
     # R1 3: longActive is also true while stock SCC drives (ICBM, no openpilot longitudinal); SCC does not stop for lights

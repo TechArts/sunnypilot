@@ -210,6 +210,12 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     resolver = self._vote_ahead(mocker, 0.)  # mapd sends 0 m when the limit ahead has no coordinates
     assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55
 
+  def test_vote_inputs_keep_the_limit_ahead_on_a_road_osm_has_no_limit_for(self, resolver_class, mocker):
+    # a freeway connector: no limit for it in OSM, the freeway's 65 ahead (the vote's check on the car's 45 there)
+    map_data = self._ahead_sm(mocker, 55, 65, 500.)['liveMapDataSP']
+    map_data.speedLimitValid = False
+    assert vote_inputs(map_data, 0., 0., 68 * CV.MPH_TO_MS) == (0., 65 * CV.MPH_TO_MS, 500.)
+
   def _nav_sm(self, mocker, nav, map_valid=True):
     sm_mock = setup_sm_mock(mocker)
     sm_mock['carStateSP'].navSpeedLimit = nav
@@ -308,3 +314,17 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     sm_mock.alive = {'carStateSP': False}
     resolver.update(30 * CV.MPH_TO_MS, sm_mock)
     assert round(resolver.speed_limit * CV.MS_TO_MPH) == 65 and resolver.source == SpeedLimitSource.map
+
+  def test_vote_bridges_no_gap_for_a_dead_car_producer(self, resolver_class, mocker):
+    # the car's 30 over OSM's 25 at city speed; carStateSP dies: OSM's 25 after the plain drop hold, not after the blank-limit hold
+    resolver = resolver_class()
+    resolver.policy = Policy.vote
+    mocker.patch.object(resolver, 'update_params')
+    sm_mock = self._vote_sm(mocker, 30, 30, 25)
+    for _ in range(round(1. / DT_MDL)):
+      resolver.update(10 * CV.MPH_TO_MS, sm_mock)
+    assert round(resolver.speed_limit * CV.MS_TO_MPH) == 30
+    sm_mock.alive = {'carStateSP': False}
+    for _ in range(round(1.5 / DT_MDL)):
+      resolver.update(10 * CV.MPH_TO_MS, sm_mock)
+    assert round(resolver.speed_limit * CV.MS_TO_MPH) == 25 and resolver.source == SpeedLimitSource.map

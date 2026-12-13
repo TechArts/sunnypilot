@@ -15,9 +15,9 @@ from openpilot.common.parameterized import parameterized
 
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD,
-                                                                         DROP_HOLD, LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, SCHOOL_DROP_MEMORY,
-                                                                         SCHOOL_SIGN_MEMORY)
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD, BIG_DROP_HOLD,
+                                                                         CAR_GAP_HOLD, DROP_HOLD, IMPLAUSIBLE_MAX_M, LIMIT_AHEAD_CONFIRM,
+                                                                         LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY, SCHOOL_SIGN_MEMORY)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -25,10 +25,11 @@ def ms(mph):
   return mph * CV.MPH_TO_MS if mph else 0.
 
 
-def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False):
+def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, ahead=None, dist=0.):
+  """(limit mph, from_map) after `seconds` at a constant speed (mph); OSM's limit ahead (None = none) at a fixed distance (m)."""
   r = None
   for _ in range(max(1, round(seconds / DT_MDL))):
-    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False)
+    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, ahead=ms(ahead), ahead_dist=dist)
   return round(r.limit * CV.MS_TO_MPH), r.from_map
 
 
@@ -166,12 +167,12 @@ class TestVotePersistence(unittest.TestCase):
     assert run(v, BIG_DROP_CAR_HOLD - 2.6 + 0.1, 45, 45, None, 46)[0] == 45
 
 
-def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., closing=True):
+def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., closing=True, road=""):
   """Frames at a constant speed (mph): the distance to OSM's limit ahead shrinks with the travel (grows: closing=False), as the resolver passes
   it (never below 0). Returns the frames' (limit mph, result distance m, distance to the start m) and the distance left."""
   out = []
   for _ in range(round(seconds / DT_MDL)):
-    r = v.update(ms(car), ms(car), ms(osm), False, ms(speed), False, ahead=ms(ahead), ahead_dist=max(0., dist))
+    r = v.update(ms(car), ms(car), ms(osm), False, ms(speed), False, ahead=ms(ahead), ahead_dist=max(0., dist), road=road)
     out.append((round(r.limit * CV.MS_TO_MPH), r.distance, dist))
     dist += ms(speed) * DT_MDL * (-1. if closing else 1.)
   return out, dist
@@ -197,6 +198,21 @@ class TestLimitAhead(unittest.TestCase):
     assert abs(first[1] - first[2]) < 1.  # not in force yet: the resolver's distance to its start
     assert all(f[0] == 50 for f in frames if f[2] < first[2])
     assert frames[-1][1] == 0.  # reached: in force
+
+  def test_not_taken_with_the_car_already_under_it(self):
+    # route 113 7:05: moving off at 13 mph from a light (OSM 40, its 35 ahead 20 m on, past the cross street the car turns into)
+    frames, _ = drive(SpeedLimitVote(DT_MDL), 3., 40, 40, 13, ahead=35, dist=20.)
+    assert all(f[0] == 40 for f in frames)
+
+  def test_let_go_after_a_turn_onto_another_road(self):
+    for road_after, expected in (("De Soto Avenue", 40), ("Plummer Street", 35)):
+      v = SpeedLimitVote(DT_MDL)
+      drive(v, 1., 40, 40, 38, road="Plummer Street")
+      frames, _ = drive(v, 90. / ms(38), 40, 40, 38, ahead=35, dist=100., road="Plummer Street")
+      assert frames[-1][:2] == (35, 0.)  # taken and reached
+      # the turn: OSM's current limit still the old one, its limit ahead gone; on the same road OSM's own limit has a while to follow
+      frames, _ = drive(v, RAISE_HOLD + 0.5, 40, 40, 30, road=road_after)
+      assert frames[-1][0] == expected, road_after
 
   def test_kept_while_the_car_lags_then_the_car_takes_over(self):
     v = SpeedLimitVote(DT_MDL)
@@ -274,11 +290,11 @@ class TestLimitAhead(unittest.TestCase):
 
   def test_short_lower_stretch_is_held_until_osm_leaves_it(self):
     v = SpeedLimitVote(DT_MDL)
-    run(v, 1, 40, 40, 40, 30)
-    drive(v, 3, 40, 40, 30, 35, 40.)
-    frames, _ = drive(v, 3, 40, 35, 30, 40, 30.)  # OSM 35, 40 again in 30 m, the car still 40: kept for the stretch
+    run(v, 1, 40, 40, 40, 38)
+    drive(v, 3, 40, 40, 38, 35, 40.)  # faster than the 35: taken (at or under it there is nothing to slow for)
+    frames, _ = drive(v, 3, 40, 35, 38, 40, 30.)  # OSM 35, 40 again in 30 m, the car still 40: kept for the stretch
     assert all(f[0] == 35 for f in frames) and v.ahead is not None
-    frames, _ = drive(v, 3, 40, 40, 30)  # OSM's stretch is over
+    frames, _ = drive(v, 3, 40, 40, 38)  # OSM's stretch is over
     assert v.ahead is None and frames[-1][0] == 40
 
   def test_lower_stretch_then_higher_while_the_nav_lags(self):
@@ -345,3 +361,71 @@ class TestOneSourceAndBigDropGuards(unittest.TestCase):
     v = SpeedLimitVote(DT_MDL)
     run(v, 1., *prior, mph)
     assert run(v, hold_s, dash, nav, osm, mph)[0] == expected
+
+
+class TestFreewayConnector(unittest.TestCase):
+  """Routes fe 37:27, f9 36:55, 123 48:10: on a freeway-to-freeway connector OSM has no limit and the next road is the 65 freeway, while the
+  car's map (dash and nav) drops 65 -> 40-45 at freeway speed."""
+  def test_not_applied_at_freeway_speed(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 65, 65, 65, 68)
+    assert run(v, BIG_DROP_HOLD + 1., 45, 45, None, 68, ahead=65, dist=500.)[0] == 65
+    # rejected for as long as the car shows it: the car slowing later (by the follow or the driver) or OSM's limit ahead going does not apply it
+    assert run(v, BIG_DROP_CAR_HOLD + 1., 45, 45, None, 47, ahead=65, dist=100.)[0] == 65
+    assert run(v, BIG_DROP_CAR_HOLD + 1., 45, 45, None, 47)[0] == 65
+    assert run(v, 1., 65, 65, None, 60)[0] == 65
+
+  def test_applied_when_the_car_slowed_with_it(self):
+    # route 91 90:48: the driver at 45 mph as the nav drops 65 -> 45 on the connector
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 65, 65, 65, 62)
+    assert run(v, BIG_DROP_CAR_HOLD + 0.1, 45, 45, None, 46, ahead=65, dist=250.)[0] == 45
+
+  def test_applied_when_the_next_road_is_no_freeway_at_the_old_limit(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 65, 65, 65, 68)
+    assert run(v, BIG_DROP_HOLD + 0.1, 45, 45, None, 68, ahead=35, dist=400.)[0] == 45  # an exit onto a 35 street
+
+  def test_osm_getting_a_limit_after_the_rejection_decides_with_the_big_drop_hold(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 65, 65, 65, 68)
+    run(v, BIG_DROP_HOLD + 1., 45, 45, None, 68, ahead=65, dist=500.)
+    assert run(v, BIG_DROP_HOLD - 0.5, 45, 45, 50, 68)[0] == 65  # OSM 50: the car's 45 is no ramp snap under it, but a big drop at speed
+    assert run(v, 1., 45, 45, 50, 68) == (45, False)
+
+  def test_the_rejection_ends_after_a_distance_and_the_drop_is_looked_at_again(self):
+    secs = IMPLAUSIBLE_MAX_M / ms(68) + 1.
+    for ahead, expected in ((None, 45), (65, 65)):  # the freeway still ahead: rejected again
+      v = SpeedLimitVote(DT_MDL)
+      run(v, 1., 65, 65, 65, 68)
+      run(v, BIG_DROP_HOLD + 1., 45, 45, None, 68, ahead=65, dist=500.)
+      assert run(v, secs, 45, 45, None, 68, ahead=ahead, dist=500.)[0] == 65
+      assert run(v, BIG_DROP_HOLD + 0.1, 45, 45, None, 68, ahead=ahead, dist=500.)[0] == expected, ahead
+
+
+class TestCarLimitGapsAndSchoolSigns(unittest.TestCase):
+  def test_a_short_blank_of_the_car_limit_keeps_it(self):
+    # route 118 0:16: the car's 30 (over OSM's 25 at city speed) blank for 4.1 s at 5 mph, back the same
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 30, 30, 25, 10)
+    assert run(v, 4.1, None, None, 25, 5) == (30, False)
+    assert run(v, 1., 30, 30, 25, 10) == (30, False)
+    assert run(v, CAR_GAP_HOLD + DROP_HOLD + 0.1, None, None, 25, 5) == (25, True)  # gone for longer: OSM's
+
+  def test_a_school_sign_with_the_car_limit_long_in_place_marks_no_zone(self):
+    # route ff 1:23: the car's 25 (OSM 30) for 28 s, then the School Crossing flag as a SPEED LIMIT 25 sign passes: the street's own 25
+    v = SpeedLimitVote(DT_MDL)
+    run(v, SCHOOL_DROP_MEMORY + 1., 25, 25, 30, 20)
+    assert run(v, 5., 25, 25, 30, 22, sign=True) == (25, False)
+
+  def test_osm_at_the_zone_value_is_not_the_streets_limit(self):
+    # route 117 37:08, Variel (posted 30, OSM 25): the nav's 25 with a School Crossing sign keeps the car's 30
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 30, 30, 25, 20)
+    assert run(v, 9., 30, 25, 25, 20, sign=True) == (30, False)
+
+  def test_osm_dash_and_nav_on_the_zone_value_are_the_streets_limit(self):
+    # a 35 street drops to 25 with a School Crossing sign, OSM 25 too: a 25 street, the 35 before is not restored
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1., 35, 35, 35, 30)
+    assert run(v, DROP_HOLD + 0.1, 25, 25, 25, 25, sign=True) == (25, True)

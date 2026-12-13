@@ -8,11 +8,12 @@ Wait for green at a mapped light, logged in longitudinalPlanSP.waitForGreen. The
 computed and logged as guardHold either way): at a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach
 and kept while stopped), with openpilot longitudinal active, a red from traffic_lightd latches until its green; while latched, or before
 any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
-(LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
+(LongitudinalPlannerSP.start_on_red_guard). A hold on while traffic_lightd is still collecting is kept until its first read of the stop.
+Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
 No timeout: after prompt_s one prompt chime, the hold stays.
 
 The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
-straight, in drive) while a car is crossing toward or across its path ahead.
+straight, in drive) while a car is crossing toward or across its path ahead, its track seen with the wheel near straight throughout.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -23,7 +24,7 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHT, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
@@ -58,6 +59,9 @@ CROSSING_HOLD_S = 1.0
 LIGHT_MSG_MAX_AGE = 1.0  # s
 ALARM_MAX_SPEED = 4.5  # m/s (10 mph): above it, and in turns, what the radar sees sweeps sideways
 ALARM_MIN_SPEED = 0.3  # m/s
+# moving with the wheel turned, the radar frame turns with the car: a parked car ahead sweeps sideways like a crossing one (0.18 rad/s
+# of yaw out of a turn: 8.5 m/s at 47 m), and the sweep lasts while the wheel unwinds past straight. So the alarm takes a crossing only
+# when the wheel was near straight over its whole CROSS_WINDOW_S track (turn_t).
 ALARM_MAX_STEER_DEG = 20.0
 ALARM_MIN_ACCEL = 0.1  # m/s^2: moving off or creeping forward, not braking toward a stop
 ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
@@ -70,6 +74,17 @@ RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
 # most map_signals.GO_SIDE_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
 YELLOW_MIN_SPEED = 4.5  # m/s
+# the red cue's map source (red_light_alert.map_red_late): a red in the approach window at a mapped light ahead, or an amber first read at
+# least AMBER_RED_S from the line at the current speed, which turns red before the car gets there (a yellow lasts 3-5 s; the longest in the
+# fixtures, amber at 65 m to red at the line, ~5 s). Not at a crossing light, whose amber is often a flashing caution (a mid-block crossing
+# read amber 6.4 s out that the driver passed on its green). It counts once it has read so for RED_CONFIRM_S, longer than approach.HOLD_S
+# (1 s), through which the approach state carries a lamp seen for a frame or two: one glimpse, held, is not a red to cue for (the true reds
+# in the fixtures had read 1.75-3.9 s at their cue; a two-frame red the driver drove on through, 1.2 s). A red credited from an amber lapses
+# AMBER_RED_S + RED_CONFIRM_S after it with no red read (a flashing yellow, which never turns red). A new light (the lookup's distance jumps up
+# NEW_LIGHT_M) starts unread: the approach state carries the last light's red into it for up to approach.HOLD_S.
+AMBER_RED_S = 5.0  # s
+RED_CONFIRM_S = 1.5  # s
+NEW_LIGHT_M = 10.0  # m
 
 
 @dataclass(frozen=True)
@@ -134,6 +149,7 @@ class WaitForGreen:
     self.last_light_t = -NEVER
     self.last_crossing_t = -NEVER
     self.last_toward_t = -NEVER
+    self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
     self.crossing_age = NEVER
     self.stopped = False
@@ -145,6 +161,11 @@ class WaitForGreen:
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
+    self.red_ahead = False  # the approach reads red at the mapped light ahead, or an amber that turns red first (AMBER_RED_S)
+    self.red_since = 0.0  # s, the frame red_ahead turned on
+    self.red_age = 0.0  # s red_ahead has been on
+    self.red_from_amber = False  # red_ahead is an amber's credit, no red read since
+    self._light_m: float | None = None  # m to the mapped light ahead at the last update, None without one
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -196,15 +217,17 @@ class WaitForGreen:
     else:
       self.lead_since = None
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
+    if v > ALARM_MIN_SPEED and abs(CS.steeringAngleDeg) >= ALARM_MAX_STEER_DEG:
+      self.turn_t = t
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
-                            CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
-                            t - self.last_toward_t <= CROSS_WINDOW_S)
+                            CS.gearShifter == GearShifter.drive and t - self.last_toward_t <= CROSS_WINDOW_S and
+                            self.last_toward_t - CROSS_WINDOW_S > self.turn_t)
     ss_sp = sm['selfdriveStateSP']
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
     self._release_toggle = ss_sp.buttonsReleaseToggle
     self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
-    self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+    self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
 
   def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
     if self.light_state == TrafficLightState.green:
@@ -216,7 +239,9 @@ class WaitForGreen:
     if armed and self.light_state == TrafficLightState.red:
       self.red_latch = True
     crossing = not self.green_seen and self.crossing_age <= CROSSING_HOLD_S
-    hold = bool(armed and (self.red_latch or crossing))
+    # cross traffic at the stop is the red's evidence until the light is read: a hold on is not dropped for the 2 s the read takes
+    unread = self.guard_hold and self.light_state == TrafficLightState.collecting
+    hold = bool(armed and (self.red_latch or crossing or unread))
     if hold and not self.guard_hold:
       self.hold_since, self._prompted = t, False
     self.guard_hold = hold
@@ -224,14 +249,38 @@ class WaitForGreen:
     self.hold_prompt = self.hold and not self._prompted and t - self.hold_since >= self.config.prompt_s
     self._prompted = self._prompted or self.hold_prompt
 
-  def _update_yellow(self, v: float, state) -> None:
+  def _update_yellow(self, t: float, v: float, state) -> None:
     light = self.map_ahead.light_ahead()
+    was = self.yellow_state
     self.yellow_state = state if light else TrafficLightState.none
     self.yellow_would_brake, self.yellow_accel = False, 0.0
     if self.yellow_state in (TrafficLightState.amber, TrafficLightState.red) and v > YELLOW_MIN_SPEED:
       need = stop_decel(v, self.map_ahead.ahead_distance)
       if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
+    d = self.map_ahead.ahead_distance
+    if light and self._light_m is not None and d > self._light_m + NEW_LIGHT_M:  # the lookup moved on to the next light
+      self.red_ahead = self.red_from_amber = False
+      was = TrafficLightState.none
+    self._light_m = d if light else None
+    red = self.red_ahead
+    if self.yellow_state == TrafficLightState.red:
+      red, self.red_from_amber = True, False
+    elif self.yellow_state != TrafficLightState.amber:
+      red = self.red_from_amber = False
+    elif was not in (TrafficLightState.amber, TrafficLightState.red):  # an amber's first frame; after a red it stays that red
+      red = self.red_from_amber = self.map_ahead.ahead_kind == LIGHT and d > v * AMBER_RED_S
+    elif self.red_from_amber and t - self.red_since > AMBER_RED_S + RED_CONFIRM_S:
+      red = self.red_from_amber = False
+    if red and not self.red_ahead:
+      self.red_since = t
+    self.red_ahead = red
+    self.red_age = t - self.red_since if red else 0.0
+
+  def red_light_ahead_m(self) -> float | None:
+    """m to the mapped light ahead's line once the approach has read it red (red_ahead) for RED_CONFIRM_S, from the last update; None
+    otherwise."""
+    return self.map_ahead.ahead_distance if self.red_ahead and self.red_age >= RED_CONFIRM_S else None
 
   def fill(self, wfg) -> None:
     m = self.map_ahead
