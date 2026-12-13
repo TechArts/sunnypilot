@@ -2377,7 +2377,9 @@
    "2:45.91 a -0.5 stop cruise v 0.24",
    "2:46.21 a +0.0 stop cruise v 0.13"
   ],
-  "red_cue": [],
+  "red_cue": [
+   "2:38.91 red cue 37 mph a -0.43"
+  ],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -2452,7 +2454,9 @@
    "6:23.66 a -0.5 stop cruise v 0.28",
    "6:24.16 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [],
+  "red_cue": [
+   "6:16.36 red cue 38 mph a -0.46"
+  ],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -4325,7 +4329,7 @@
    "57:21.56 a +0.0 stop cruise v 0.07"
   ],
   "red_cue": [
-   "57:16.01 red cue 26 mph a -0.49"
+   "57:15.96 red cue 26 mph a -0.41"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -4388,7 +4392,7 @@
    "82:40.39 a +0.0 stop cruise v 0.23"
   ],
   "red_cue": [
-   "82:33.39 red cue 22 mph a 0.09"
+   "82:33.19 red cue 22 mph a 0.08"
   ],
   "stop_cue": [],
   "wfg": [],

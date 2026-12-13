@@ -12,7 +12,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import NEAR_STOP_M, stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LINE_MARGIN_M, NEAR_STOP_M, stop_decel
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, RedLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
@@ -73,13 +73,29 @@ def red_ahead_not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, stop_
                           since_gas: float = 1e3, long_active: bool = False, cfg: RedLight = DEFAULT_PROFILE.red_light) -> bool:
   """No blinker gate: a red light in a turn lane still needs the driver to slow down. since_brake / since_gas: s since
   the last frame with the brake / gas pressed (0 while pressed); long_active: openpilot controls the speed (its planner brakes for the stop)."""
-  if stop_dist is None or v_ego <= cfg.min_speed_mph * CV.MPH_TO_MS or a_ego <= cfg.not_slowing_accel_mps2 or brake_pressed:
+  if stop_dist is None or not _not_slowing(v_ego, a_ego, brake_pressed, cfg):
     return False
-  # the model's stop point is where the car stops: no line margin
-  if stop_decel(v_ego, stop_dist, cfg.reaction_s if a_ego >= 0.0 else 0.0, margin=0.0) > cfg.late_decel_mps2:
+  if _late(v_ego, a_ego, stop_dist, 0.0, cfg):  # the model's stop point is where the car stops: no line margin
     return True
   easing_in = since_brake < min(since_gas, cfg.brake_recent_s) or (0.0 < since_gas < cfg.gas_lift_s and a_ego < 0.0)
   return not (long_active or easing_in)
+
+
+# The map source, for a red the model has no stop point for yet (sun glare, range): traffic_lightd reads red at the mapped light ahead
+# (wait_for_green.WaitForGreen.red_ahead), and a stop at its mapped line is already late as above. Only the late half: the line is the map's,
+# and the camera's red alone is no reason to cue a driver who is easing in or whom openpilot drives.
+def map_red_late(v_ego: float, a_ego: float, brake_pressed: bool, light_m: float | None, cfg: RedLight = DEFAULT_PROFILE.red_light) -> bool:
+  """light_m: m to the mapped light's line while it reads red, None otherwise."""
+  return (light_m is not None and light_m <= cfg.stop_dist_max_m and _not_slowing(v_ego, a_ego, brake_pressed, cfg) and
+          _late(v_ego, a_ego, light_m, LINE_MARGIN_M, cfg))
+
+
+def _not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, cfg: RedLight) -> bool:
+  return v_ego > cfg.min_speed_mph * CV.MPH_TO_MS and a_ego > cfg.not_slowing_accel_mps2 and not brake_pressed
+
+
+def _late(v_ego: float, a_ego: float, stop_dist: float, margin: float, cfg: RedLight) -> bool:
+  return stop_decel(v_ego, stop_dist, cfg.reaction_s if a_ego >= 0.0 else 0.0, margin=margin) > cfg.late_decel_mps2
 
 
 class RedLightAlertHelper:
@@ -129,13 +145,16 @@ class RedLightAlertHelper:
     """The model's stop is at the mapped stop sign ahead (stop_sign_m m to its line): a stop sign, not a red light."""
     return stop_sign_m is not None and self.stop_dist is not None and abs(self.stop_dist - stop_sign_m) <= NEAR_STOP_M
 
-  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_sign_m: float | None = None) -> None:
+  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_sign_m: float | None = None, red_light_m: float | None = None) -> None:
     """stop_sign_m: m to the mapped stop sign ahead whose approach stops (MapAhead.stop_sign_ahead_m), None without one; a model stop at it
-    gets the stop sign cue (stop_cue.py), not this one."""
+    gets the stop sign cue (stop_cue.py), not this one. red_light_m: m to the mapped light ahead while traffic_lightd reads it red
+    (WaitForGreen.red_light_ahead_m), None otherwise: the map source (map_red_late). One cue for both sources."""
     self._read_params()
 
-    condition = self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)
-    self.red_light_alert = self.step(condition, sm['carState'].vEgo, self.stop_ahead)
+    CS = sm['carState']
+    condition = (self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)) or \
+      map_red_late(CS.vEgo, CS.aEgo, CS.brakePressed, red_light_m, self.cfg)
+    self.red_light_alert = self.step(condition, CS.vEgo, self.stop_ahead or red_light_m is not None)
     if self.red_light_alert:
       events_sp.add(custom.OnroadEventSP.EventName.redLightAlert)
 

@@ -4,7 +4,7 @@ from openpilot.common.test import OpenpilotTestCase
 from opendbc.car import structs
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, STOP_SIGN, Lookup, SignalAhead
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import CROSSING_LIGHT, LIGHT, STOP_SIGN, Lookup, SignalAhead
 
 State = wfg.TrafficLightState
 Drive, Park = structs.CarState.GearShifter.drive, structs.CarState.GearShifter.park
@@ -443,6 +443,50 @@ class TestYellow(WaitForGreenCase):
     self.sm.light_valid = False
     self.at(80.0, State.amber)
     assert not self.w.yellow_would_brake
+
+
+class TestRedAhead(WaitForGreenCase):
+  """The red cue's map source (WaitForGreen.red_light_ahead_m): 18 m/s, so an amber counts as red from 90 m out (AMBER_RED_S)."""
+  CONFIRM = round(wfg.RED_CONFIRM_S / DT)
+
+  def setUp(self, config=None):
+    super().setUp(config)
+    self.sm.cs.vEgo = 18.0
+
+  def hold(self, d, state, frames, kind=LIGHT):
+    self.signals.result = Lookup(True, ahead=SignalAhead(kind, d))
+    self.sm.light.approachState = state
+    self.frames(frames)
+
+  def test_a_red_counts_once_confirmed(self):
+    self.hold(70.0, State.red, self.CONFIRM - 5)
+    assert self.w.red_light_ahead_m() is None  # a glimpse carried through the approach hold is not enough
+    self.hold(70.0, State.red, 10)
+    assert self.w.red_light_ahead_m() == 70.0
+    self.hold(65.0, State.green, 1)
+    assert self.w.red_light_ahead_m() is None
+
+  def test_a_far_amber_turns_red_before_the_car_gets_there(self):
+    self.hold(100.0, State.amber, self.CONFIRM + 5)
+    assert self.w.red_light_ahead_m() == 100.0
+
+  def test_a_near_amber_is_a_yellow_not_a_red(self):
+    self.hold(80.0, State.amber, 1)  # 4.4 s to the line at 18 m/s
+    self.hold(60.0, State.amber, self.CONFIRM + 5)  # still the same amber: its first frame decides
+    assert self.w.red_light_ahead_m() is None
+
+  def test_an_amber_after_a_red_stays_red(self):
+    self.hold(50.0, State.red, 2)
+    self.hold(40.0, State.amber, self.CONFIRM + 5)
+    assert self.w.red_light_ahead_m() == 40.0
+
+  def test_no_red_from_a_crossing_lights_amber_or_without_a_light(self):
+    self.hold(150.0, State.amber, self.CONFIRM + 5, kind=CROSSING_LIGHT)
+    assert self.w.red_light_ahead_m() is None
+    self.hold(150.0, State.red, self.CONFIRM + 5, kind=CROSSING_LIGHT)
+    assert self.w.red_light_ahead_m() == 150.0
+    self.hold(60.0, State.red, self.CONFIRM + 5, kind=STOP_SIGN)
+    assert self.w.red_light_ahead_m() is None
 
 
 class TestStopSignAhead(WaitForGreenCase):

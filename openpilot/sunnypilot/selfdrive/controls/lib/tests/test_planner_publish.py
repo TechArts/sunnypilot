@@ -30,6 +30,9 @@ class FailingWaitForGreen:
     if self.stage == "update":
       raise RuntimeError("update")
 
+  def red_light_ahead_m(self):
+    return None
+
   def fill(self, wfg):
     if self.stage == "fill":
       raise RuntimeError("fill")
