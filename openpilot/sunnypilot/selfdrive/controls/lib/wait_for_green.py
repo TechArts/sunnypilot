@@ -23,7 +23,7 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHT, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
@@ -70,6 +70,14 @@ RESUME_MASK = sum(1 << int(b) for b in RESUME_BUTTONS)
 # a yellow (or red) in the approach window at a mapped light ahead (traffic_lightd, approach.py): a stop at the mapped line, when it needs at
 # most map_signals.GO_SIDE_DECEL; closer than that the car is past the point it can stop and goes on (the dilemma zone). Shadow: logged only.
 YELLOW_MIN_SPEED = 4.5  # m/s
+# the red cue's map source (red_light_alert.map_red_late): a red in the approach window at a mapped light ahead, or an amber first read at
+# least AMBER_RED_S from the line at the current speed, which turns red before the car gets there (a yellow lasts 3-5 s; the longest in the
+# fixtures, amber at 65 m to red at the line, ~5 s). Not at a crossing light, whose amber is often a flashing caution (a mid-block crossing
+# read amber 6.4 s out that the driver passed on its green). It counts once it has read so for RED_CONFIRM_S, longer than approach.HOLD_S
+# (1 s), through which the approach state carries a lamp seen for a frame or two: one glimpse, held, is not a red to cue for (the true reds
+# in the fixtures had read 1.75-3.9 s at their cue; a two-frame red the driver drove on through, 1.2 s).
+AMBER_RED_S = 5.0  # s
+RED_CONFIRM_S = 1.5  # s
 
 
 @dataclass(frozen=True)
@@ -145,6 +153,9 @@ class WaitForGreen:
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
+    self.red_ahead = False  # the approach reads red at the mapped light ahead, or an amber that turns red first (AMBER_RED_S)
+    self.red_since = 0.0  # s, the frame red_ahead turned on
+    self.red_age = 0.0  # s red_ahead has been on
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -204,7 +215,7 @@ class WaitForGreen:
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
     self._release_toggle = ss_sp.buttonsReleaseToggle
     self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
-    self._update_yellow(v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+    self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
 
   def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
     if self.light_state == TrafficLightState.green:
@@ -224,14 +235,31 @@ class WaitForGreen:
     self.hold_prompt = self.hold and not self._prompted and t - self.hold_since >= self.config.prompt_s
     self._prompted = self._prompted or self.hold_prompt
 
-  def _update_yellow(self, v: float, state) -> None:
+  def _update_yellow(self, t: float, v: float, state) -> None:
     light = self.map_ahead.light_ahead()
+    was = self.yellow_state
     self.yellow_state = state if light else TrafficLightState.none
     self.yellow_would_brake, self.yellow_accel = False, 0.0
     if self.yellow_state in (TrafficLightState.amber, TrafficLightState.red) and v > YELLOW_MIN_SPEED:
       need = stop_decel(v, self.map_ahead.ahead_distance)
       if need <= GO_SIDE_DECEL:
         self.yellow_would_brake, self.yellow_accel = True, -need
+    red = self.red_ahead
+    if self.yellow_state == TrafficLightState.red:
+      red = True
+    elif self.yellow_state != TrafficLightState.amber:
+      red = False
+    elif was not in (TrafficLightState.amber, TrafficLightState.red):  # an amber's first frame; after a red it stays that red
+      red = self.map_ahead.ahead_kind == LIGHT and self.map_ahead.ahead_distance > v * AMBER_RED_S
+    if red and not self.red_ahead:
+      self.red_since = t
+    self.red_ahead = red
+    self.red_age = t - self.red_since if red else 0.0
+
+  def red_light_ahead_m(self) -> float | None:
+    """m to the mapped light ahead's line once the approach has read it red (red_ahead) for RED_CONFIRM_S, from the last update; None
+    otherwise."""
+    return self.map_ahead.ahead_distance if self.red_ahead and self.red_age >= RED_CONFIRM_S else None
 
   def fill(self, wfg) -> None:
     m = self.map_ahead

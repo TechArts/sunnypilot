@@ -138,7 +138,8 @@ class LongitudinalPlannerSP:
 
     self.events_sp.clear()
     red = self.red_light_alert_helper
-    red.update(sm, self.events_sp, self.map_stop_sign_ahead_m())  # the last frame's lookup: this frame's needs red.stop_dist
+    # the last frame's lookup and light: this frame's needs red.stop_dist
+    red.update(sm, self.events_sp, self.map_stop_sign_ahead_m(), self.map_red_light_ahead_m())
     if self.wait_for_green is not None:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
@@ -207,6 +208,10 @@ class LongitudinalPlannerSP:
   def map_stop_sign_ahead_m(self) -> float | None:
     """m to a mapped stop sign ahead on a stopping approach, None without one or without the lookup."""
     return None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()
+
+  def map_red_light_ahead_m(self) -> float | None:
+    """m to the mapped light ahead while traffic_lightd reads it red on the approach, None without one or without the lookup."""
+    return None if self.wait_for_green is None else self.wait_for_green.red_light_ahead_m()
 
   def publish_longitudinal_plan_sp(self, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
     plan_sp_send = messaging.new_message('longitudinalPlanSP')

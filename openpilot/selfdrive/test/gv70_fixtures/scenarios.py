@@ -1009,15 +1009,13 @@ SCENARIOS: list[dict] = [
    "truth": [_t("2:36.3", "(log) manual 38 mph, gas released, mapped light 103 m"), _t("2:39.5", "(labeller) signal ahead, colour not readable (sun)"),
              _t("2:42.1", "(labeller) red, the driver braking -3.0 from 22 mph"), _t("2:46.0", "stopped at the line, red")],
    "expect": [_e("red_cue", "red cue", "2:37.5", 2.0)],
-   "known_bad": "no cue: the red cue needs the model's stop point, none until 2:42.7 (12 m, sun glare); the mapped light (94 m at 2:36.9) "
-                "and traffic_lightd's amber at 102 m (2:36.4) don't feed it; the driver needed -3.4"},
+   "known_bad": None},
   {"name": "late_fe_0611", "kind": "red_late", "picture_checked": False,
    "truth": [_t("6:12.5", "(labeller) yellow school-crossing AHEAD sign"), _t("6:11.7", "(log) manual 42 mph, gas released, mapped light 153 m"),
              _t("6:17.0", "(log) driver brakes at 57 m"), _t("6:19.0", "(labeller) red ahead"), _t("6:21.6", "(labeller) red, -3.5"),
              _t("6:24.2", "stopped at the line, red, a bus crossing")],
    "expect": [_e("red_cue", "red cue", "6:15.0", 2.0)],
-   "known_bad": "no cue: no model stop point until 6:21.3 (9 m); traffic_lightd's red at 114 m (6:13.8) and the mapped light don't feed "
-                "the red cue; the driver needed -4.4"},
+   "known_bad": None},
   {"name": "red_fd_0420", "kind": "red_stop", "picture_checked": False,
    "truth": [_t("4:24.8", "(labeller) red signals ahead at range, dusk"), _t("4:29.0", "(log) driver braking -1.4..-2.0"),
              _t("4:33.2", "(labeller) red, cross traffic"), _t("4:34.7", "(log) stopped first at the line, no lead")],

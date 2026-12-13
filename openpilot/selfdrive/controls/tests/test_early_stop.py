@@ -185,6 +185,7 @@ class TestEarlyStopPlanner(unittest.TestCase):
       light_state = custom.TrafficLightSP.State.none
       map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
+      def red_light_ahead_m(self): return None
 
     for hold in (True, False):
       planner = _planner('gv70')
