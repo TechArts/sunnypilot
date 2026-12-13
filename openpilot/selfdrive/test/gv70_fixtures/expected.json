@@ -5504,8 +5504,6 @@
   "guard": [],
   "mads": [
    "42:30.02 enabled gear drive canValid 1 ign 1",
-   "42:49.81 softDisabling gear drive canValid 1 ign 1",
-   "42:49.87 enabled gear drive canValid 1 ign 1",
    "42:50.79 overriding gear drive canValid 1 ign 1",
    "42:51.00 enabled gear drive canValid 1 ign 1",
    "42:51.38 overriding gear drive canValid 1 ign 1",

@@ -811,8 +811,7 @@ SCENARIOS: list[dict] = [
                            "full-screen 'TAKE CONTROL IMMEDIATELY' with warningSoft"),
              _t("42:53.0", "light still red until ~42:53 (video), car moving off, steering wheel turned")],
    "expect": [_e("mads", "softDisabling", absent=True)],
-   "known_bad": "car_events.py:177 gates the silent steer fault on CS.standstill: the MDPS fault flickers off/on as the car leaves the stop "
-                "(0.2 mph, standstill False), the silent latch resets in the 0.1 s gap, and MADS soft-disables with lateral not even active"},
+   "known_bad": None},  # flat 12a: car_events' silent steer fault needs CS.standstill, the fault came back at 0.2 mph -> softDisabling
   {"name": "redcue_121_4040", "kind": "red_cue_good", "picture_checked": True,
    "truth": [_t("40:36.0", "lights green ahead, then the mapped light red from ~40:38 (video)"), _t("40:39.9", "left lane change at 23 mph"),
              _t("40:40.8", "(log) red cue, mapped light 52 m, driver off the brake"), _t("40:42.0", "driver brakes to 5 mph; green 40:47")],
