@@ -3479,12 +3479,7 @@
    "0:55.09 limit 25 car at 0 mph",
    "1:25.60 limit 30 map at 22 mph"
   ],
-  "wfg": [
-   "1:04.59 cross alarm on v 2.97 a 1.45",
-   "1:04.74 cross alarm off v 3.20 a 1.50",
-   "1:20.75 cross alarm on v 3.64 a 1.33",
-   "1:20.85 cross alarm off v 3.77 a 1.32"
-  ],
+  "wfg": [],
   "yellow": [
    "1:38.90 yellow brake on amber 101 m accel -1.18 v 15.23",
    "1:40.90 yellow brake off v 15.69",
@@ -4976,10 +4971,7 @@
    "0:28.60 limit 25 car at 16 mph",
    "0:38.40 limit 30 car at 4 mph"
   ],
-  "wfg": [
-   "0:17.70 cross alarm on v 4.12 a 1.87",
-   "0:17.95 cross alarm off v 4.54 a 1.53"
-  ],
+  "wfg": [],
   "yellow": [
    "0:27.70 yellow brake on red 124 m accel -0.18 v 6.54",
    "0:36.95 yellow brake off v 4.48"
@@ -5660,10 +5652,7 @@
   "stop_cue": [
    "7:51.32 stop sign cue 22 mph"
   ],
-  "wfg": [
-   "7:45.92 cross alarm on v 3.78 a 1.64",
-   "7:46.42 cross alarm off v 4.50 a 1.41"
-  ],
+  "wfg": [],
   "yellow": [
    "8:02.97 yellow brake on red 67 m accel -0.44 v 7.55",
    "8:04.77 yellow brake on amber 54 m accel -0.84 v 9.29"
@@ -5727,10 +5716,7 @@
   "stop_cue": [
    "0:34.80 stop sign cue 14 mph"
   ],
-  "wfg": [
-   "0:25.65 cross alarm on v 4.23 a 1.25",
-   "0:25.80 cross alarm off v 4.37 a 1.14"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "stopsign_dd_0917": {
@@ -5757,8 +5743,6 @@
    "0:33.56 stop sign cue 16 mph"
   ],
   "wfg": [
-   "0:26.12 cross alarm on v 3.96 a 1.03",
-   "0:26.51 cross alarm off v 4.39 a 1.17",
    "0:41.81 cross alarm on v 1.52 a 0.13",
    "0:42.31 cross alarm off v 1.59 a 0.09"
   ],
@@ -5798,10 +5782,7 @@
   "map_hold": [],
   "red_cue": [],
   "stop_cue": [],
-  "wfg": [
-   "0:20.85 cross alarm on v 4.49 a 1.17",
-   "0:20.90 cross alarm off v 4.56 a 1.26"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "stopsign_fe_0103": {
@@ -5816,10 +5797,6 @@
    "1:02.20 stop sign cue 17 mph"
   ],
   "wfg": [
-   "0:54.05 cross alarm on v 3.21 a 1.42",
-   "0:54.35 cross alarm off v 3.62 a 1.30",
-   "0:54.40 cross alarm on v 3.67 a 1.23",
-   "0:54.90 cross alarm off v 4.24 a 1.12",
    "1:14.30 cross alarm on v 0.84 a 0.72",
    "1:14.80 cross alarm off v 1.20 a 0.66"
   ],
@@ -5901,10 +5878,7 @@
   ],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [
-   "27:44.65 cross alarm on v 4.00 a 2.22",
-   "27:44.70 cross alarm off v 4.10 a 2.17"
-  ],
+  "wfg": [],
   "yellow": []
  },
  "yellow_dd_0223": {
