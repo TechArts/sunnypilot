@@ -59,12 +59,12 @@ def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0,
           'carControl': SimpleNamespace(longActive=long_active, actuators=SimpleNamespace(accel=accel))}
 
 
-def run(helper, events, frames, **kw):
+def run(helper, events, frames, light_red=False, mapped_light=False, **kw):
   """Run frames model frames with the same inputs; returns the frames (index) that chimed."""
   chimed = []
   for i in range(frames):
     before = events.count
-    helper.update(sm(**kw), events)
+    helper.update(sm(**kw), events, light_red=light_red, mapped_light=mapped_light)
     if events.count > before:
       chimed.append(i)
   return chimed
@@ -317,3 +317,33 @@ class TestLeadDepartOnlyWithoutOpenpilotLong(OpenpilotTestCase):
     run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
     assert helper.pending_frame is not None and not helper.pending_green
     assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
+
+
+class TestRedHoldsTheChime(OpenpilotTestCase):
+  """No 'go' chime while traffic_lightd reads red: the model's go with no car ahead (a parked car's brake lights read as red), a lead that
+  pulls away at a mapped light (turning on red). The chime waits for the red to go."""
+  def test_green_cue_waits_for_the_red(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    assert run(helper, events, frames(5.0), path_end=GREEN, light_red=True) == []
+    chimed = run(helper, events, frames(3.0), path_end=GREEN)
+    assert chimed == [GO_WAIT_FRAMES - 1]  # go_wait_s after the last red frame
+
+  def test_lead_departure_at_a_mapped_red_does_not_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    assert run(helper, events, frames(5.0), lead_d=7.5, lead_v=2.0, light_red=True, mapped_light=True) == []
+
+  def test_lead_departure_with_a_red_read_and_no_mapped_light_chimes(self, helper):
+    """Behind a lead with no mapped light the red read is mostly its brake lights: a true departure still chimes."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    assert len(run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, light_red=True)) == 1
+
+  def test_a_red_read_after_the_trigger_restarts_the_wait(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    green_until_trigger(helper, events, brake=False)
+    assert run(helper, events, frames(3.0), path_end=GREEN, light_red=True) == []
+    assert helper.pending_frame is not None
+    assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1

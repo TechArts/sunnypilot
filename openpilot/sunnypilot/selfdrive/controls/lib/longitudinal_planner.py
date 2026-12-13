@@ -35,6 +35,7 @@ from openpilot.sunnypilot.models.helpers import get_active_bundle
 
 LongitudinalPlanSource = custom.LongitudinalPlanSP.LongitudinalPlanSource
 EventNameSP = custom.OnroadEventSP.EventName
+TrafficLightState = custom.TrafficLightSP.State
 
 
 class NoCurveSpeed:
@@ -136,7 +137,6 @@ class LongitudinalPlannerSP:
     self._update_curve_speed()
 
     self.events_sp.clear()
-    self.e2e_alerts_helper.update(sm, self.events_sp)
     red = self.red_light_alert_helper
     red.update(sm, self.events_sp)
     if self.wait_for_green is not None:
@@ -144,6 +144,9 @@ class LongitudinalPlannerSP:
         self.wait_for_green.update(sm, red.stop_dist)
       except Exception:
         self._wait_for_green_failed("update")
+    w = self.wait_for_green  # this frame's light at the stop: a green / lead-departure chime waits for a red to go
+    self.e2e_alerts_helper.update(sm, self.events_sp, light_red=w is not None and w.light_state == TrafficLightState.red,
+                                  mapped_light=w is not None and w.mapped_light)
     sign_m = self.map_stop_sign_ahead_m()  # this frame's lookup
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
