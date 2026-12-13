@@ -8,7 +8,8 @@ Wait for green at a mapped light, logged in longitudinalPlanSP.waitForGreen. The
 computed and logged as guardHold either way): at a stop with no car ahead at a mapped traffic light (map_signals, taken on the approach
 and kept while stopped), with openpilot longitudinal active, a red from traffic_lightd latches until its green; while latched, or before
 any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
-(LongitudinalPlannerSP.start_on_red_guard). Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
+(LongitudinalPlannerSP.start_on_red_guard). A hold on while traffic_lightd is still collecting is kept until its first read of the stop.
+Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
 No timeout: after prompt_s one prompt chime, the hold stays.
 
 The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
@@ -216,7 +217,9 @@ class WaitForGreen:
     if armed and self.light_state == TrafficLightState.red:
       self.red_latch = True
     crossing = not self.green_seen and self.crossing_age <= CROSSING_HOLD_S
-    hold = bool(armed and (self.red_latch or crossing))
+    # cross traffic at the stop is the red's evidence until the light is read: a hold on is not dropped for the 2 s the read takes
+    unread = self.guard_hold and self.light_state == TrafficLightState.collecting
+    hold = bool(armed and (self.red_latch or crossing or unread))
     if hold and not self.guard_hold:
       self.hold_since, self._prompted = t, False
     self.guard_hold = hold

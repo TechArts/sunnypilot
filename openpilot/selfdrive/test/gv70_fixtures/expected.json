@@ -1591,8 +1591,6 @@
   "even_stop": [],
   "guard": [
    "25:20.60 guard hold on v 0.27",
-   "25:21.85 guard hold off v 0.02",
-   "25:22.85 guard hold on v 0.02",
    "25:45.30 guard hold off v 0.00"
   ],
   "map_hold": [
@@ -1635,8 +1633,6 @@
   ],
   "guard": [
    "2:33.25 guard hold on v 0.30",
-   "2:36.75 guard hold off v 0.01",
-   "2:37.20 guard hold on v 0.01",
    "2:41.95 guard hold off v -0.00"
   ],
   "light": [
@@ -1665,8 +1661,6 @@
   ],
   "guard": [
    "4:10.95 guard hold on v 0.27",
-   "4:11.00 guard hold off v 0.24",
-   "4:13.05 guard hold on v 0.02",
    "4:21.85 guard hold off v 0.00"
   ],
   "light": [
@@ -1711,8 +1705,6 @@
   ],
   "guard": [
    "3:55.97 guard hold on v 0.28",
-   "3:56.12 guard hold off v 0.15",
-   "3:58.02 guard hold on v 0.02",
    "4:01.62 guard hold off v -0.00"
   ],
   "map_hold": [
@@ -1821,8 +1813,6 @@
   "even_stop": [],
   "guard": [
    "11:32.50 guard hold on v 0.25",
-   "11:34.40 guard hold off v 0.02",
-   "11:34.70 guard hold on v 0.02",
    "11:35.50 guard hold off v 0.01"
   ],
   "map_hold": [
@@ -3143,8 +3133,6 @@
   "follow_alert": [],
   "guard": [
    "6:43.84 guard hold on v 0.26",
-   "6:44.79 guard hold off v 0.03",
-   "6:45.24 guard hold on v 0.02",
    "6:59.84 guard hold off v -0.00"
   ],
   "map_hold": [
@@ -4285,7 +4273,7 @@
   "even_stop": [],
   "guard": [
    "57:21.11 guard hold on v 0.28",
-   "57:23.11 guard hold off v 0.02",
+   "57:23.21 guard hold off v 0.02",
    "57:24.96 guard hold on v 0.01",
    "57:26.21 guard hold off v 0.00"
   ],
@@ -4497,8 +4485,6 @@
   ],
   "guard": [
    "11:48.54 guard hold on v 0.28",
-   "11:49.84 guard hold off v 0.02",
-   "11:50.54 guard hold on v 0.02",
    "12:04.19 guard hold off v 1.00"
   ],
   "light": [

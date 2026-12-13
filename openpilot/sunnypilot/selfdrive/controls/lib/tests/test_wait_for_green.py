@@ -150,7 +150,7 @@ class TestWaitForGreen(WaitForGreenCase):
     self.frames(2)
     assert not self.w.guard_hold
 
-  def test_holds_after_a_crossing_car_before_a_green(self):
+  def test_holds_after_a_crossing_car_until_the_light_reads(self):
     self.approach_and_stop()
     self.sm.light.state = State.collecting
     for n in range(12):
@@ -159,6 +159,9 @@ class TestWaitForGreen(WaitForGreenCase):
     assert self.w.guard_hold
     self.sm.points = []
     self.frames(int(wfg.CROSSING_HOLD_S / DT) + 2)
+    assert self.w.guard_hold  # the crossing is over, the stop's light not read yet
+    self.sm.light.state = State.noRed
+    self.frames(1)
     assert not self.w.guard_hold
 
   def test_a_creep_on_red_keeps_the_light_for_the_re_stop(self):
