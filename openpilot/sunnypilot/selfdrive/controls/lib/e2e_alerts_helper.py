@@ -183,7 +183,8 @@ class E2EAlertsHelper:
 
     return state, triggered
 
-  def update(self, sm: messaging.SubMaster, events_sp: EventsSP) -> None:
+  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, light_red: bool = False, mapped_light: bool = False) -> None:
+    """light_red: traffic_lightd reads red at this stop; mapped_light: the stop is at a mapped traffic light (both False without them)."""
     self._read_params()
 
     green_light_trigger, lead_depart_trigger = self.update_alert_trigger(sm)
@@ -217,10 +218,16 @@ class E2EAlertsHelper:
       self.pending_frame, self.pending_green = self.frame, self.green_light_alert
     if self.op_going and self.pending_frame is not None:
       self.pending_frame = self.frame  # openpilot is pulling away by itself: restart the wait (a stop it keeps holding still chimes)
+    # a red ahead: the wait restarts until it goes. The model's go with no car ahead is not a green while a red is read (a parked car's brake
+    # lights count too); a lead that pulls away at a mapped light may be turning on red. Without a mapped light the red read past a lead is
+    # mostly the lead's own brake lights, so a lead-departure there still chimes.
+    red_hold = self.pending_frame is not None and light_red and (self.pending_green or mapped_light)
+    if red_hold:
+      self.pending_frame = self.frame
     alert_on = self.green_light_alert_enabled if self.pending_green else (self.lead_depart_alert_enabled and not self.long_active)
     if self.pending_frame is not None and not alert_on:
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
-    due = self.pending_frame is not None and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
+    due = self.pending_frame is not None and not red_hold and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
     if due and self._driver_released_brake(self.pending_frame):
       self.pending_frame = None  # decided at the deadline: the driver let go of the brake and has not pressed it again, already going
     chime = due and self.pending_frame is not None

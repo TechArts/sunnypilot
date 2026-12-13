@@ -507,9 +507,9 @@ def fault(name: str) -> list[str]:
 
 def mads(name: str) -> list[str]:
   """MADS (sunnypilot/mads) stepped per carState in selfdrived's order on the GV70's car params and the drive's MADS params, with the
-  events MADS reacts to at a stop and at shutdown: CarEvents (skipped while carState is invalid, as selfdrived does), canError /
-  canBusMissing through the Park mute and the shutdown filter, and locationdTemporaryError from the latest deviceMotion. Not modelled:
-  CarSpecificEventsSP, mainNotAccepted, commIssue, the other locationd / paramsd events and selfdrived's own soft-disable timer arming
+  events MADS reacts to at a stop and at shutdown: CarEvents then CarSpecificEventsSP on them (both skipped while carState is invalid, as
+  selfdrived does), canError / canBusMissing through the Park mute and the shutdown filter, and locationdTemporaryError from the latest
+  deviceMotion. Not modelled: commIssue, the other locationd / paramsd events and selfdrived's own soft-disable timer arming
   while openpilot is engaged (MADS arms it only when disengaged). carControl and selfdrived's engagement are
   the recorded ones (the engagement one cycle late: selfdriveState is published after the step). Starts in the recorded MADS state.
   A line per change: "m:ss.ss <state> gear <gear> canValid <0|1> ign <0|1>" (ign 1 before the first pandaStates)."""
@@ -519,6 +519,7 @@ def mads(name: str) -> list[str]:
   from openpilot.common.params import Params
   from openpilot.common.prefix import OpenpilotPrefix
   from openpilot.selfdrive.car.car_events import CarEvents
+  from openpilot.sunnypilot.selfdrive.car.car_specific import CarSpecificEventsSP
   from openpilot.selfdrive.selfdrived.events import Events
   from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter, ignition_off
   from openpilot.sunnypilot.mads.mads import ModularAssistiveDrivingSystem
@@ -537,7 +538,7 @@ def mads(name: str) -> list[str]:
                          CS_prev=None, sm={"pandaStates": []},
                          state_machine=SimpleNamespace(current_alert_types=[], soft_disable_timer=0))
     m = ModularAssistiveDrivingSystem(sd)
-    car_events, faults = CarEvents(cp, cp_sp), ShutdownFaultFilter()
+    car_events, car_events_sp, faults = CarEvents(cp, cp_sp), CarSpecificEventsSP(cp, cp_sp), ShutdownFaultFilter()
     motion, cc, started = None, _default("carControl"), False
     for t, w, msg in fixtures.events(name):
       if w == "pandaStates":
@@ -559,6 +560,7 @@ def mads(name: str) -> list[str]:
         sd.state_machine.current_alert_types = []
         if msg.canValid:
           sd.events.add_from_msg(car_events.update(msg, sd.CS_prev, cc).to_msg())
+          sd.events_sp.add_from_msg(car_events_sp.update(msg, sd.events).to_msg())
         if msg.canTimeout:
           sd.events.add(EventName.canBusMissing)
         elif not msg.canValid:
@@ -601,7 +603,7 @@ FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloff
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")
 CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
-E2E = ("leaddep_", "earlystop_", "crawl_", "relaunch_")
+E2E = ("leaddep_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
 
 
 def applicable(name: str) -> list[str]:
@@ -616,7 +618,7 @@ def applicable(name: str) -> list[str]:
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
-  if name.startswith("shutdown_"):
+  if name.startswith(("shutdown_", "steerfault_")):
     out.append("mads")
   if name.startswith(E2E):
     out.append("e2e")

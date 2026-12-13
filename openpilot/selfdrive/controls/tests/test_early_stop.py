@@ -181,7 +181,8 @@ class TestEarlyStopPlanner(unittest.TestCase):
     from openpilot.cereal import custom
 
     class Guard:
-      hold = hold_prompt = False
+      hold = hold_prompt = mapped_light = False
+      light_state = custom.TrafficLightSP.State.none
       map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
 
