@@ -183,11 +183,13 @@ SCENARIOS: list[dict] = [
    "expect": [_e("map_hold", "map hold on"), _e("map_hold", "map hold off", "4:01.7", 0.5), _e("stop_cue", ".", absent=True),
               _e("red_cue", ".", absent=True)],
    "known_bad": None},
-  # open road: set 47, clear road, the plan should gain
+  # open road: set 47, clear road, the plan should gain (GAIN, as every gain row; at 40 mph the cruise gain's cap is 0.74 m/s^2 aggressive,
+  # 0.44-0.59 relaxed/standard, so LAUNCH's +1.0 is out of reach by design). de 4:38 is held over the clear stretch up to 150 m before the
+  # 5:13 light (5:04.9 with the map, where the gain gate shuts: pass_de_0506); 3f's model alone planned -0.15 to +0.13 here
   {"name": "slowgain_de_0438", "kind": "open_road_gain",
    "truth": [_t("4:40.0", "night, clear road, set 47, 36 mph"), _t("5:10.0", "40 mph, a green ahead")],
-   "expect": [_e("planner", r"a \+(1\.[05]|2\.0)", "4:55.0", 14.0)],
-   "known_bad": "boost off: the plan stays +0.0 / +0.5 for 40 s at 36-40 mph under set 47"},
+   "expect": [_e("planner", GAIN, "4:52.5", 11.5, held=True)],
+   "known_bad": None},
   {"name": "slowgain_dd_0255", "kind": "open_road_gain",
    "truth": [_t("2:56.0", "night, clear road, set 47, 32 mph"), _t("3:10.0", "42 mph, greens far ahead")],
    "expect": [_e("planner", r"a \+(0\.5|1\.[05]|2\.0)", "3:04.0", 8.0)],
