@@ -13,7 +13,7 @@ Driver gas, RES+ or a car ahead release it until the car next moves (long off do
 No timeout: after prompt_s one prompt chime, the hold stays.
 
 The cross-traffic alarm (logged only, no sound): it would sound when the car moves off or creeps (below ALARM_MAX_SPEED, wheel near
-straight, in drive) while a car is crossing toward or across its path ahead.
+straight, in drive) while a car is crossing toward or across its path ahead, its track seen with the wheel near straight throughout.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -59,6 +59,9 @@ CROSSING_HOLD_S = 1.0
 LIGHT_MSG_MAX_AGE = 1.0  # s
 ALARM_MAX_SPEED = 4.5  # m/s (10 mph): above it, and in turns, what the radar sees sweeps sideways
 ALARM_MIN_SPEED = 0.3  # m/s
+# moving with the wheel turned, the radar frame turns with the car: a parked car ahead sweeps sideways like a crossing one (0.18 rad/s
+# of yaw out of a turn: 8.5 m/s at 47 m), and the sweep lasts while the wheel unwinds past straight. So the alarm takes a crossing only
+# when the wheel was near straight over its whole CROSS_WINDOW_S track (turn_t).
 ALARM_MAX_STEER_DEG = 20.0
 ALARM_MIN_ACCEL = 0.1  # m/s^2: moving off or creeping forward, not braking toward a stop
 ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
@@ -143,6 +146,7 @@ class WaitForGreen:
     self.last_light_t = -NEVER
     self.last_crossing_t = -NEVER
     self.last_toward_t = -NEVER
+    self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
     self.crossing_age = NEVER
     self.stopped = False
@@ -208,9 +212,11 @@ class WaitForGreen:
     else:
       self.lead_since = None
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
+    if v > ALARM_MIN_SPEED and abs(CS.steeringAngleDeg) >= ALARM_MAX_STEER_DEG:
+      self.turn_t = t
     self.would_alarm = bool(ALARM_MIN_SPEED < v < ALARM_MAX_SPEED and CS.aEgo > ALARM_MIN_ACCEL and not CS.brakePressed and
-                            CS.gearShifter == GearShifter.drive and abs(CS.steeringAngleDeg) < ALARM_MAX_STEER_DEG and
-                            t - self.last_toward_t <= CROSS_WINDOW_S)
+                            CS.gearShifter == GearShifter.drive and t - self.last_toward_t <= CROSS_WINDOW_S and
+                            self.last_toward_t - CROSS_WINDOW_S > self.turn_t)
     ss_sp = sm['selfdriveStateSP']
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))

@@ -235,6 +235,19 @@ class TestWaitForGreen(WaitForGreenCase):
     self.frames(1)
     assert not self.w.would_alarm
 
+  def test_no_alarm_from_a_sweep_left_by_a_turn(self):
+    # moving off out of a turn: a parked car ahead sweeps across the radar while the wheel unwinds and on after it is straight
+    self.sm.cs.vEgo = 2.0
+    for n in range(12):
+      self.sm.cs.steeringAngleDeg = max(300.0 - 60.0 * n, 0.0)  # straight from the sixth frame
+      self.sm.points = [point(1, 40.0, 8.0 - 8.0 * n * DT)]
+      self.frames(1)
+      assert not self.w.would_alarm, n
+    for n in range(12, 24):  # still crossing, now tracked with the wheel straight all along
+      self.sm.points = [point(1, 40.0, 8.0 - 8.0 * n * DT)]
+      self.frames(1)
+    assert self.w.would_alarm
+
   def test_no_alarm_stopped_in_park_or_fast(self):
     for v, gear in ((0.0, Drive), (2.0, Park), (8.0, Drive)):
       self.setUp()
