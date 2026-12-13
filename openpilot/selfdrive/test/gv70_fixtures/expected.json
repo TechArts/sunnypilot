@@ -3136,9 +3136,7 @@
    "6:39.89 even stop off v 4.43"
   ],
   "follow": [
-   "6:35.01 follow +7 set 47 limit 40",
-   "7:05.96 follow +7 set 42 limit 35",
-   "7:20.65 follow +7 set 47 limit 40"
+   "6:35.01 follow +7 set 47 limit 40"
   ],
   "follow_alert": [],
   "guard": [
@@ -3154,9 +3152,7 @@
   "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "6:35.24 limit 40 car at 24 mph",
-   "7:05.94 limit 35 map at 14 mph",
-   "7:20.64 limit 40 car at 39 mph"
+   "6:35.24 limit 40 car at 24 mph"
   ],
   "wfg": [],
   "yellow": [
@@ -3221,24 +3217,15 @@
   "even_stop": [],
   "follow": [
    "47:50.01 follow +15 set 80 limit 65",
-   "48:20.30 follow +7 set 52 limit 45",
-   "48:38.20 follow +15 set 80 limit 65",
    "48:48.74 follow off"
   ],
-  "follow_alert": [
-   "48:20.36 Following the speed limit +7 mph",
-   "48:38.26 Following the speed limit +15 mph"
-  ],
+  "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "48:35.80 over-speed chime 60 mph in 45 follow +7"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "47:50.25 limit 65 car at 70 mph",
-   "48:20.30 limit 45 car at 63 mph",
-   "48:38.20 limit 65 car at 63 mph"
+   "47:50.25 limit 65 car at 70 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3410,14 +3397,10 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "37:07.84 over-speed chime 71 mph in 45"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "36:25.79 limit 65 car at 68 mph",
-   "37:05.49 limit 45 car at 71 mph",
-   "37:20.19 limit 65 car at 69 mph"
+   "36:25.79 limit 65 car at 68 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3451,15 +3434,10 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [
-   "37:39.76 over-speed chime 60 mph in 40",
-   "37:58.31 over-speed chime 54 mph in 40"
-  ],
+  "over_speed": [],
   "stop_cue": [],
   "vote": [
-   "37:20.46 limit 65 car at 57 mph",
-   "37:37.76 limit 40 car at 58 mph",
-   "37:59.86 limit 65 car at 57 mph"
+   "37:20.46 limit 65 car at 57 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -3473,11 +3451,12 @@
    "1:39.45 map hold on 93 m v 15.33",
    "1:42.45 map hold off v 15.97"
   ],
-  "over_speed": [],
+  "over_speed": [
+   "1:42.75 over-speed chime 36 mph in 25"
+  ],
   "stop_cue": [],
   "vote": [
-   "0:55.09 limit 25 car at 0 mph",
-   "1:25.60 limit 30 map at 22 mph"
+   "0:55.09 limit 25 car at 0 mph"
   ],
   "wfg": [
    "1:04.59 cross alarm on v 2.97 a 1.45",
@@ -4952,9 +4931,7 @@
   "stop_cue": [],
   "vote": [
    "36:39.55 limit 40 car at 31 mph",
-   "37:01.05 limit 30 car at 16 mph",
-   "37:09.35 limit 25 map at 20 mph",
-   "37:19.60 limit 30 car at 19 mph"
+   "37:01.05 limit 30 car at 16 mph"
   ],
   "wfg": [],
   "yellow": [
@@ -4971,8 +4948,6 @@
   "stop_cue": [],
   "vote": [
    "0:02.40 limit 30 car at 0 mph",
-   "0:17.35 limit 25 map at 8 mph",
-   "0:22.50 limit 30 car at 11 mph",
    "0:28.60 limit 25 car at 16 mph",
    "0:38.40 limit 30 car at 4 mph"
   ],

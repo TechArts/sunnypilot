@@ -24,14 +24,15 @@ ALL_SOURCES = tuple(SpeedLimitSource.schema.enumerants.values())
 
 
 def vote_inputs(map_data, map_age: float, map_elapsed: float, v_ego: float) -> tuple[float, float, float]:
-  """OSM's current limit, its lower limit ahead and the distance to that start now (m/s, m/s, m; 0 = none) as the vote takes them: only a
-  valid limit at most LIMIT_MAX_MAP_DATA_AGE old (map_age: the older of the GPS and map messages); mapd measured the distance map_elapsed s
-  ago from where the car was then."""
-  if not map_data.speedLimitValid or map_age > LIMIT_MAX_MAP_DATA_AGE:
+  """OSM's current limit, its limit ahead and the distance to that start now (m/s, m/s, m; 0 = none) as the vote takes them: only map data at
+  most LIMIT_MAX_MAP_DATA_AGE old (map_age: the older of the GPS and map messages), the limit ahead also on a road OSM has no limit for; mapd
+  measured the distance map_elapsed s ago from where the car was then."""
+  if map_age > LIMIT_MAX_MAP_DATA_AGE:
     return 0., 0., 0.
+  osm = map_data.speedLimit if map_data.speedLimitValid else 0.
   if map_data.speedLimitAheadValid and map_data.speedLimitAheadDistance > 0.:
-    return map_data.speedLimit, map_data.speedLimitAhead, max(0., map_data.speedLimitAheadDistance - v_ego * map_elapsed)
-  return map_data.speedLimit, 0., 0.
+    return osm, map_data.speedLimitAhead, max(0., map_data.speedLimitAheadDistance - v_ego * map_elapsed)
+  return osm, 0., 0.
 
 
 class SpeedLimitResolver:
@@ -172,16 +173,18 @@ class SpeedLimitResolver:
 
   def _resolve_by_vote(self, sm: messaging.SubMaster) -> tuple[float, float, custom.LongitudinalPlanSP.SpeedLimit.Source]:
     """Policy vote: the car's dash value, its nav value and OSM's current limit (without the nav stand-in or the upstream anticipation)
-    plus OSM's limit ahead, see speed_limit/vote.py. The distance is the one to a lower limit ahead the vote took early, else 0."""
+    plus OSM's limit ahead and road name, see speed_limit/vote.py. The distance is the one to a lower limit ahead the vote took early, else 0."""
     map_data = sm['liveMapDataSP']
     elapsed = time.monotonic() - sm.recv_time['liveMapDataSP']
-    osm, ahead, ahead_dist = vote_inputs(map_data, self._map_data_age(sm), elapsed, self.v_ego)
+    map_age = self._map_data_age(sm)
+    osm, ahead, ahead_dist = vote_inputs(map_data, map_age, elapsed, self.v_ego)
+    road = map_data.roadName if map_age <= LIMIT_MAX_MAP_DATA_AGE else ""
     car_sp = sm['carStateSP']
     alive = sm.alive['carStateSP']
     dash = car_sp.speedLimit if alive else 0.
     nav = car_sp.navSpeedLimit if alive else 0.
     result = self._vote.update(dash, nav, osm, alive and car_sp.speedLimitSchoolSign,
-                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist)
+                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road)
     self.speed_limit_in_force = result.in_force
     if result.limit <= 0.:
       return 0., 0., SpeedLimitSource.none

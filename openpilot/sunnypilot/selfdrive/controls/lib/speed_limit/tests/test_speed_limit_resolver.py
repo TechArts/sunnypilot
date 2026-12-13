@@ -210,6 +210,12 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     resolver = self._vote_ahead(mocker, 0.)  # mapd sends 0 m when the limit ahead has no coordinates
     assert round(resolver.speed_limit * CV.MS_TO_MPH) == 55
 
+  def test_vote_inputs_keep_the_limit_ahead_on_a_road_osm_has_no_limit_for(self, resolver_class, mocker):
+    # a freeway connector: no limit for it in OSM, the freeway's 65 ahead (the vote's check on the car's 45 there)
+    map_data = self._ahead_sm(mocker, 55, 65, 500.)['liveMapDataSP']
+    map_data.speedLimitValid = False
+    assert vote_inputs(map_data, 0., 0., 68 * CV.MPH_TO_MS) == (0., 65 * CV.MPH_TO_MS, 500.)
+
   def _nav_sm(self, mocker, nav, map_valid=True):
     sm_mock = setup_sm_mock(mocker)
     sm_mock['carStateSP'].navSpeedLimit = nav
