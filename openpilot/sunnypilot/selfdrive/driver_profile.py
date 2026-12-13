@@ -95,7 +95,8 @@ class GreenLight:
 @dataclass(frozen=True)
 class WaitForGreenHold:
   """Start-on-red guard (openpilot longitudinal, wait_for_green.py): at a stop at a mapped light with no car ahead, the car stays stopped from
-  traffic_lightd's red to its green; the gas or RES+ releases it. Off: logged only (longitudinalPlanSP.waitForGreen.guardHold)."""
+  traffic_lightd's red to its green; the gas or RES+ releases it. hold also switches the stop-sign hold: stopped at a mapped stop sign, the car
+  stays stopped while a car crosses ahead. Off: logged only (longitudinalPlanSP.waitForGreen.guardHold, signHold)."""
   hold: bool = True  # on since 4d (the driver, 2026-12-09)
   prompt_s: float = _num(90.0, 30.0, 300.0)  # one prompt chime this far into a hold (the guard never lets go by itself)
 

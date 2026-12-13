@@ -146,6 +146,8 @@ class LongitudinalPlannerSP:
       except Exception:
         self._wait_for_green_failed("update")
     w = self.wait_for_green  # this frame's light at the stop: a green / lead-departure chime waits for a red to go
+    if w is not None and w.cross_alert:
+      self.events_sp.add(EventNameSP.crossTrafficAlert)
     self.e2e_alerts_helper.update(sm, self.events_sp, light_red=w is not None and w.light_state == TrafficLightState.red,
                                   mapped_light=w is not None and w.mapped_light)
     sign_m = self.map_stop_sign_ahead_m()  # this frame's lookup
@@ -186,13 +188,13 @@ class LongitudinalPlannerSP:
     return self.start_on_red_guard(should_stop or self.early_stop, a_target)
 
   def start_on_red_guard(self, should_stop: bool, a_target: float) -> tuple[bool, float]:
-    """The plan's (shouldStop, aTarget) with the wait-for-green hold: a stop with no positive accel while it holds. The alert says why when
-    the plan would have gone; one prompt after the profile's prompt_s."""
+    """The plan's (shouldStop, aTarget) with the wait-for-green hold (the start-on-red guard or the stop-sign hold): a stop with no positive
+    accel while it holds. The alert says why when the plan would have gone; one prompt after the profile's prompt_s (the guard's)."""
     w = self.wait_for_green
     if w is None or not w.hold:
       return should_stop, a_target
     if not should_stop:
-      self.events_sp.add(EventNameSP.waitForGreenHold)
+      self.events_sp.add(EventNameSP.waitForGreenHold if w.guard_hold else EventNameSP.crossTrafficHold)
     if w.hold_prompt:
       self.events_sp.add(EventNameSP.waitForGreenPrompt)
     return True, min(a_target, 0.0)

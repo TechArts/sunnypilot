@@ -294,6 +294,108 @@ class TestWaitForGreen(WaitForGreenCase):
     assert not self.w.crossing.hist
 
 
+class TestCrossTrafficAlert(WaitForGreenCase):
+  def alerts(self, frames=12):
+    n_alerts = 0
+    for n in range(frames):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)]
+      self.frames(1)
+      n_alerts += self.w.cross_alert
+    return n_alerts
+
+  def test_one_alert_per_move_off(self):
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    self.sm.cs.vEgo = 1.0  # creeping off the stop while a car crosses toward the path
+    assert self.alerts(40) == 1  # the car crosses the path and goes on: one alert
+    self.sm.cs.vEgo = 0.0  # stops again, then moves off into the next car
+    self.frames(1)
+    self.sm.cs.vEgo = 1.0
+    self.w.crossing.reset()
+    assert self.alerts() == 1
+
+  def test_no_alert_once_under_way_or_while_braking(self):
+    self.sm.cs.vEgo = 3.0  # moving off done: the alarm is still logged, it does not sound
+    assert self.alerts() == 0 and self.w.would_alarm
+    self.setUp()
+    self.sm.cs.vEgo, self.sm.cs.aEgo = 1.0, -0.8  # braking toward the line past a crossing car
+    assert self.alerts() == 0 and not self.w.would_alarm
+
+  def test_with_openpilot_long_off_too(self):
+    self.sm.long_active = False
+    self.sm.cs.vEgo = 1.0
+    assert self.alerts() == 1
+
+
+class TestStopSignHold(WaitForGreenCase):
+  def stop_at_sign(self, sign_m=12.0, crawl_s=1.0):
+    self.sm.cs.vEgo = 3.0
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, sign_m))
+    self.frames(10)
+    self.signals.result = Lookup(True)  # close to the line the lookup loses the sign
+    self.frames(int(crawl_s / DT))
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+
+  def cross(self, y0=-8.0, v_lat=10.0, frames=12):
+    for n in range(frames):
+      self.sm.points = [point(1, 20.0, y0 + v_lat * n * DT)]
+      self.frames(1)
+    self.sm.points = []
+
+  def test_holds_while_a_car_crosses_then_lets_go(self):
+    self.stop_at_sign()
+    assert self.w.stop_sign and not self.w.sign_hold
+    self.cross()
+    assert self.w.sign_hold and self.w.hold and not self.w.guard_hold
+    self.frames(int(wfg.CROSSING_HOLD_S / DT) + 2)
+    assert not self.w.sign_hold and not self.w.hold
+
+  def test_no_hold_with_long_off_away_from_the_sign_or_for_a_car_moving_away(self):
+    self.sm.long_active = False
+    self.stop_at_sign()
+    self.cross()
+    assert not self.w.sign_hold
+    self.setUp()
+    self.stop_at_sign(sign_m=60.0)  # stopped behind a car 50 m short of the sign
+    self.cross()
+    assert not self.w.stop_sign and not self.w.sign_hold
+    self.setUp()
+    self.stop_at_sign()
+    self.cross(y0=8.0)  # left of the path and moving away from it
+    assert not self.w.sign_hold
+
+  def test_gas_releases_it(self):
+    self.stop_at_sign()
+    self.sm.cs.gasPressed = True
+    self.cross()
+    assert not self.w.sign_hold
+
+  def test_the_sign_is_kept_past_the_mapped_line_and_dropped_beyond_it(self):
+    self.stop_at_sign(sign_m=4.0, crawl_s=2.0)  # 2 m past the mapped line: the painted line was past it
+    self.cross()
+    assert self.w.sign_hold
+    self.setUp()
+    self.stop_at_sign(sign_m=4.0, crawl_s=6.0)  # 14 m past it: through the intersection
+    assert not self.w.stop_sign
+
+  def test_a_farther_sign_waits_until_the_near_one_is_passed(self):
+    self.sm.cs.vEgo = 3.0
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 15.0))
+    self.frames(1)
+    self.signals.result = Lookup(True, ahead=SignalAhead(STOP_SIGN, 90.0))  # the lookup moved on to the next sign
+    self.frames(int(2.0 / DT))
+    self.sm.cs.vEgo = 0.0
+    self.frames(1)
+    assert self.w.stop_sign
+
+  def test_off_it_is_logged_but_does_not_act(self):
+    self.setUp(wfg.WaitForGreenHold(hold=False))
+    self.stop_at_sign()
+    self.cross()
+    assert self.w.sign_hold and not self.w.hold
+
+
 class TestStartOnRedGuard(WaitForGreenCase):
   def setUp(self, hold=True):
     super().setUp(wfg.WaitForGreenHold(hold=hold, prompt_s=30.0))
@@ -389,10 +491,10 @@ class TestStartOnRedGuard(WaitForGreenCase):
 
 class TestPlannerGuard(OpenpilotTestCase):
   """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, the alert when the plan would go."""
-  def guard(self, hold, prompt=False, should_stop=False, a_target=0.6):
+  def guard(self, hold, prompt=False, should_stop=False, a_target=0.6, guard_hold=None):
     from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import EventNameSP, LongitudinalPlannerSP
     events = []
-    w = None if hold is None else SimpleNamespace(hold=hold, hold_prompt=prompt)
+    w = None if hold is None else SimpleNamespace(hold=hold, hold_prompt=prompt, guard_hold=hold if guard_hold is None else guard_hold)
     planner = SimpleNamespace(wait_for_green=w, events_sp=SimpleNamespace(add=events.append))
     return LongitudinalPlannerSP.start_on_red_guard(planner, should_stop, a_target), events, EventNameSP
 
@@ -401,6 +503,10 @@ class TestPlannerGuard(OpenpilotTestCase):
     assert out == (True, 0.0) and events == [E.waitForGreenHold]
     out, events, E = self.guard(True, prompt=True, should_stop=True, a_target=-0.3)
     assert out == (True, -0.3) and events == [E.waitForGreenPrompt]
+
+  def test_the_stop_sign_hold_shows_its_own_banner(self):
+    out, events, E = self.guard(True, guard_hold=False)
+    assert out == (True, 0.0) and events == [E.crossTrafficHold]
 
   def test_not_holding_or_no_shadow_leaves_the_plan(self):
     for hold in (False, None):

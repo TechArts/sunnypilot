@@ -394,6 +394,7 @@
   "stop_cue": [],
   "wfg": [
    "32:18.42 cross alarm on v 0.31 a 1.33",
+   "32:18.42 cross traffic alert 1 mph",
    "32:18.63 cross alarm off v 0.76 a 2.05",
    "32:19.93 cross alarm on v 3.43 a 2.41",
    "32:20.38 cross alarm off v 4.51 a 2.38"
@@ -1737,6 +1738,7 @@
   "stop_cue": [],
   "wfg": [
    "31:40.93 cross alarm on v 0.34 a 1.25",
+   "31:40.93 cross traffic alert 1 mph",
    "31:41.12 cross alarm off v 0.54 a 0.94",
    "31:41.27 cross alarm on v 0.73 a 1.30",
    "31:42.07 cross alarm off v 2.81 a 2.47"
@@ -4527,6 +4529,7 @@
   "stop_cue": [],
   "wfg": [
    "12:03.39 cross alarm on v 0.63 a 0.61",
+   "12:03.39 cross traffic alert 1 mph",
    "12:04.74 cross alarm off v 1.13 a 0.08"
   ],
   "yellow": []
@@ -4778,6 +4781,7 @@
   "stop_cue": [],
   "wfg": [
    "2:31.07 cross alarm on v 0.49 a 0.66",
+   "2:31.07 cross traffic alert 1 mph",
    "2:32.37 cross alarm off v 1.07 a 0.22"
   ],
   "yellow": [
@@ -4835,6 +4839,7 @@
   "stop_cue": [],
   "wfg": [
    "7:17.87 cross alarm on v 0.34 a 1.05",
+   "7:17.87 cross traffic alert 1 mph",
    "7:18.12 cross alarm off v 0.51 a 0.66",
    "7:19.07 cross alarm on v 1.06 a 0.50",
    "7:19.62 cross alarm off v 1.29 a 0.37"
@@ -4897,6 +4902,7 @@
   "stop_cue": [],
   "wfg": [
    "7:15.41 cross alarm on v 0.31 a 1.20",
+   "7:15.41 cross traffic alert 1 mph",
    "7:15.56 cross alarm off v 0.43 a 0.83",
    "7:16.76 cross alarm on v 1.07 a 0.48",
    "7:18.26 cross alarm off v 1.62 a 0.25"
@@ -5600,6 +5606,7 @@
   ],
   "wfg": [
    "19:05.55 cross alarm on v 0.30 a 1.83",
+   "19:05.55 cross traffic alert 1 mph",
    "19:05.65 cross alarm off v 0.55 a 2.26"
   ],
   "yellow": [
@@ -5666,6 +5673,7 @@
   ],
   "wfg": [
    "22:03.10 cross alarm on v 1.16 a 0.13",
+   "22:03.10 cross traffic alert 3 mph",
    "22:03.75 cross alarm off v 1.38 a 0.28"
   ],
   "yellow": []
@@ -5709,6 +5717,7 @@
   ],
   "wfg": [
    "0:41.81 cross alarm on v 1.52 a 0.13",
+   "0:41.81 cross traffic alert 3 mph",
    "0:42.31 cross alarm off v 1.59 a 0.09"
   ],
   "yellow": []
@@ -5752,7 +5761,12 @@
  },
  "stopsign_fe_0103": {
   "even_stop": [],
-  "guard": [],
+  "guard": [
+   "1:10.10 sign hold on v 0.30",
+   "1:10.65 sign hold off v 0.18",
+   "1:14.30 sign hold on v 0.84",
+   "1:14.55 sign hold off v 1.02"
+  ],
   "map_hold": [
    "1:03.10 map hold on 26 m v 7.87",
    "1:06.10 map hold off v 5.82"
@@ -5763,6 +5777,7 @@
   ],
   "wfg": [
    "1:14.30 cross alarm on v 0.84 a 0.72",
+   "1:14.30 cross traffic alert 2 mph",
    "1:14.80 cross alarm off v 1.20 a 0.66"
   ],
   "yellow": [
@@ -5801,7 +5816,10 @@
  },
  "stopsign_fe_2150": {
   "even_stop": [],
-  "guard": [],
+  "guard": [
+   "22:01.69 sign hold on v 0.09",
+   "22:03.64 sign hold off v 0.67"
+  ],
   "map_hold": [
    "21:29.49 map hold on 91 m v 15.17",
    "21:35.34 map hold off v 5.25"
@@ -5813,6 +5831,7 @@
   ],
   "wfg": [
    "22:02.34 cross alarm on v 0.31 a 0.32",
+   "22:02.34 cross traffic alert 1 mph",
    "22:03.24 cross alarm off v 0.60 a 0.23"
   ],
   "yellow": []

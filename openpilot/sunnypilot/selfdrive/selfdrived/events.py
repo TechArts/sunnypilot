@@ -286,6 +286,23 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
+  # moving off into cross traffic: warning.wav repeated for the alert's 2 s, played in quiet mode too
+  EventNameSP.crossTrafficAlert: {
+    ET.PERMANENT: Alert(
+      "Cross traffic",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.HIGH, VisualAlert.none, AudibleAlert.promptRepeat, 2.),
+  },
+
+  EventNameSP.crossTrafficHold: {
+    ET.PERMANENT: Alert(
+      "Waiting for cross traffic",
+      "RES+ or gas to go",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
   EventNameSP.mainNotAccepted: {
     ET.PERMANENT: main_not_accepted_alert,
   },
