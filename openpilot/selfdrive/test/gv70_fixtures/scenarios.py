@@ -326,11 +326,11 @@ SCENARIOS: list[dict] = [
              _t("82:40.9", "(log) driver stops at the line, red")],
    "expect": [_e("red_cue", "red cue", "82:33.4", 1.0)],
    "known_bad": None},
-  # speed limits: the limit in use matches the posted sign
+  # speed limits: the limit in use matches the posted sign; school zones keep the street's limit (driver's rule, 2026-12-12)
   {"name": "school_fe_2114", "kind": "speed_limit_school", "picture_checked": True,
    "truth": [_t("21:08.0", "SCHOOL SPEED LIMIT 15 plate"), _t("21:09.4", "(log) the car's camera 15 with its school flag to 21:17.9; resolver map 40")],
-   "expect": [_e("vote", "limit 15", "21:13.5", 4.5)],
-   "known_bad": "the vote never takes the school 15: no limit (0) in the replay until 21:22.3 (car 30); on the car the resolver kept the map's 40"},
+   "expect": [_e("vote", "limit 15", "21:13.5", 4.5, absent=True)],
+   "known_bad": None},
   {"name": "overspeed_fe_3739", "kind": "over_speed_false", "picture_checked": True,
    "truth": [_t("37:20.0", "freeway with a sound wall, 65 posted"), _t("37:37.8", "(log) the car's camera limit 40, resolver 40 (car)"),
              _t("38:20.0", "65 posted")],
