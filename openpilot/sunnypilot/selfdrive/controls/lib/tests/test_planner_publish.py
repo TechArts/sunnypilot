@@ -23,7 +23,7 @@ class FailingWaitForGreen:
   def __init__(self, stage):
     self.stage = stage
     self.map_ahead = no_map()
-    self.hold = self.mapped_light = False
+    self.hold = self.mapped_light = self.cross_alert = False
     self.light_state = custom.TrafficLightSP.State.none
 
   def update(self, sm, stop_dist):

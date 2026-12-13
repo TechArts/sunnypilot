@@ -336,6 +336,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     redLatch @16 :Bool;  # traffic_lightd read red at this stop and no green since
     holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
     evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (cruise_gain.EvenStop), 0 when off
+    signHold @19 :Bool;  # a car crossing ahead at the mapped stop sign the car stopped at: the plan holds the stop (openpilot long; logged with the hold off too)
   }
 }
 
@@ -394,6 +395,8 @@ struct OnroadEventSP @0xda96579883444c35 {
     waitForGreenHold @32;
     waitForGreenPrompt @33;
     mainNotAccepted @34;  # a MAIN press with cruise main off that the camera dropped (selfdrived MainNotAccepted)
+    crossTrafficAlert @35;  # moving off or creeping with a car crossing toward the path (WaitForGreen.cross_alert)
+    crossTrafficHold @36;  # stopped at a mapped stop sign while a car crosses: the plan holds the stop (WaitForGreen.sign_hold)
   }
 }
 

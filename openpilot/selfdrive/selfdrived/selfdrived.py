@@ -57,8 +57,10 @@ MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
 TurnDirection = custom.ModelDataV2SP.TurnDirection
 
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
-# the planner cues that stay on in dashcam mode (Genesis mode: the car's own cruise drives): red light ahead, green light / lead departed
-PASSIVE_CUES = (custom.OnroadEventSP.EventName.redLightAlert, custom.OnroadEventSP.EventName.e2eChime)
+# the planner cues that stay on in dashcam mode (Genesis mode: the car's own cruise drives): red light ahead, green light / lead departed,
+# cross traffic at a move-off
+PASSIVE_CUES = (custom.OnroadEventSP.EventName.redLightAlert, custom.OnroadEventSP.EventName.e2eChime,
+                custom.OnroadEventSP.EventName.crossTrafficAlert)
 
 
 class SelfdriveD:
@@ -253,7 +255,7 @@ class SelfdriveD:
 
     # Don't add any more events while in dashcam mode
     if self.CP.passive:
-      # except the red-light and green-light / lead-depart cues (DriverProfile.cues.in_dashcam_mode)
+      # except the red-light, green-light / lead-depart and cross-traffic cues (DriverProfile.cues.in_dashcam_mode)
       if self.profile.cues.in_dashcam_mode:
         for e in self.sm['longitudinalPlanSP'].events:
           if e.name.raw in PASSIVE_CUES:

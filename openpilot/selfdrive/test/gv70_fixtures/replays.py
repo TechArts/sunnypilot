@@ -12,9 +12,9 @@ One pass per fixture (simulate) drives, like the device does:
   recorded inputs and the card's speed-limit follow state. Its map lookup runs on fixtures with gpsLocationSP and $GV70_SIGNALS (the
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
-  resolver), early_stop, wfg (the cross alarm), guard (the start-on-red guard's hold; on a drive openpilot long never drove, a second
-  pass as if engaged), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop (CruiseGain.even_stop, shadow) and planner (its
-  aTarget, shouldStop and source; "plannerd" is the same channel).
+  resolver), early_stop, wfg (the cross alarm and its crossTrafficAlert), guard (the start-on-red guard's hold and the stop-sign hold; on a
+  drive openpilot long never drove, a second pass as if engaged), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop
+  (CruiseGain.even_stop, shadow) and planner (its aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
 Params are the planner's own, under an OpenpilotPrefix: PARAMS (the alerts on, SpeedLimitOverSpeedAlert 10, imperial, the vote policy)
@@ -300,6 +300,7 @@ class _PlannerLines:
     """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
     cs, model, lead = sm["carState"], sm["modelV2"], sm["radarState"].leadOne
     w, boost, v = p.wait_for_green, p.cruise_gain, cs.vEgo
+    cross_alert = False
     for n in (_event_name(e) for e in p.events_sp.names):
       if n == "e2eChime":
         kind = "green" if p.e2e_alerts_helper.green_light_alert else "lead_depart"
@@ -317,10 +318,14 @@ class _PlannerLines:
         out.over_speed.append(f"{fmt(t)} over-speed chime {_mph(v)} mph in {_mph(in_force)}{follow}")
       elif n == "speedLimitFollowActive":
         pending_alerts.append("follow")
+      elif n == "crossTrafficAlert":
+        cross_alert = True
 
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
     if self._changed("wfg", w.would_alarm, False):
       out.wfg.append(f"{fmt(t)} cross alarm {'on' if w.would_alarm else 'off'} v {v:.2f} a {cs.aEgo:.2f}")
+    if cross_alert:
+      out.wfg.append(f"{fmt(t)} cross traffic alert {_mph(v)} mph")
     if self._changed("map_hold", boost.hold, False):
       out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
     if self._changed("yellow", yellow, (False, "none")):
@@ -328,6 +333,8 @@ class _PlannerLines:
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if self._changed("guard", w.guard_hold, False):
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
+    if self._changed("sign_hold", w.sign_hold, False):
+      out.guard.append(f"{fmt(t)} sign hold {'on' if w.sign_hold else 'off'} v {v:.2f}")
     even_on = boost.even_stop.accel < 0.0
     if self._changed("even_stop", even_on, False):
       out.even_stop.append(f"{fmt(t)} even stop on {boost.map_m:.0f} m accel {boost.even_stop.accel:.2f} v {v:.2f}" if even_on
@@ -470,8 +477,9 @@ def manual(name: str) -> bool:
 
 
 def guard(name: str) -> list[str]:
-  """The start-on-red guard's hold (wait_for_green.guard_hold): "m:ss.ss guard hold on|off v <vEgo>". On a drive openpilot long never drove
-  (manual), as if engaged (carControl.longActive on), so its stops at mapped reds show what the guard would do."""
+  """The start-on-red guard's hold and the stop-sign hold (wait_for_green.guard_hold, sign_hold): "m:ss.ss guard|sign hold on|off v <vEgo>".
+  On a drive openpilot long never drove (manual), as if engaged (carControl.longActive on), so its stops at mapped reds and stop signs show
+  what the holds would do."""
   return list(_sim(name, manual(name)).guard)
 
 

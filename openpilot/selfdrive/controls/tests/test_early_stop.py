@@ -181,7 +181,7 @@ class TestEarlyStopPlanner(unittest.TestCase):
     from openpilot.cereal import custom
 
     class Guard:
-      hold = hold_prompt = mapped_light = False
+      hold = guard_hold = hold_prompt = mapped_light = cross_alert = False
       light_state = custom.TrafficLightSP.State.none
       map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
@@ -191,7 +191,7 @@ class TestEarlyStopPlanner(unittest.TestCase):
       planner = _planner('gv70')
       planner.wait_for_green = Guard()
       assert _step(planner, 0.8, stop_plan(0.8, 1.0))
-      planner.wait_for_green.hold = hold
+      planner.wait_for_green.hold = planner.wait_for_green.guard_hold = hold
       assert _step(planner, 0.55, go_plan(0.55))
       if hold:
         assert custom.OnroadEventSP.EventName.waitForGreenHold in planner.events_sp.names
