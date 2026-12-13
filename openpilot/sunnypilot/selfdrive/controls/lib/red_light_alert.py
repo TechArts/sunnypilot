@@ -12,7 +12,7 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import NEAR_STOP_M, stop_decel
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, RedLight
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
@@ -125,10 +125,16 @@ class RedLightAlertHelper:
     long_active = self.openpilot_longitudinal and op_long_active(sm['carControl'])
     return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, self.stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
 
-  def update(self, sm: messaging.SubMaster, events_sp: EventsSP) -> None:
+  def stop_at_sign(self, stop_sign_m: float | None) -> bool:
+    """The model's stop is at the mapped stop sign ahead (stop_sign_m m to its line): a stop sign, not a red light."""
+    return stop_sign_m is not None and self.stop_dist is not None and abs(self.stop_dist - stop_sign_m) <= NEAR_STOP_M
+
+  def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_sign_m: float | None = None) -> None:
+    """stop_sign_m: m to the mapped stop sign ahead whose approach stops (MapAhead.stop_sign_ahead_m), None without one; a model stop at it
+    gets the stop sign cue (stop_cue.py), not this one."""
     self._read_params()
 
-    condition = self.read_condition(sm)
+    condition = self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)
     self.red_light_alert = self.step(condition, sm['carState'].vEgo, self.stop_ahead)
     if self.red_light_alert:
       events_sp.add(custom.OnroadEventSP.EventName.redLightAlert)

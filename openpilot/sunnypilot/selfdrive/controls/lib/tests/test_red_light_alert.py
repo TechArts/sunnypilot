@@ -208,6 +208,24 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
     assert helper.red_light_alert
     assert len(events.names) == 1
 
+  def test_silent_when_the_stop_is_a_mapped_stop_sign(self, helper):
+    # the model's stop (60 m) at a mapped stop sign's line: the stop sign cue's stop, no "red light ahead"
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    sm = self.sm(SimpleNamespace(present=False, dRel=0.0))
+    for _ in range(FRAMES_HOLD * 3):
+      helper.update(sm, events, stop_sign_m=66.0)
+    assert not helper.red_light_alert
+    assert events.names == []
+
+  def test_a_stop_short_of_a_far_mapped_stop_sign_still_cues(self, helper):
+    # the model stops at 60 m, the mapped stop sign is 120 m on: something else (an unmapped light) stops the car first
+    events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
+    sm = self.sm(SimpleNamespace(present=False, dRel=0.0))
+    for _ in range(FRAMES_HOLD):
+      helper.update(sm, events, stop_sign_m=120.0)
+    assert helper.red_light_alert
+    assert len(events.names) == 1
+
   def test_same_light_cues_once_while_coasting(self, helper):
     # R1 2: cue, then gas released and coasting past CFG.gas_lift_s with the same stop still ahead: one cue, not two
     events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))

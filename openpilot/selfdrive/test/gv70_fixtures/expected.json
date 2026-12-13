@@ -5688,9 +5688,7 @@
    "54:19.46 map hold on 93 m v 16.15",
    "54:26.96 map hold off v 4.49"
   ],
-  "red_cue": [
-   "54:21.61 red cue 34 mph a 0.16"
-  ],
+  "red_cue": [],
   "stop_cue": [
    "54:21.31 stop sign cue 34 mph map 73 m"
   ],
