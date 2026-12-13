@@ -138,7 +138,7 @@ class LongitudinalPlannerSP:
     self.events_sp.clear()
     self.e2e_alerts_helper.update(sm, self.events_sp)
     red = self.red_light_alert_helper
-    red.update(sm, self.events_sp)
+    red.update(sm, self.events_sp, self.map_stop_sign_ahead_m())  # the last frame's lookup: this frame's needs red.stop_dist
     if self.wait_for_green is not None:
       try:
         self.wait_for_green.update(sm, red.stop_dist)

@@ -845,7 +845,7 @@ SCENARIOS: list[dict] = [
   {"name": "stopsign_123_5421", "kind": "red_cue_silent", "picture_checked": True,
    "truth": [_t("54:21.7", "(log) 'Red light ahead' 0.4 s after the stop cue; map: stop sign 68 m, no light; no signal heads (video)")],
    "expect": [_e("red_cue", "red cue", absent=True)],
-   "known_bad": "red cue at a mapped stop sign with no light (red cue 54:21.61 at 34 mph): a second, wrongly worded cue right after the stop cue"},
+   "known_bad": None},
   {"name": "greenchime_122_0629", "kind": "green_chime", "picture_checked": True,
    "truth": [_t("6:28.5", "cruise off, stopped first at a mapped red on the brake"), _t("6:29.0", "green (video)"),
              _t("6:29.8", "(log) green chime"), _t("6:30.5", "driver goes")],
