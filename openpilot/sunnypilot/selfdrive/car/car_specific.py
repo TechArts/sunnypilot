@@ -17,6 +17,9 @@ EventName = log.OnroadEvent.EventName
 EventNameSP = custom.OnroadEventSP.EventName
 GearShifter = structs.CarState.GearShifter
 
+# controlsd's lateral standstill: below max(CP.minSteerSpeed, this) openpilot does not steer (without CP.steerAtStandstill)
+STEER_STANDSTILL_SPEED = 0.3  # m/s
+
 
 class CarSpecificEventsSP:
   def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP):
@@ -25,9 +28,19 @@ class CarSpecificEventsSP:
 
     self.low_speed_alert = False
     self.main_not_accepted = MainNotAccepted(CP, CP_SP)
+    self.silent_steer_fault = False
 
   def update(self, CS: structs.CarState, events: Events, fresh: bool = True):
     events_sp = EventsSP()
+
+    # upstream keeps a temporary steer fault silent only while CS.standstill, which the wheel speeds clear at the first creep: a fault that
+    # starts, or comes back, below the speed openpilot steers at has nothing to take over. Visual text only, held until the fault clears
+    if not CS.steerFaultTemporary:
+      self.silent_steer_fault = False
+    elif events.has(EventName.steerTempUnavailable) and (self.silent_steer_fault or CS.vEgo <= max(self.CP.minSteerSpeed, STEER_STANDSTILL_SPEED)):
+      self.silent_steer_fault = True
+      events.remove(EventName.steerTempUnavailable)
+      events.add(EventName.steerTempUnavailableSilent)
 
     if self.CP.brand == 'chrysler':
       if self.CP.carFingerprint in RAM_DT:
