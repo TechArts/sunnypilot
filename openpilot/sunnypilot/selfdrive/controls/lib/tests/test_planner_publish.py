@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from openpilot.cereal import custom
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.selfdrive.controls.tests.test_early_stop import _step, stop_plan
 from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner, planner_sm
@@ -22,7 +23,8 @@ class FailingWaitForGreen:
   def __init__(self, stage):
     self.stage = stage
     self.map_ahead = no_map()
-    self.hold = False
+    self.hold = self.mapped_light = False
+    self.light_state = custom.TrafficLightSP.State.none
 
   def update(self, sm, stop_dist):
     if self.stage == "update":

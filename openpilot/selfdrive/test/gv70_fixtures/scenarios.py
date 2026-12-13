@@ -964,14 +964,12 @@ SCENARIOS: list[dict] = [
    "truth": [_t("1:36.1", "stopped behind a grey Mercedes, red head ahead; cruise off, brake held"),
              _t("1:50.4", "the head is still red; the Mercedes turns off (right on red)"), _t("1:56.3", "(log) driver gas, the light still red until ~1:57")],
    "expect": [_e("e2e", "chime", "1:50.4", 3.0, absent=True)],
-   "known_bad": "the lead-depart chime 1:50.44 (vLead 1.40, dRel 6.8) while the light stays red: no red gate on the lead-depart chime "
-                "(the map has a crossing light 15 m ahead, the logged trafficLightSP red)"},
+   "known_bad": None},
   {"name": "leaddep_lot_112_0918", "kind": "lead_depart_chime", "picture_checked": True,
    "truth": [_t("9:03.0", "a parking lot at night: parked cars on both sides, no traffic light, no car ahead"),
              _t("9:18.0", "nothing changes in the picture; cruise off, brake held")],
    "expect": [_e("e2e", "green chime", "9:18.0", 3.0, absent=True)],
-   "known_bad": "the green chime 9:17.97 from the model's e2e go at a standstill, with no light and no mapped light: the green chime has "
-                "no light gate"},
+   "known_bad": None},
   {"name": "green_116_0157", "kind": "green_start", "picture_checked": True,
    "truth": [_t("2:10.0", "openpilot long, two red heads (mast arm and far side), cars crossing"),
              _t("2:15.7", "(log) stopped first at the line, no car ahead"), _t("2:22.0", "green"), _t("2:22.7", "(log) the car moves off")],

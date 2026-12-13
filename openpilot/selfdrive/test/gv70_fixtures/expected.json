@@ -1807,7 +1807,7 @@
  },
  "greenchime_122_0629": {
   "e2e": [
-   "6:29.80 green chime"
+   "6:29.95 green chime"
   ],
   "even_stop": [],
   "guard": [],
@@ -2899,9 +2899,7 @@
   "e2e": []
  },
  "leaddep_lot_112_0918": {
-  "e2e": [
-   "9:17.97 green chime"
-  ],
+  "e2e": [],
   "even_stop": [],
   "guard": [],
   "map_hold": [],
@@ -2943,9 +2941,7 @@
   "yellow": []
  },
  "leaddep_red_115_0150": {
-  "e2e": [
-   "1:50.44 lead_depart chime vLead 1.40 dRel 6.8"
-  ],
+  "e2e": [],
   "even_stop": [],
   "guard": [],
   "map_hold": [],
