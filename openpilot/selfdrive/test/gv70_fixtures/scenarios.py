@@ -955,11 +955,10 @@ SCENARIOS: list[dict] = [
    "expect": [_e("stop_cue", "stop sign cue", absent=True)],
    "known_bad": None},
   {"name": "school_118_0016", "kind": "speed_limit_vote", "picture_checked": True,
-   "truth": [_t("0:14.0", "Variel SB, no speed-limit sign in view 0:14-0:42; the same street is posted 30 NB")],
-   "expect": [_e("vote", r"limit 25 ", absent=True)],
-   "known_bad": "the nav and the dash 25 0:27.6-0:36.4 with OSM's 25 and no School Crossing sign (NB, 117 37:08, the nav's 25 there comes "
-                "with one): limit 25 (car) 0:28.6 -> 30 0:38.4; all three sources agree, so only a longer hold on every school-sized drop "
-                "would remove it (driver decision)"},
+   "truth": [_t("0:14.0", "Variel SB, no speed-limit sign in view 0:14-0:42; the same street is posted 30 NB"),
+             _t("0:27.6", "(log) the nav, the dash and OSM all 25 to 0:36.4: the driver accepts the 25 (2026-12-12)")],
+   "expect": [_e("vote", r"limit 25 ", "0:20.0", 6.0, absent=True), _e("vote", r"limit 25 ", "0:32.0", 5.0)],
+   "known_bad": None},
   {"name": "overspeed_113_0706", "kind": "speed_limit_vote", "picture_checked": True,
    "truth": [_t("7:06.2", "(log) left turn Plummer -> De Soto; OSM limit-ahead 35 belongs to Plummer"),
              _t("7:11.0", "SPEED LIMIT 40 sign on De Soto (visible 7:11.0-7:12.8)"), _t("7:20.6", "(log) the vote back to 40")],
