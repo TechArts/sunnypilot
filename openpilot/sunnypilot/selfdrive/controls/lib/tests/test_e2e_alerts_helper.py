@@ -4,6 +4,7 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+import dataclasses
 from types import SimpleNamespace
 
 from openpilot.common.parameterized import parameterized
@@ -347,3 +348,10 @@ class TestRedHoldsTheChime(OpenpilotTestCase):
     assert run(helper, events, frames(3.0), path_end=GREEN, light_red=True) == []
     assert helper.pending_frame is not None
     assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1
+
+  def test_no_chime_during_the_red_with_no_wait(self, helper):
+    helper.cfg = dataclasses.replace(helper.cfg, go_wait_s=0.0)
+    events = FakeEvents()
+    stop(helper, events)
+    assert run(helper, events, frames(5.0), path_end=GREEN, light_red=True) == []
+    assert run(helper, events, frames(1.0), path_end=GREEN) == [0]

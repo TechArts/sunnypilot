@@ -19,8 +19,9 @@ FINGERPRINTS = {"hyundai": "GENESIS_GV70_2ND_GEN", "toyota": "TOYOTA_RAV4_TSS2"}
 
 class SteerFaultDrive:
   """selfdrived steps of CarEvents then CarSpecificEventsSP on the same events, as selfdrived runs them; the steer fault event per step."""
-  def __init__(self, brand="hyundai", min_steer_speed=0.):
-    CP = structs.CarParams(brand=brand, carFingerprint=FINGERPRINTS[brand], minSteerSpeed=min_steer_speed)
+  def __init__(self, brand="hyundai", min_steer_speed=0., steer_at_standstill=False):
+    CP = structs.CarParams(brand=brand, carFingerprint=FINGERPRINTS[brand], minSteerSpeed=min_steer_speed,
+                           steerAtStandstill=steer_at_standstill)
     CP_SP = custom.CarParamsSP()
     self.car_events = CarEvents(CP, CP_SP)
     self.car_events_sp = CarSpecificEventsSP(CP, CP_SP)
@@ -64,3 +65,14 @@ class TestSteerFaultBelowSteerSpeed(OpenpilotTestCase):
     drive = SteerFaultDrive(min_steer_speed=10.)
     drive.step(v_ego=8., n=int(3. / DT_CTRL))
     assert drive.step(v_ego=8., fault=True, n=10) == {EventName.steerTempUnavailableSilent}
+
+  def test_fault_from_below_min_steer_speed_is_loud_once_openpilot_steers(self):
+    drive = SteerFaultDrive(min_steer_speed=14.3)
+    drive.step(v_ego=13., n=int(3. / DT_CTRL))
+    assert drive.step(v_ego=13., fault=True, n=10) == {EventName.steerTempUnavailableSilent}
+    assert drive.step(v_ego=25., fault=True, n=10) == {EventName.steerTempUnavailable}
+
+  def test_creeping_car_that_steers_at_standstill_gets_the_loud_alert(self):
+    drive = SteerFaultDrive(steer_at_standstill=True)
+    drive.step(v_ego=0.2, n=int(3. / DT_CTRL))
+    assert drive.step(v_ego=0.2, fault=True, n=10) == {EventName.steerTempUnavailable}
