@@ -601,7 +601,7 @@ FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloff
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")
 CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
-E2E = ("leaddep_", "earlystop_", "crawl_", "relaunch_")
+E2E = ("leaddep_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
 
 
 def applicable(name: str) -> list[str]:
@@ -616,7 +616,7 @@ def applicable(name: str) -> list[str]:
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
-  if name.startswith("shutdown_"):
+  if name.startswith(("shutdown_", "steerfault_")):
     out.append("mads")
   if name.startswith(E2E):
     out.append("e2e")
