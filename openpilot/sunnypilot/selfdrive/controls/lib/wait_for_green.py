@@ -20,7 +20,7 @@ it as they release the guard.
 The cross-traffic alarm (logged as wouldAlarm): the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight, in drive) while a
 car is crossing toward or across its path ahead, its track seen with the wheel near straight throughout. It sounds (crossTrafficAlert, with
 openpilot longitudinal on or off) below ALERT_MAX_SPEED, once per move-off: again only after the car stops or passes ALARM_MAX_SPEED. Near a
-mapped stop sign it takes only a crossing within SIGN_CROSS_M.
+mapped stop sign it takes only a crossing within SIGN_CROSS_M; behind a close lead, only one within CROSS_PAST_LEAD_M past it (cross_reach).
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -56,6 +56,11 @@ CROSS_MIN_PTS = 5
 CROSS_MAX_RESIDUAL = 1.0
 CROSS_MAX_D_SPREAD = 3.0
 CROSS_MAX_STILL = 0.5  # share of frames a crossing track may keep its sideways position: a parked object's points step, a moving car glides
+# m: behind a radar lead within CROSS_LEAD_M (a queue, or a car at the line) a crossing toward the path counts only up to CROSS_PAST_LEAD_M
+# past the lead: the cross lanes just ahead of it. The true alarms behind a lead had the crossing car 11-13 m past it; a car on the far
+# side of the intersection 41 m past a lead 5 m ahead is no hazard to a creep in the queue
+CROSS_LEAD_M = 15.0
+CROSS_PAST_LEAD_M = 20.0
 
 MOVING_SPEED = 1.0  # m/s: the map lookup runs above this (the GPS bearing at a crawl is noise)
 APPROACH_S = 5.0  # s: a light seen this long before the stop counts for the stop
@@ -150,6 +155,10 @@ def toward_path(c: Crossing) -> bool:
   return c.y_rel * c.v_lat < 0 and abs(c.y_rel) / abs(c.v_lat) <= ALARM_TIME_TO_PATH
 
 
+def cross_reach(lead) -> float:
+  """m: the farthest crossing toward the path that counts, given radarState.leadOne."""
+  return lead.dRel + CROSS_PAST_LEAD_M if lead.present and lead.dRel <= CROSS_LEAD_M else CROSS_D[1]
+
 
 def load_signals(path: str = SIGNALS_PATH) -> MapSignals:
   """The signals file, or an unloaded lookup (always invalid) when it can't be read: it is copied to the car by hand."""
@@ -237,11 +246,13 @@ class WaitForGreen:
       if self.stop_sign and left is not None:
         self._sign_floor = max(-SIGN_PAST_M, left - CREEP_M)
 
+    lead = sm['radarState'].leadOne
     if sm.updated['radarTracks'] and v < ALARM_MAX_SPEED:
       crossings = self.crossing.update(sm.logMonoTime['radarTracks'] * 1e-9, sm['radarTracks'].points)
       if crossings:
         self.last_crossing_t = t
-      toward = [c for c in crossings if toward_path(c)]
+      reach = cross_reach(lead)
+      toward = [c for c in crossings if toward_path(c) and c.d_rel <= reach]
       if toward:
         self.last_toward_t = t
       if any(c.d_rel <= SIGN_CROSS_M for c in toward):
@@ -253,7 +264,6 @@ class WaitForGreen:
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
     self.light_state = sm['trafficLightSP'].state if light_fresh else TrafficLightState.none
-    lead = sm['radarState'].leadOne
     if lead.present and lead.dRel < LEAD_AHEAD_M:
       self.lead_since = t if self.lead_since is None else self.lead_since
     else:

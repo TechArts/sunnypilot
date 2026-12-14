@@ -120,9 +120,12 @@ class TrafficLightD:
       self.tracker.update(now, blobs)
       self.send(self.client.frame_id, blobs, time.monotonic() - t0, blobs is not None)
       return 0.0
-    box = ap.window_box(approach.distance, approach.y_path, approach.rpy, approach.cam_h, self.intrinsics, 0.5)  # chroma px
+    intrinsics = self.intrinsics
+    assert intrinsics is not None  # moving without them returned above
+    box = ap.window_box(approach.distance, approach.y_path, approach.rpy, approach.cam_h, intrinsics, 0.5)  # chroma px
     box = None if box is None else ap.clip_box(box, buf.width // 2, int(buf.height * lc.ROI_Y) // 2)
-    counts = None if box is None else ap.window_counts(lc.nv12_box_rgb(buf.data, buf.stride, buf.uv_offset, box), self.scale)
+    px_m = ap.px_per_m(approach.distance, intrinsics, 0.5)
+    counts = None if box is None else ap.window_counts(lc.nv12_box_rgb(buf.data, buf.stride, buf.uv_offset, box), self.scale, px_m)
     self.approach.update(now, counts)
     self.send(self.client.frame_id, None, time.monotonic() - t0, True, approach, counts)
     return 0.0

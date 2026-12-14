@@ -7,7 +7,7 @@ See the LICENSE.md file in the root directory for more details.
 Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
 the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
 tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
-light is not a yellow), else amber (a lit lamp: sunlit yellow signs and leaves are not), else red; a change needs APPROACH_FRAMES frames
+light is not a yellow), else amber (a lit lamp: sunlit yellow signs, leaves and decorations are not), else red; a change needs APPROACH_FRAMES frames
 in a row, and a state is held HOLD_S through frames with nothing in the window.
 """
 import numpy as np
@@ -27,6 +27,10 @@ APPROACH_FRAMES = 2
 HOLD_S = 1.0
 TEAL_HUE_MAX = 190.0  # deg: green lamps run into teal, where blue sky is never this saturated
 MIN_S_TEAL = 0.6
+# m: an amber blob wider than this at the stop line's distance is not a lamp. A lens is 0.2-0.3 m, its glow at night up to 0.85 m across in the
+# fixtures; sunlit gold street decorations read 0.95-1.4 m and autumn leaves 1.5-2 m. The heads sit at the line or past it, so a lamp
+# looks no bigger than its size at the line's distance.
+AMBER_MAX_M = 1.0
 
 
 def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
@@ -50,17 +54,25 @@ def clip_box(box, width: int, height: int) -> tuple[int, int, int, int] | None:
   return (x0, y0, x1, y1) if x1 - x0 >= 2 and y1 - y0 >= 2 else None
 
 
-def window_counts(rgb: np.ndarray, scale: float) -> dict[str, int] | None:
-  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W. An amber blob counts
-  only with a pixel at lc.AMBER_MIN_PEAK_V; green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX
-  (a sunset sky or a lit facade filling the window near the light: no read, and no slow flood fill)."""
+def px_per_m(d: float, intrinsics: np.ndarray, scale: float) -> float:
+  """Pixels per metre across, d m ahead (at least MIN_X_M), in a frame scaled by scale from the camera's full resolution."""
+  return float(intrinsics[0, 0]) * scale / max(d, MIN_X_M)
+
+
+def window_counts(rgb: np.ndarray, scale: float, px_m: float) -> dict[str, int] | None:
+  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W, px_m = px_per_m() at the
+  stop line. An amber blob counts only with a pixel at lc.AMBER_MIN_PEAK_V and no wider than AMBER_MAX_M (the area of a disc that wide);
+  green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade filling the
+  window near the light: no read, and no slow flood fill)."""
   hue, s, mx = lc.hsv(rgb)
   red, green, amber = lc.hsv_masks(hue, s, mx, amber=True)
   green |= (hue > lc.GREEN_HUE[1]) & (hue <= TEAL_HUE_MAX) & (s >= MIN_S_TEAL) & (mx >= lc.MIN_V)
   found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale, mx)
   if found is None:
     return None
-  return {'red': len(found['red']), 'green': len(found['green']), 'amber': sum(c[3] >= lc.AMBER_MIN_PEAK_V for c in found['amber'])}
+  amber_max_px = np.pi / 4 * (AMBER_MAX_M * px_m) ** 2
+  lit = sum(c[3] >= lc.AMBER_MIN_PEAK_V and c[2] <= amber_max_px for c in found['amber'])
+  return {'red': len(found['red']), 'green': len(found['green']), 'amber': lit}
 
 
 def frame_state(counts: dict[str, int]) -> int:

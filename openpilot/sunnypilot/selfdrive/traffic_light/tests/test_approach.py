@@ -21,10 +21,11 @@ def pixel(x: float, y: float, h: float, cam_h: float = ap.CAM_H) -> tuple[int, i
   return int(round((CX + F * y / x) / 2)), int(round((CY - F * (h - cam_h) / x) / 2))
 
 
-def frame(lamps) -> SimpleNamespace:
+def frame(lamps, r: int = 1) -> SimpleNamespace:
+  """lamps: ((u, v) chroma px, colour), each a (2r + 1)-px square."""
   half = np.full((H // 2, W // 2, 3), 20, np.uint8)
   for (u, v), colour in lamps:
-    half[v - 1:v + 2, u - 1:u + 2] = colour
+    half[v - r:v + r + 1, u - r:u + r + 1] = colour
   data, stride, uv_offset = nv12(np.kron(half, np.ones((2, 2, 1), np.uint8)))
   return SimpleNamespace(data=data, width=W, height=H, stride=stride, uv_offset=uv_offset)
 
@@ -32,6 +33,7 @@ def frame(lamps) -> SimpleNamespace:
 SIGNAL = pixel(60.0, 0.0, 5.5)  # the signal head over the lane, 60 m ahead
 TAIL_LIGHT = pixel(25.0, 0.0, 0.8)  # a car ahead's brake light
 STREETLIGHT = pixel(60.0, -15.0, 5.5)  # an amber streetlight 15 m to the left at the same distance
+PX_M = ap.px_per_m(60.0, tld.intrinsics_for(W), 0.5)  # chroma px per m at the signal
 
 
 class TestWindow(OpenpilotTestCase):
@@ -71,7 +73,7 @@ class TestWindow(OpenpilotTestCase):
     scale = (W // 2) / lc.SCALE_REF_W
     rgb = np.full((40, 40, 3), 20, np.uint8)
     rgb[5:8, 5:8], rgb[20:23, 20:23] = AMBER, RED
-    c = ap.window_counts(rgb, scale)
+    c = ap.window_counts(rgb, scale, PX_M)
     assert (c['amber'], c['red'], c['green']) == (1, 1, 0)
     assert ap.frame_state(c) == ap.AMBER
     assert ap.frame_state({'red': 1, 'amber': 1, 'green': 1}) == ap.GREEN  # a red or yellow turn arrow beside a green through light
@@ -82,7 +84,7 @@ class TestWindow(OpenpilotTestCase):
     rgb[5:8, 5:8] = (190, 150, 40)  # a yellow sign in the sun: amber hue and saturation, not a lamp's brightness
     rgb[20:23, 20:23] = (0, 220, 220)  # a green lamp at the teal end of its hue
     rgb[30:33, 5:8] = (140, 215, 230)  # blue sky at the same hue
-    c = ap.window_counts(rgb, scale)
+    c = ap.window_counts(rgb, scale, PX_M)
     assert c is not None and (c['amber'], c['red'], c['green']) == (0, 0, 1)
     assert ap.frame_state(c) == ap.GREEN
 
@@ -90,7 +92,7 @@ class TestWindow(OpenpilotTestCase):
     # a sunset sky filling the window near the light: no read (and no flood fill over it)
     scale = (W // 2) / lc.SCALE_REF_W
     rgb = np.full((162, 672, 3), AMBER, np.uint8)
-    assert ap.window_counts(rgb, scale) is None
+    assert ap.window_counts(rgb, scale, PX_M) is None
 
 
 class TestApproachTracker(OpenpilotTestCase):
@@ -120,6 +122,17 @@ class TestApproachDaemon(OpenpilotTestCase):
     assert (tl.windowAmber, tl.windowRed, tl.windowGreen) == (1, 0, 0)
     assert tl.approachState == ap.AMBER and tl.approachDistance == 60.0
     assert tl.state == lc.NONE  # the stop tracker is off while moving
+
+  def test_a_gold_decoration_wider_than_a_lamp_is_not_amber(self):
+    # sunlit gold street decorations at a light 100 m out: an amber blob 7 px (1.2 m) across, where a lit lamp's is 3 px (0.5 m)
+    a = tld.Approach(100.0, 0.0, LEVEL, ap.CAM_H)
+    at = pixel(100.0, 0.0, 5.5)
+    for r, want in ((1, ap.AMBER), (3, ap.NONE)):
+      d = self.daemon([frame([(at, AMBER)], r)] * 2)
+      d.step(15.0, 0.0, a)
+      d.step(15.0, 0.2, a)
+      tl = self.pm.sent[-1].trafficLightSP
+      assert (tl.approachState, tl.windowAmber) == (want, int(want == ap.AMBER)), r
 
   def test_green_reads_green_and_no_approach_reads_nothing(self):
     d = self.daemon([frame([(SIGNAL, GREEN)])] * 2)
