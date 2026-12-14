@@ -332,6 +332,14 @@ class TestCrossTrafficAlert(WaitForGreenCase):
     self.sm.cs.vEgo = 1.0
     assert self.alerts(d=35.0) == 1
 
+  def test_behind_a_close_lead_only_a_crossing_just_past_it_sounds(self):
+    # 5 m behind a car in a queue the far side of the intersection is past it; the lanes just ahead of it, or a lead farther out, are not
+    for lead, d, want in ((5.0, 46.0, 0), (5.0, 20.0, 1), (7.0, 26.0, 1), (20.0, 46.0, 1)):
+      self.setUp()
+      self.sm.lead = SimpleNamespace(present=True, dRel=lead)
+      self.sm.cs.vEgo = 1.0
+      assert self.alerts(d=d) == want, (lead, d)
+
   def test_no_alert_once_under_way_or_while_braking(self):
     self.sm.cs.vEgo = 3.0  # moving off done: the alarm is still logged, it does not sound
     assert self.alerts() == 0 and self.w.would_alarm

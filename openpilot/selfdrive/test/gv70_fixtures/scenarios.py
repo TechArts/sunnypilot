@@ -1116,7 +1116,7 @@ SCENARIOS: list[dict] = [
    "truth": [_t("4:03.5", "creeping at 5 mph in a queue 5 m behind a dark SUV; nothing crosses near (frames 4:03.4-4:05.2)"),
              _t("4:04.2", "(log) the radar's track 46 m ahead, 13 m right, moving left at 7 m/s: traffic beyond the intersection")],
    "expect": [_e("wfg", "cross traffic alert", "4:04.2", 0.5, absent=True)],
-   "known_bad": "a crossing 46 m ahead, past a lead 5 m away, sounds the alert: CROSS_D reaches 50 m whatever is ahead"},
+   "known_bad": None},
   # stop sign cues
   {"name": "stopsign_12b_0710", "kind": "stop_sign_cue", "picture_checked": True,
    "truth": [_t("7:10.6", "(log) stop cue at 18.5 mph, mapped stop sign 39 m, lead 37 m slowing"), _t("7:12.5", "STOP sign and paint")],
