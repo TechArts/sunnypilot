@@ -140,11 +140,7 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [
-   "4:04.17 cross alarm on v 2.29 a 0.55",
-   "4:04.17 cross traffic alert 5 mph",
-   "4:04.78 cross alarm off v 2.51 a 0.28"
-  ],
+  "wfg": [],
   "yellow": [
    "4:14.78 yellow brake on red 197 m accel -0.07 v 5.20"
   ]
