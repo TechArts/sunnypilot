@@ -160,7 +160,6 @@ def cross_reach(lead) -> float:
   return lead.dRel + CROSS_PAST_LEAD_M if lead.present and lead.dRel <= CROSS_LEAD_M else CROSS_D[1]
 
 
-
 def load_signals(path: str = SIGNALS_PATH) -> MapSignals:
   """The signals file, or an unloaded lookup (always invalid) when it can't be read: it is copied to the car by hand."""
   try:
