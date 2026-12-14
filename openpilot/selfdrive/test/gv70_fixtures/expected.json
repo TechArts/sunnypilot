@@ -3,7 +3,6 @@
   "even_stop": [],
   "guard": [],
   "light": [
-   "5:54.01 approach amber 109 m",
    "5:56.01 approach green 75 m"
   ],
   "map_hold": [
@@ -12,10 +11,7 @@
   ],
   "stop_cue": [],
   "wfg": [],
-  "yellow": [
-   "5:54.01 yellow brake on amber 108 m accel -1.38 v 16.97",
-   "5:56.01 yellow brake off v 16.80"
-  ]
+  "yellow": []
  },
  "bigdrop_91_9051": {
   "follow": [],
@@ -4640,65 +4636,6 @@
    "4:49.88 yellow brake off v 6.13",
    "4:50.68 yellow brake on amber 49 m accel -0.24 v 4.74",
    "4:50.83 yellow brake off v 4.46"
-  ]
- },
- "redcue_129_0556": {
-  "early_stop": [],
-  "even_stop": [],
-  "guard": [],
-  "light": [
-   "5:54.01 approach amber 109 m",
-   "5:56.01 approach green 75 m"
-  ],
-  "map_hold": [
-   "5:53.66 map hold on 114 m v 17.00",
-   "5:57.46 map hold off v 16.75"
-  ],
-  "planner": [
-   "5:29.61 a -0.5 lead0 v 0.98",
-   "5:29.66 a +0.5 lead0 v 1.02",
-   "5:29.71 a +0.0 lead0 v 1.07",
-   "5:30.21 a +0.5 lead0 v 1.45",
-   "5:31.36 a +0.0 lead0 v 2.10",
-   "5:31.76 a +0.5 lead0 v 2.20",
-   "5:32.56 a +0.0 cruise v 2.28",
-   "5:32.61 a +0.5 cruise v 2.30",
-   "5:32.96 a +1.0 cruise v 2.46",
-   "5:33.06 a +1.5 cruise v 2.62",
-   "5:34.01 a +1.0 cruise v 4.40",
-   "5:34.61 a +1.5 cruise v 4.91",
-   "5:38.06 a +1.0 e2e v 7.87",
-   "5:38.36 a +1.5 e2e v 8.24",
-   "5:38.41 a +1.0 cruise v 8.31",
-   "5:38.96 a +0.5 cruise v 8.80",
-   "5:39.26 a +1.0 cruise v 8.99",
-   "5:39.96 a +0.5 cruise v 9.60",
-   "5:40.11 a +1.0 cruise v 9.70",
-   "5:42.71 a +0.5 cruise v 13.49",
-   "5:42.81 a +1.0 cruise v 13.56",
-   "5:43.46 a +0.5 cruise v 14.08",
-   "5:47.46 a +1.0 e2e v 15.88",
-   "5:48.01 a +0.5 lead0 v 16.27",
-   "5:49.66 a +0.0 e2e v 17.50",
-   "5:51.06 a -0.5 e2e v 17.58",
-   "5:51.51 a +0.0 e2e v 17.50",
-   "5:57.46 a +0.5 e2e v 16.75",
-   "5:57.56 a +0.0 e2e v 16.74",
-   "5:59.61 a +0.5 e2e v 17.08",
-   "6:00.46 a +0.0 e2e v 17.32",
-   "6:00.86 a +0.5 e2e v 17.40",
-   "6:01.16 a +0.0 e2e v 17.48"
-  ],
-  "red_cue": [
-   "5:56.21 red cue 38 mph a -0.11"
-  ],
-  "stop_cue": [],
-  "wfg": [],
-  "yellow": [
-   "5:34.16 yellow brake on amber 19 m accel -0.64 v 4.50",
-   "5:34.26 yellow brake off v 4.58",
-   "5:53.61 yellow brake on amber 114 m accel -1.30 v 17.01",
-   "5:56.26 yellow brake off v 16.77"
   ]
  },
  "redcue_129_1529": {
