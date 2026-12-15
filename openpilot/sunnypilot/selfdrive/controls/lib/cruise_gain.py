@@ -36,10 +36,11 @@ GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps 
 # hold ends for good once the stop would take more than GO_SIDE_DECEL: a yellow there is driven through anyway (the go side of the
 # dilemma zone), so the model's accel comes back for the last metres (MapHoldExperiment 2026-12-09, 636 logged approaches: the same stop
 # decels and counterfactual-yellow exposure as the hold to the line, the cap on for 39 % less time). A stop sign keeps it to the line.
-# A green read: while the approach reads the mapped light ahead green (WaitForGreen.green_ahead), that light neither gates the gain nor
-# holds (logged as waitForGreen.greenLift when the hold would be on); any other read (none, amber, red, a stale message, wait_for_green
-# off) puts both back from that frame. The go side is tracked through the green, so an amber read once a stop needs more than
-# GO_SIDE_DECEL is driven through. Stop signs ignore the light.
+# A green read: while the approach reads the mapped light ahead green (WaitForGreen.green_ahead: a green first read GREEN_MIN_M or more
+# short of the line, not in the next light's first NEW_LIGHT_GREEN_S), that light neither gates the gain nor holds (logged as
+# waitForGreen.greenLift when the hold would be on); anything else (none, amber, red, a green first read closer, a stale message,
+# wait_for_green off) puts both back from that frame. The go side is tracked through the green, so an amber read once a stop needs more
+# than GO_SIDE_DECEL is driven through. Stop signs ignore the light.
 MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
 MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
 # even stop (shadow: logged as waitForGreen.evenStopAccel, the plan does not use it): approaching a mapped light, once the model has been

@@ -36,6 +36,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DEC
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_sign_stop import NEAR_M as SIGN_NEAR_M, NEW_SIGN_M
+from openpilot.sunnypilot.selfdrive.traffic_light.approach import HOLD_S as APPROACH_HOLD_S
 from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 TrafficLightState = custom.TrafficLightSP.State
@@ -109,6 +110,13 @@ YELLOW_MIN_SPEED = 4.5  # m/s
 AMBER_RED_S = 5.0  # s
 RED_CONFIRM_S = 1.5  # s
 NEW_LIGHT_M = 10.0  # m
+# a green at the mapped light ahead (green_ahead: the cruise gain's map gate and hold are off) counts only when the approach first read it
+# GREEN_MIN_M or more short of the line, and holds while it keeps reading green. Closer, the window reads red heads green (fixtures, picture
+# checked: red_112_0125 12 m, cue_112_1047 14 m, yellow_dd_0223 14 m, redcue_123_5716 24 m, overspeed_ff_4008 28 m; the nearest true
+# green, pass_de_0128, 32 m, does not lift). Nor for NEW_LIGHT_GREEN_S after the lookup moves on to the next light: the approach state
+# carries the last light's green into it for up to approach.HOLD_S, plus a traffic_lightd read (READ_HZ 5) to read the new one.
+GREEN_MIN_M = 35.0  # m
+NEW_LIGHT_GREEN_S = APPROACH_HOLD_S + 0.2  # s
 
 
 @dataclass(frozen=True)
@@ -201,6 +209,9 @@ class WaitForGreen:
     self.red_age = 0.0  # s red_ahead has been on
     self.red_from_amber = False  # red_ahead is an amber's credit, no red read since
     self._light_m: float | None = None  # m to the mapped light ahead at the last update, None without one
+    self._new_light_t = -NEVER  # s, the frame the lookup last moved on to the next light
+    self._green_far = False  # the green the approach reads was first read GREEN_MIN_M or more short of this light's line
+    self.green_ahead = False  # this frame: a green that counts (GREEN_MIN_M, NEW_LIGHT_GREEN_S) at the mapped light ahead
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
     self.released = False  # gas, RES+ or a car ahead at this stop (long off does not release it)
@@ -326,7 +337,13 @@ class WaitForGreen:
     if light and self._light_m is not None and d > self._light_m + NEW_LIGHT_M:  # the lookup moved on to the next light
       self.red_ahead = self.red_from_amber = False
       was = TrafficLightState.none
+      self._new_light_t = t
     self._light_m = d if light else None
+    green = self.yellow_state == TrafficLightState.green
+    if green and was != TrafficLightState.green:  # a green's first read at this light
+      self._green_far = d >= GREEN_MIN_M
+    self._green_far = green and self._green_far
+    self.green_ahead = self._green_far and t - self._new_light_t > NEW_LIGHT_GREEN_S
     red = self.red_ahead
     if self.yellow_state == TrafficLightState.red:
       red, self.red_from_amber = True, False
@@ -340,11 +357,6 @@ class WaitForGreen:
       self.red_since = t
     self.red_ahead = red
     self.red_age = t - self.red_since if red else 0.0
-
-  @property
-  def green_ahead(self) -> bool:
-    """The approach reads the mapped light ahead green this frame (a fresh trafficLightSP): the cruise gain's map gate and hold are off."""
-    return self.yellow_state == TrafficLightState.green
 
   def red_light_ahead_m(self) -> float | None:
     """m to the mapped light ahead's line once the approach has read it red (red_ahead) for RED_CONFIRM_S, from the last update; None

@@ -222,11 +222,12 @@ class TestCruiseGain(OpenpilotTestCase):
     assert not b.hold
 
   def test_an_amber_read_on_the_go_side_after_a_green_is_driven_through(self):
-    v = 17.9
     b = cg.CruiseGain()
-    for d in (100.0, 80.0, 60.0, 50.0):  # 50 m: a stop would take 3.4 m/s^2, past GO_SIDE_DECEL
-      self.run_frames(b, sm(v, model(v)), 1, map_m=d, map_light=True, map_green=True)
-    self.run_frames(b, sm(v, model(v)), 1, map_m=49.0, map_light=True)
+    for d in (100.0, 80.0, 60.0, 50.0):  # 40 mph, 50 m: a stop would take 3.4 m/s^2, past GO_SIDE_DECEL
+      self.run_frames(b, sm(17.9, model(17.9)), 1, map_m=d, map_light=True, map_green=True)
+    # the amber read once slowed to 16 m/s at 49 m: 2.78 m/s^2 on its own would hold again; the go side passed during the green keeps it off
+    assert not cg.go_side(16.0, 49.0) and cg.map_hold(16.0, 49.0)
+    self.run_frames(b, sm(16.0, model(16.0)), 1, map_m=49.0, map_light=True)
     assert not b.hold
 
   def test_a_stop_sign_ignores_the_light(self):

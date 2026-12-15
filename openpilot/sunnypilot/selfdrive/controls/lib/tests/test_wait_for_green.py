@@ -631,6 +631,34 @@ class TestYellow(WaitForGreenCase):
     self.at(90.0, State.green)
     assert not self.w.green_ahead
 
+  def test_a_green_counts_only_when_first_read_far_enough_out(self):
+    # red_112_0125: a red read green from 12 m in; a green first read 90 m out carries to the line while it reads green
+    self.at(wfg.GREEN_MIN_M - 5.0, State.green)
+    assert not self.w.green_ahead
+    self.at(wfg.GREEN_MIN_M - 10.0, State.green)
+    assert not self.w.green_ahead, 'still the near read'
+    self.setUp()  # a light approached from far out
+    for d in (90.0, 40.0, 10.0):
+      self.at(d, State.green)
+      assert self.w.green_ahead, d
+    self.at(8.0, State.none)
+    self.at(6.0, State.green)
+    assert not self.w.green_ahead, 'a green read again after a gap, 6 m out'
+
+  def test_the_next_light_starts_without_the_last_ones_green(self):
+    # the lookup hands over to the next light while the approach state still carries the last light's green (approach.HOLD_S)
+    for d in (90.0, 40.0, 10.0):
+      self.at(d, State.green)
+    assert self.w.green_ahead
+    self.at(140.0, State.green)
+    assert not self.w.green_ahead
+    for _ in range(round(wfg.NEW_LIGHT_GREEN_S / DT) - 1):
+      self.at(140.0, State.green)
+      assert not self.w.green_ahead
+    self.at(139.0, State.green)
+    self.at(138.0, State.green)
+    assert self.w.green_ahead, 'the next light read green past the carry'
+
 
 class TestRedAhead(WaitForGreenCase):
   """The red cue's map source (WaitForGreen.red_light_ahead_m): 18 m/s, so an amber counts as red from 90 m out (AMBER_RED_S)."""
