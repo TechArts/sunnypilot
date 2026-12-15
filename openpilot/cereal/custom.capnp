@@ -337,6 +337,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
     holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
     evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (cruise_gain.EvenStop), 0 when off
     signHold @19 :Bool;  # a car crossing ahead at the mapped stop sign the car stopped at: the plan holds the stop (openpilot long; logged with the hold off too)
+    greenLift @20 :Bool;  # the approach reads the mapped light ahead green while the map hold would be on: no gate, no hold (cruise_gain)
   }
 }
 

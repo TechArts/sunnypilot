@@ -7,7 +7,9 @@
   ],
   "map_hold": [
    "5:53.66 map hold on 114 m v 17.00",
-   "5:57.46 map hold off v 16.75"
+   "5:56.01 map hold off v 16.80",
+   "5:56.01 green lifts map hold 74 m v 16.80",
+   "5:57.46 green lift off v 16.75"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -241,9 +243,13 @@
   "main_alert": [],
   "map_hold": [
    "42:35.60 map hold on 173 m v 21.06",
-   "42:40.05 map hold off v 21.31",
+   "42:39.55 map hold off v 21.26",
+   "42:39.55 green lifts map hold 89 m v 21.26",
+   "42:40.05 green lift off v 21.31",
    "42:53.50 map hold on 190 m v 22.09",
-   "42:58.35 map hold off v 21.95"
+   "42:55.40 map hold off v 22.09",
+   "42:55.40 green lifts map hold 148 m v 22.09",
+   "42:58.35 green lift off v 21.95"
   ],
   "set_speed": [
    "42:27.02 set none off",
@@ -362,8 +368,8 @@
   "guard": [],
   "main_alert": [],
   "map_hold": [
-   "1:48.72 map hold on 160 m v 20.21",
-   "1:53.17 map hold off v 20.10"
+   "1:48.72 green lifts map hold 160 m v 20.21",
+   "1:53.17 green lift off v 20.10"
   ],
   "set_speed": [
    "1:33.04 set 20 engaged",
@@ -452,7 +458,9 @@
    "31:37.08 map hold on 45 m v 13.51",
    "31:37.93 map hold off v 13.70",
    "31:52.07 map hold on 77 m v 13.87",
-   "31:55.63 map hold off v 12.68"
+   "31:54.83 map hold off v 12.93",
+   "31:54.83 green lifts map hold 39 m v 12.93",
+   "31:55.63 green lift off v 12.68"
   ],
   "set_speed": [
    "31:37.04 set 79 off",
@@ -1512,7 +1520,9 @@
   "map_hold": [
    "6:57.45 map hold on 151 m v 19.67",
    "7:02.50 map hold off v 17.74",
-   "7:27.80 map hold on 70 m v 13.19",
+   "7:27.80 green lifts map hold 70 m v 13.19",
+   "7:30.60 map hold on 33 m v 12.24",
+   "7:30.60 green lift off v 12.24",
    "7:30.95 map hold off v 11.84"
   ],
   "stop_cue": [],
@@ -1917,7 +1927,9 @@
   ],
   "guard": [],
   "map_hold": [
-   "3:45.89 map hold on 170 m v 20.89",
+   "3:45.89 green lifts map hold 170 m v 20.89",
+   "3:46.79 map hold on 151 m v 20.87",
+   "3:46.79 green lift off v 20.87",
    "3:52.39 map hold off v 15.51"
   ],
   "planner": [
@@ -1977,9 +1989,11 @@
   ],
   "guard": [],
   "map_hold": [
-   "3:10.27 map hold on 41 m v 13.80",
-   "3:10.32 map hold off v 13.77",
-   "3:32.92 map hold on 117 m v 17.21",
+   "3:10.27 green lifts map hold 41 m v 13.80",
+   "3:10.32 green lift off v 13.77",
+   "3:32.92 green lifts map hold 117 m v 17.21",
+   "3:35.77 map hold on 69 m v 16.78",
+   "3:35.77 green lift off v 16.78",
    "3:37.17 map hold off v 16.01"
   ],
   "planner": [
@@ -2014,8 +2028,10 @@
    "3:29.72 a +0.0 e2e v 17.22",
    "3:33.32 a -0.5 e2e v 17.15",
    "3:33.42 a +0.0 e2e v 17.14",
-   "3:33.52 a -0.5 e2e v 17.12",
-   "3:33.72 a +0.0 e2e v 17.09",
+   "3:33.57 a -0.5 e2e v 17.11",
+   "3:33.62 a +0.0 e2e v 17.09",
+   "3:35.27 a +0.5 e2e v 16.86",
+   "3:35.77 a +0.0 e2e v 16.78",
    "3:35.92 a -0.5 e2e v 16.75",
    "3:36.32 a -1.0 e2e v 16.67",
    "3:36.42 a -0.5 e2e v 16.65",
@@ -3250,8 +3266,8 @@
   "follow_alert": [],
   "guard": [],
   "map_hold": [
-   "40:30.78 map hold on 37 m v 10.20",
-   "40:31.88 map hold off v 11.72",
+   "40:30.78 green lifts map hold 37 m v 10.20",
+   "40:31.88 green lift off v 11.72",
    "40:40.73 map hold on 44 m v 10.36",
    "40:43.63 map hold off v 8.75",
    "40:58.38 map hold on 100 m v 15.88",
@@ -3261,6 +3277,10 @@
    "40:59.28 map hold on 86 m v 15.67",
    "40:59.34 map hold off v 15.67",
    "41:00.33 map hold on 94 m v 15.37",
+   "41:02.68 map hold off v 13.41",
+   "41:02.68 green lifts map hold 58 m v 13.41",
+   "41:02.83 map hold on 56 m v 13.22",
+   "41:02.83 green lift off v 13.22",
    "41:03.33 map hold off v 12.41",
    "41:05.88 map hold on 24 m v 7.54",
    "41:05.93 map hold off v 7.42"
@@ -3623,8 +3643,8 @@
    "7:30.10 approach none"
   ],
   "map_hold": [
-   "7:25.15 map hold on 99 m v 15.80",
-   "7:29.00 map hold off v 14.52"
+   "7:25.15 green lifts map hold 99 m v 15.80",
+   "7:29.00 green lift off v 14.52"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -3663,7 +3683,9 @@
    "4:47.70 map hold on 58 m v 18.05",
    "4:47.75 map hold off v 18.06",
    "5:06.10 map hold on 128 m v 18.04",
-   "5:10.00 map hold off v 18.09"
+   "5:06.35 map hold off v 18.09",
+   "5:06.35 green lifts map hold 124 m v 18.09",
+   "5:10.00 green lift off v 18.09"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -3902,6 +3924,8 @@
    "4:40.78 a +0.5 e2e v 0.87",
    "4:41.58 a +1.0 e2e v 1.47",
    "4:43.23 a +1.5 lead0 v 3.12",
+   "4:44.73 a +1.0 e2e v 5.26",
+   "4:45.18 a +1.5 e2e v 5.84",
    "4:46.18 a +1.0 e2e v 7.19",
    "4:47.98 a +0.5 lead0 v 9.24",
    "4:55.18 a +0.0 e2e v 12.16",
@@ -4145,13 +4169,9 @@
    "40:25.68 a +0.5 e2e v 6.78",
    "40:26.93 a +0.0 cruise v 7.58",
    "40:27.88 a +0.5 cruise v 7.57",
-   "40:28.98 a +0.0 e2e v 8.41",
-   "40:29.18 a +0.5 e2e v 8.55",
-   "40:29.23 a +0.0 e2e v 8.58",
-   "40:29.43 a +0.5 e2e v 8.73",
-   "40:32.68 a +0.0 e2e v 12.45",
+   "40:32.74 a +0.0 e2e v 12.48",
    "40:32.88 a +0.5 e2e v 12.60",
-   "40:33.08 a +0.0 e2e v 12.78",
+   "40:33.13 a +0.0 e2e v 12.78",
    "40:34.14 a -0.5 lead1 v 13.16",
    "40:34.19 a +0.0 e2e v 13.17",
    "40:34.63 a -0.5 e2e v 13.35",
@@ -6002,7 +6022,9 @@
   "guard": [],
   "map_hold": [
    "7:50.72 map hold on 51 m v 11.50",
-   "7:52.52 map hold off v 12.31",
+   "7:51.52 map hold off v 11.96",
+   "7:51.52 green lifts map hold 41 m v 11.96",
+   "7:52.52 green lift off v 12.31",
    "7:52.57 map hold on 28 m v 12.29",
    "7:52.62 map hold off v 12.27",
    "8:01.27 map hold on 88 m v 14.85",
@@ -6328,7 +6350,9 @@
    "4:35.14 map hold on 118 m v 23.05",
    "4:36.14 map hold off v 23.52",
    "4:48.89 map hold on 206 m v 22.96",
-   "4:53.64 map hold off v 23.48"
+   "4:53.54 map hold off v 23.48",
+   "4:53.54 green lifts map hold 97 m v 23.48",
+   "4:53.64 green lift off v 23.48"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -6363,7 +6387,9 @@
    "2:30.95 approach none"
   ],
   "map_hold": [
-   "2:22.40 map hold on 127 m v 18.02",
+   "2:22.40 green lifts map hold 127 m v 18.02",
+   "2:22.45 map hold on 126 m v 18.03",
+   "2:22.45 green lift off v 18.03",
    "2:26.90 map hold off v 16.24"
   ],
   "stop_cue": [
@@ -6387,6 +6413,10 @@
   ],
   "map_hold": [
    "3:31.61 map hold on 157 m v 20.07",
+   "3:32.01 map hold off v 20.16",
+   "3:32.01 green lifts map hold 149 m v 20.16",
+   "3:34.81 map hold on 92 m v 19.84",
+   "3:34.81 green lift off v 19.84",
    "3:37.21 map hold off v 16.29"
   ],
   "stop_cue": [],
@@ -6407,7 +6437,9 @@
   ],
   "map_hold": [
    "10:59.12 map hold on 107 m v 16.42",
-   "11:02.67 map hold off v 16.48"
+   "11:01.02 map hold off v 16.52",
+   "11:01.02 green lifts map hold 75 m v 16.52",
+   "11:02.67 green lift off v 16.48"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -6438,7 +6470,9 @@
    "6:17.28 map hold on 122 m v 17.58",
    "6:21.48 map hold off v 16.80",
    "6:33.03 map hold on 85 m v 14.60",
-   "6:35.38 map hold off v 16.38",
+   "6:34.88 map hold off v 16.30",
+   "6:34.88 green lifts map hold 55 m v 16.30",
+   "6:35.38 green lift off v 16.38",
    "6:35.78 map hold on 67 m v 16.49",
    "6:35.83 map hold off v 16.50",
    "6:35.93 map hold on 65 m v 16.56",
@@ -6458,6 +6492,10 @@
    "25:57.37 map hold on 212 m v 23.33",
    "26:01.22 map hold off v 21.53",
    "26:01.27 map hold on 123 m v 21.50",
+   "26:03.22 map hold off v 18.04",
+   "26:03.22 green lifts map hold 84 m v 18.04",
+   "26:05.67 map hold on 44 m v 14.16",
+   "26:05.67 green lift off v 14.16",
    "26:07.12 map hold off v 11.50",
    "26:09.07 map hold on 24 m v 9.49",
    "26:09.92 map hold off v 8.82"
@@ -6494,7 +6532,9 @@
    "1:53.45 map hold on 88 m v 16.55",
    "1:55.75 map hold off v 16.83",
    "2:12.76 map hold on 146 m v 19.33",
-   "2:16.86 map hold off v 19.29"
+   "2:15.86 map hold off v 19.55",
+   "2:15.86 green lifts map hold 84 m v 19.55",
+   "2:16.86 green lift off v 19.29"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -6509,6 +6549,10 @@
   ],
   "map_hold": [
    "3:54.86 map hold on 195 m v 22.35",
+   "3:56.16 map hold off v 21.91",
+   "3:56.16 green lifts map hold 166 m v 21.91",
+   "3:59.91 map hold on 86 m v 20.29",
+   "3:59.91 green lift off v 20.29",
    "4:00.86 map hold off v 19.71"
   ],
   "stop_cue": [],
@@ -6524,7 +6568,9 @@
   ],
   "map_hold": [
    "25:59.29 map hold on 132 m v 18.38",
-   "26:04.19 map hold off v 16.11"
+   "26:00.44 map hold off v 18.39",
+   "26:00.44 green lifts map hold 111 m v 18.39",
+   "26:04.19 green lift off v 16.11"
   ],
   "stop_cue": [],
   "wfg": [],

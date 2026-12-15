@@ -166,12 +166,13 @@ class LongitudinalPlannerSP:
     (a_mpc, s_mpc, st_mpc), (a_cruise, s_cruise, st_cruise), (a_e2e, s_e2e, st_e2e) = candidates
     if reset:
       self.cruise_gain.reset()
-    a_e2e = self.cruise_gain.update(sm, a_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(), self.map_light_ahead())
+    a_e2e = self.cruise_gain.update(sm, a_e2e, curve_offset, v_cruise, self.map_signal_ahead_m(), self.map_light_ahead(),
+                                    self.wait_for_green is not None and self.wait_for_green.green_ahead)
     # after a gas override: the cruise-speed candidate coasts down to the set speed, and the MPC (lead) candidate brakes gently unless the lead is
     # urgent (gas_resume.py); the model candidate (stops, lights) is never eased
     force_decel = sm['controlsState'].forceDecel
     a_cruise = self.gas_resume.update(sm['carState'].gasPressed, v_ego, v_cruise, a_cruise, force_decel)
-    if self.cruise_gain.hold:  # near a mapped light past the comfortable-stop distance: no more speed (cruise_gain.map_hold)
+    if self.cruise_gain.hold:  # near a mapped light (not read green) past the comfortable-stop distance: no more speed (cruise_gain.map_hold)
       a_cruise, a_e2e = min(a_cruise, 0.0), min(a_e2e, 0.0)
     if self.stop_sign_stop.update(v_ego, self.map_stop_sign_ahead_m()):  # crawling at a mapped stop sign, not stopped yet: finish the stop
       a_cruise, a_e2e = min(a_cruise, -STOP_SIGN_DECEL), min(a_e2e, -STOP_SIGN_DECEL)
@@ -277,5 +278,6 @@ class LongitudinalPlannerSP:
       else:
         longitudinalPlanSP.waitForGreen.mapHold = self.cruise_gain.hold
         longitudinalPlanSP.waitForGreen.evenStopAccel = float(self.cruise_gain.even_stop.accel)
+        longitudinalPlanSP.waitForGreen.greenLift = self.cruise_gain.green_lift
 
     pm.send('longitudinalPlanSP', plan_sp_send)
