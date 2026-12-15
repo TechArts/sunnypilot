@@ -341,6 +341,11 @@ class WaitForGreen:
     self.red_ahead = red
     self.red_age = t - self.red_since if red else 0.0
 
+  @property
+  def green_ahead(self) -> bool:
+    """The approach reads the mapped light ahead green this frame (a fresh trafficLightSP): the cruise gain's map gate and hold are off."""
+    return self.yellow_state == TrafficLightState.green
+
   def red_light_ahead_m(self) -> float | None:
     """m to the mapped light ahead's line once the approach has read it red (red_ahead) for RED_CONFIRM_S, from the last update; None
     otherwise."""

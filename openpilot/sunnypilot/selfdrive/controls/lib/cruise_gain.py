@@ -11,10 +11,10 @@ from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import GO_SIDE_DECE
 # planner's e2e candidate is the driving model's own accel, which sits at +0.03 to +0.1
 # m/s^2 below the set speed for 30-40 s (2026-12-04, route de on 3f, set 47: 29 -> 32 mph at 1:12-1:45, 36 -> 40 at 4:38-5:20), so the
 # car crawls toward the set speed; upstream's boost pushed on regardless of a slower car or a light ahead (da 18:10). Hard gates (below 10
-# mph, a curve, a mapped light or stop sign within MAP_GATE_M) leave the model's accel at once; otherwise the e2e candidate blends toward a
-# steady gain to the set speed, min(GAIN_K * (v_cruise - v_ego), the speed's GAIN_MAX) scaled by personality, with a weight that rises over
-# ~1 s and falls at most WEIGHT_FALL_RATE as a radar lead 1 or 2 comes within reach (lead_factor), or the model's accel or its 6 s speed
-# plan start to slow. The cruise and lead candidates still bound it.
+# mph, a curve, a mapped light or stop sign within MAP_GATE_M, a light only while its approach does not read green) leave the model's
+# accel at once; otherwise the e2e candidate blends toward a steady gain to the set speed, min(GAIN_K * (v_cruise - v_ego), the speed's
+# GAIN_MAX) scaled by personality, with a weight that rises over ~1 s and falls at most WEIGHT_FALL_RATE as a radar lead 1 or 2 comes
+# within reach (lead_factor), or the model's accel or its 6 s speed plan start to slow. The cruise and lead candidates still bound it.
 GAIN_K = 0.3  # 1/s: m/s^2 per m/s under the set speed
 GAIN_MAX_BP = [5., 15., 25.]  # m/s
 GAIN_MAX_V = [1.0, 0.8, 0.6]  # m/s^2 at full scale (aggressive)
@@ -36,6 +36,10 @@ GAIN_MIN_SPEED = 4.5  # m/s (10 mph): below it the model alone launches, creeps 
 # hold ends for good once the stop would take more than GO_SIDE_DECEL: a yellow there is driven through anyway (the go side of the
 # dilemma zone), so the model's accel comes back for the last metres (MapHoldExperiment 2026-12-09, 636 logged approaches: the same stop
 # decels and counterfactual-yellow exposure as the hold to the line, the cap on for 39 % less time). A stop sign keeps it to the line.
+# A green read: while the approach reads the mapped light ahead green (WaitForGreen.green_ahead), that light neither gates the gain nor
+# holds (logged as waitForGreen.greenLift when the hold would be on); any other read (none, amber, red, a stale message, wait_for_green
+# off) puts both back from that frame. The go side is tracked through the green, so an amber read once a stop needs more than
+# GO_SIDE_DECEL is driven through. Stop signs ignore the light.
 MAP_HOLD_DECEL = 1.3  # m/s^2: from 127 m at 40 mph (dd 2:25, capping +0.33); 2.0 started at 84 m, after the speed-up; on de 95 s held in 23 min
 MAP_NEW_LIGHT_M = 10.0  # m: the mapped distance growing by this much is the next light, which re-arms the hold
 # even stop (shadow: logged as waitForGreen.evenStopAccel, the plan does not use it): approaching a mapped light, once the model has been
@@ -173,6 +177,7 @@ class CruiseGain:
     self.go_m: float | None = None  # m to the line of the light the car is on the go side of (its hold over), tracked to the line
     self.map_age = 0.0
     self.hold = False  # map_hold this frame (the planner caps the cruise and model candidates)
+    self.green_lift = False  # the hold would be on, but the approach reads the mapped light ahead green
     # off for a light the car was below GAIN_MIN_SPEED for (a queue there pulling away on its green: the hold would stall the launch
     # mid-intersection); on again once that light's line is passed (its distance tracked by dead reckoning through lookups that drop
     # out, however long) or a light MAP_NEW_LIGHT_M further on shows up
@@ -194,7 +199,7 @@ class CruiseGain:
       self.map_m = None if self.map_age > MAP_KEEP_S else self.map_m - v_ego * self.dt
     return self.map_m
 
-  def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None, map_light=False):
+  def update(self, sm, output_a_target_e2e, curve_offset, v_cruise, map_signal_m=None, map_light=False, map_green=False):
     cs, md, rs = sm['carState'], sm['modelV2'], sm['radarState']
     t_follow = get_T_FOLLOW(sm['selfdriveState'].personality)
     map_m = self._held_map(map_signal_m, cs.vEgo)
@@ -206,9 +211,11 @@ class CruiseGain:
       self.go_m = map_m
     else:
       self.go_m = None
-    self.hold = hold and self.go_m is None
+    green = map_green and self.map_light
+    hold = hold and self.go_m is None
+    self.hold, self.green_lift = hold and not green, hold and green
     self.even_stop.update(cs.vEgo, md, rs, map_m, self.map_light, t_follow)
-    if not gain_gate(cs.vEgo, md, curve_offset, map_m):
+    if not gain_gate(cs.vEgo, md, curve_offset, None if green else map_m):
       self.weight.x = 0.0
       return output_a_target_e2e
     fade = gain_fade(md) * min(self._lead(0, rs.leadOne, cs.vEgo, t_follow), self._lead(1, rs.leadTwo, cs.vEgo, t_follow))

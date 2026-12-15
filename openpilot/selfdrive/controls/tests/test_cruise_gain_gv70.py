@@ -24,10 +24,10 @@ def sm(v: float, md, lead=NO_LEAD, personality=P.aggressive, lead2=NO_LEAD):
 
 
 class TestCruiseGain(OpenpilotTestCase):
-  def run_frames(self, boost, s, n, e2e=0.1, v_cruise=21.0, map_m=None, map_light=False):
+  def run_frames(self, boost, s, n, e2e=0.1, v_cruise=21.0, map_m=None, map_light=False, map_green=False):
     out = None
     for _ in range(n):
-      out = boost.update(s, e2e, 0.0, v_cruise, map_m, map_light)
+      out = boost.update(s, e2e, 0.0, v_cruise, map_m, map_light, map_green)
     return out
 
   def test_clear_road_gains_toward_the_set_speed(self):
@@ -199,6 +199,42 @@ class TestCruiseGain(OpenpilotTestCase):
     self.run_frames(b, sm(3.0, model(3.0)), 1, map_m=8.0)  # creeping at the first light
     self.run_frames(b, sm(18.0, model(18.0)), 1, map_m=124.0)  # its line passed, the next one comes straight in
     assert b.hold
+
+  def test_a_green_read_at_the_light_lifts_the_gate_and_hold(self):
+    # 40 mph, 90 m out: a stop would take 1.9 m/s^2, inside the hold (1.3-3.0); the driver: read green, drive as on a clear road
+    v = 17.9
+    b = cg.CruiseGain()
+    out = self.run_frames(b, sm(v, model(v)), 100, map_m=90.0, map_light=True, map_green=True)
+    assert not b.hold and b.green_lift
+    assert out > 0.5  # the gain at 40 mph under a 47 mph set speed
+    b = cg.CruiseGain()  # none, amber, red, a stale message or wait_for_green off: not green
+    assert self.run_frames(b, sm(v, model(v)), 100, map_m=90.0, map_light=True) == 0.1
+    assert b.hold and not b.green_lift
+
+  def test_the_hold_comes_back_once_the_green_is_gone(self):
+    v = 17.9
+    b = cg.CruiseGain()
+    self.run_frames(b, sm(v, model(v)), 50, map_m=100.0, map_light=True, map_green=True)
+    assert not b.hold
+    out = self.run_frames(b, sm(v, model(v)), 1, map_m=99.0, map_light=True)  # amber read at 99 m: a 1.7 m/s^2 stop
+    assert b.hold and not b.green_lift and out == 0.1  # the model's accel at once, capped by the planner
+    self.run_frames(b, sm(v, model(v)), 1, map_m=98.0, map_light=True, map_green=True)
+    assert not b.hold
+
+  def test_an_amber_read_on_the_go_side_after_a_green_is_driven_through(self):
+    v = 17.9
+    b = cg.CruiseGain()
+    for d in (100.0, 80.0, 60.0, 50.0):  # 50 m: a stop would take 3.4 m/s^2, past GO_SIDE_DECEL
+      self.run_frames(b, sm(v, model(v)), 1, map_m=d, map_light=True, map_green=True)
+    self.run_frames(b, sm(v, model(v)), 1, map_m=49.0, map_light=True)
+    assert not b.hold
+
+  def test_a_stop_sign_ignores_the_light(self):
+    v = 17.9
+    for green in (False, True):
+      b = cg.CruiseGain()
+      assert self.run_frames(b, sm(v, model(v)), 100, map_m=90.0, map_light=False, map_green=green) == 0.1
+      assert b.hold and not b.green_lift
 
 
 class TestEvenStop(OpenpilotTestCase):

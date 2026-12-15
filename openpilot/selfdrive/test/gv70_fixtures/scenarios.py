@@ -156,27 +156,30 @@ SCENARIOS: list[dict] = [
    "expect": [_e("yellow", "yellow brake on", absent=True), _e("light", "approach (amber|red)", absent=True)],
    "known_bad": None},
   # green_pass: approaching a mapped light below the limit, the plan doesn't speed up while a yellow would still be a comfortable stop (the
-  # map hold: a stop at the line needs 1.3-3.0 m/s^2, from <= 130 m at 40 mph), and the model's accel comes back once a stop would need more
-  # than 3.0 m/s^2 (the go side: a yellow there is driven through, so speeding up can't lead to braking). Nothing cues at a green. The
-  # "map hold off" times are that 3.0 m/s^2 point from the fixture's speed and mapped distance (MapHoldExperiment 2026-12-09); 4c's hold
-  # instead lasts to the line (off at the crossing: de 1:32.4, de 5:13.2, e0 6:39.9, e0 4:04.9, 101 35:56.6)
+  # map hold: a stop at the line needs 1.3-3.0 m/s^2, from <= 130 m at 40 mph) and the light is not read green; the model's accel comes back
+  # once a stop would need more than 3.0 m/s^2 (the go side: a yellow there is driven through, so speeding up can't lead to braking). A
+  # green read (trafficLightSP.approachState) lifts the hold and the gain gate from that frame ("green lifts map hold"): the "map hold off"
+  # times here are the green read, or the 3.0 m/s^2 point from the fixture's speed and mapped distance (MapHoldExperiment 2026-12-09).
+  # Nothing cues at a green. 4c's hold instead lasts to the line (off at the crossing: de 1:32.4, de 5:13.2, e0 6:39.9, e0 4:04.9, 101 35:56.6)
   {"name": "pass_de_0128", "kind": "green_pass",
-   "truth": [_t("1:25.0", "night, reds ahead, openpilot slows 27 -> 20 mph"), _t("1:31.0", "green"), _t("1:34.0", "drives through")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "1:30.7", 0.5), _e("stop_cue", ".", absent=True),
+   "truth": [_t("1:25.0", "night, reds ahead, openpilot slows 27 -> 20 mph"), _t("1:28.6", "green (clip frame; red at 1:28.0)"),
+             _t("1:34.0", "drives through")],
+   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "green lifts map hold", "1:28.9", 0.5), _e("stop_cue", ".", absent=True),
               _e("red_cue", ".", absent=True)],
    "known_bad": None},
   {"name": "pass_dc_0725", "kind": "green_pass",
    "truth": [_t("7:27.8", "night, green ahead, openpilot 35 mph behind a lead at 28 m"), _t("7:28.0", "driver brakes")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", "map hold on", absent=True), _e("map_hold", "green lifts map hold", "7:25.2", 0.5),
+              _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
    "known_bad": None},
   {"name": "pass_de_0506", "kind": "green_pass",
    "truth": [_t("5:10.0", "night, green ahead, openpilot 40 mph"), _t("5:14.9", "driver brakes past the light")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "5:10.0", 0.5), _e("stop_cue", ".", absent=True),
-              _e("red_cue", ".", absent=True)],
+   "expect": [_e("map_hold", "green lifts map hold", "5:06.4", 0.5), _e("map_hold", "map hold off", "5:06.4", 0.5),
+              _e("stop_cue", ".", absent=True), _e("red_cue", ".", absent=True)],
    "known_bad": None},
   {"name": "yellowgo_e0_0634", "kind": "green_pass",
    "truth": [_t("6:38.6", "green heads visible, 37 mph"), _t("6:40.0", "passes under the green")],
-   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "map hold off", "6:35.4", 0.5), _e("stop_cue", ".", absent=True),
+   "expect": [_e("map_hold", HOLD_LE_130), _e("map_hold", "green lifts map hold", "6:34.9", 0.5), _e("stop_cue", ".", absent=True),
               _e("red_cue", ".", absent=True)],
    "known_bad": None},
   {"name": "yellowgo_e0_0400", "kind": "green_pass",

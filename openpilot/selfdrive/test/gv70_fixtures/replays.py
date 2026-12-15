@@ -328,6 +328,8 @@ class _PlannerLines:
       out.wfg.append(f"{fmt(t)} cross traffic alert {_mph(v)} mph")
     if self._changed("map_hold", boost.hold, False):
       out.map_hold.append(f"{fmt(t)} map hold on {boost.map_m:.0f} m v {v:.2f}" if boost.hold else f"{fmt(t)} map hold off v {v:.2f}")
+    if self._changed("green_lift", boost.green_lift, False):
+      out.map_hold.append(f"{fmt(t)} green lifts map hold {boost.map_m:.0f} m v {v:.2f}" if boost.green_lift else f"{fmt(t)} green lift off v {v:.2f}")
     if self._changed("yellow", yellow, (False, "none")):
       out.yellow.append(f"{fmt(t)} yellow brake on {yellow[1]} {w.map_ahead.ahead_distance:.0f} m accel {w.yellow_accel:.2f} v {v:.2f}" if yellow[0]
                         else f"{fmt(t)} yellow brake off v {v:.2f}")

@@ -23,7 +23,7 @@ class FailingWaitForGreen:
   def __init__(self, stage):
     self.stage = stage
     self.map_ahead = no_map()
-    self.hold = self.mapped_light = self.cross_alert = False
+    self.hold = self.mapped_light = self.cross_alert = self.green_ahead = False
     self.light_state = custom.TrafficLightSP.State.none
 
   def update(self, sm, stop_dist):
@@ -60,11 +60,12 @@ class TestPublishPlanSP(OpenpilotTestCase):
     planner.red_light_alert_helper.red_light_alert = True
     planner.cruise_gain.hold = True
     planner.cruise_gain.even_stop.accel = -0.7
+    planner.cruise_gain.green_lift = True
     pm = FakePubMaster()
     planner.publish_longitudinal_plan_sp(planner_sm(), pm)
     sp = pm.sent['longitudinalPlanSP'].longitudinalPlanSP
     assert sp.e2eAlerts.redLightAlert
-    assert sp.waitForGreen.mapValid and sp.waitForGreen.mapHold
+    assert sp.waitForGreen.mapValid and sp.waitForGreen.mapHold and sp.waitForGreen.greenLift
     assert abs(sp.waitForGreen.evenStopAccel + 0.7) < 1e-6
 
   def test_without_wait_for_green_the_hold_fields_stay_default(self):

@@ -619,6 +619,18 @@ class TestYellow(WaitForGreenCase):
     self.at(80.0, State.amber)
     assert not self.w.yellow_would_brake
 
+  def test_green_ahead_only_for_a_fresh_green_at_a_mapped_light(self):
+    self.at(90.0, State.green)
+    assert self.w.green_ahead
+    for state in (State.none, State.amber, State.red):
+      self.at(90.0, state)
+      assert not self.w.green_ahead, state
+    self.at(90.0, State.green, kind=STOP_SIGN)
+    assert not self.w.green_ahead
+    self.sm.light_valid = False
+    self.at(90.0, State.green)
+    assert not self.w.green_ahead
+
 
 class TestRedAhead(WaitForGreenCase):
   """The red cue's map source (WaitForGreen.red_light_ahead_m): 18 m/s, so an amber counts as red from 90 m out (AMBER_RED_S)."""
