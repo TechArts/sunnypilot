@@ -14,7 +14,8 @@ LANE_CHANGE_START_TIME = 0.5
 # A spent blinker starts no lane change until it goes off. A blinker is spent when it was on below LANE_CHANGE_SPEED_MIN or while the wheel
 # was turned past TURN_STEER_ANGLE_DEG (a turn signal), or once it has given one lane change. Lateral is not active below the blinker-pause
 # speed, so without this the blinker held through a turn read as a fresh one once the car passed 20 mph, and the driver's hand on the wheel
-# as a nudge; a blinker held after a lane change into a turn just above 20 mph did the same. A lane change at 20 mph or more needs a few
+# as a nudge; a blinker held after a lane change into a turn just above 20 mph did the same. A lane change already started keeps lateral
+# below that speed until it is done (blinker_pause_lateral), then this marks the blinker spent. A lane change at 20 mph or more needs a few
 # degrees of wheel (90 deg is a ~28 m radius, about the lateral limit at 20 mph).
 TURN_STEER_ANGLE_DEG = 90.
 

@@ -275,6 +275,9 @@ class WaitForGreen:
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
     self.light_state = sm['trafficLightSP'].state if light_fresh else TrafficLightState.none
+    self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+    # a live red is the guard's evidence; a live or map-confirmed green clears it even with no fresh live read (occluded by a lead at a queue)
+    green_confirmed = self.light_state == TrafficLightState.green or self.green_ahead
     if lead.present and lead.dRel < LEAD_AHEAD_M:
       self.lead_since = t if self.lead_since is None else self.lead_since
     else:
@@ -289,21 +292,21 @@ class WaitForGreen:
     if v < STOPPED_SPEED or v >= ALARM_MAX_SPEED:
       self._alerted = False
     self.cross_alert = (moving_off and v < ALERT_MAX_SPEED and not self._alerted and
+                        not (self.mapped_light and green_confirmed) and
                         self._crossing_now(t, self.last_near_toward_t if at_sign else self.last_toward_t))
     self._alerted = self._alerted or self.cross_alert
     ss_sp = sm['selfdriveStateSP']
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
     self._release_toggle = ss_sp.buttonsReleaseToggle
-    self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume)
-    self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+    self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume, green_confirmed)
 
   def _crossing_now(self, t: float, toward_t: float) -> bool:
     """A crossing toward the path seen within CROSS_WINDOW_S (at toward_t), its track taken with the wheel near straight throughout."""
     return t - toward_t <= CROSS_WINDOW_S and toward_t - CROSS_WINDOW_S > self.turn_t
 
-  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool) -> None:
-    if self.light_state == TrafficLightState.green:
+  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool, green_confirmed: bool) -> None:
+    if green_confirmed:
       self.red_latch, self.green_seen = False, True
     # long off does not release: the hold needs long active anyway, and engaging with SET at the red arms it again
     if self.stopped and (CS.gasPressed or car_ahead or resume):

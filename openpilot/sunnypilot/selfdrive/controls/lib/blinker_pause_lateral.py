@@ -26,8 +26,10 @@ class BlinkerPauseLateral:
     self.min_speed = self.params.get("BlinkerMinLateralControlSpeed", return_default=True)
     self.reengage_delay = self.params.get("BlinkerLateralReengageDelay", return_default=True)
 
-  def update(self, CS: car.CarState, DT_CTRL: float = 0.01) -> bool:
-    if not self.enabled:
+  def update(self, CS: car.CarState, lane_changing: bool = False, DT_CTRL: float = 0.01) -> bool:
+    # a lane change already started is finished first (pausing drops lateral, which ends it mid-change: 137 4:16, a lane change into a
+    # turn pocket that slowed below min_speed); the pause takes over once it is done, if the blinker is still on below min_speed
+    if not self.enabled or lane_changing:
       return False
 
     one_blinker = CS.leftBlinker != CS.rightBlinker

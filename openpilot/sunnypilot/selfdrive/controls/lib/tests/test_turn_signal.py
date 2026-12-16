@@ -1,9 +1,11 @@
+from functools import cache
 from types import SimpleNamespace
 
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper, LaneChangeState, TURN_STEER_ANGLE_DEG
+from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper, LaneChangeState, LANE_CHANGE_TIME_MAX, TURN_STEER_ANGLE_DEG
 from openpilot.sunnypilot.selfdrive.controls.lib.auto_lane_change import AutoLaneChangeMode
+from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import BlinkerPauseLateral
 
 
 def cs(mph, left=False, right=False, angle=0.0, torque=0.0):
@@ -19,15 +21,23 @@ def nudgeless():
   return dh
 
 
-def run(dh, states, lateral_active=True):
+def run(dh, states, lateral_active=True, lane_change_prob=0.0):
   for s in states:
-    dh.update(s, lateral_active(s) if callable(lateral_active) else lateral_active, 0.0)
+    dh.update(s, lateral_active(s, dh) if callable(lateral_active) else lateral_active, lane_change_prob)
   return dh.lane_change_state
 
 
-def below_20_paused(s):
-  # the driver's blinker-pause setting: no lateral below 20 mph with a blinker on
-  return not ((s.leftBlinker or s.rightBlinker) and s.vEgo < 20 * CV.MPH_TO_MS)
+@cache
+def blinker_pause():
+  # the driver's blinker-pause setting: no lateral below 20 mph with a blinker on, re-engage delay 0
+  bpl = BlinkerPauseLateral()
+  bpl.enabled, bpl.is_metric, bpl.min_speed, bpl.reengage_delay = True, False, 20, 0
+  return bpl
+
+
+def below_20_paused(s, dh):
+  # controlsd's lateral: the blinker pause, given the lane-change state modeld last published
+  return not blinker_pause().update(s, dh.lane_change_state == LaneChangeState.laneChangeStarting)
 
 
 class TestTurnSignal(OpenpilotTestCase):
@@ -110,6 +120,28 @@ class TestTurnSignal(OpenpilotTestCase):
     run(dh, [cs(30, right=True)] * 10)
     run(dh, [cs(30, right=True)] * 5, lateral_active=False)
     assert run(dh, [cs(30, right=True)] * 2 + [cs(30, right=True, angle=-3, torque=-250)] * 4) == LaneChangeState.off
+
+  def test_lane_change_slowing_below_20_is_finished(self):
+    # route 137 4:12.9-4:16.2: left lane change into a turn pocket at 28 mph, slowing to 20 mph with the blinker on mid-change: the pause
+    # dropped lateral and the change ended half done. It finishes now; then the pause hands the pocket to the driver, the blinker spent
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(28, left=True)] * 2 + [cs(28, left=True, angle=3, torque=250)] * 2, below_20_paused, 1.0)
+    assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+    assert run(dh, [cs(15, left=True)] * 20, below_20_paused, 1.0) == LaneChangeState.laneChangeStarting
+    assert run(dh, [cs(15, left=True)], below_20_paused, 0.0) == LaneChangeState.off  # the model's change is done
+    assert not below_20_paused(cs(15, left=True), dh)
+    assert run(dh, [cs(15, left=True, angle=3, torque=250)] * 10, below_20_paused, 1.0) == LaneChangeState.off
+
+  def test_lane_change_below_20_ends_at_the_time_limit(self):
+    # a change the model never reports done keeps lateral below 20 mph for at most LANE_CHANGE_TIME_MAX
+    dh = DesireHelper()
+    run(dh, [cs(30)] * 2 + [cs(28, left=True)] * 2 + [cs(28, left=True, angle=3, torque=250)] * 2, below_20_paused, 1.0)
+    frames = 0
+    while dh.lane_change_state == LaneChangeState.laneChangeStarting and frames < 1000:
+      run(dh, [cs(15, left=True)], below_20_paused, 1.0)
+      frames += 1
+    assert frames * 0.05 <= LANE_CHANGE_TIME_MAX + 0.1
+    assert not below_20_paused(cs(15, left=True), dh)
 
   def test_blinker_switched_during_the_change_is_not_spent(self):
     dh = DesireHelper()
