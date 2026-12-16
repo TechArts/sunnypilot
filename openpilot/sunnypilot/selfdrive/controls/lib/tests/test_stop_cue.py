@@ -56,6 +56,14 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
     self.assertFalse(stop_sign_not_slowing(False, False, V, 0.0, False, sign_m=float(hard)))  # map only: the map cue's job
     self.assertFalse(stop_sign_not_slowing(False, True, V, 0.0, True, sign_m=float(hard)))  # braking
 
+  def test_coasting_cues_only_a_hard_stop(self):
+    """Driver 2026-12-16 (13a 4:26-12:07: ten cues at 30-53 m while slowing, each braked for 0.3-2.8 s later): the driver coasting, the
+    camera's mapped sign cues only once braking now needs more than hard_decel_mps2: 144 / (2 * (d - 3)) = 2.57 at 31 m, 2.40 at 33 m."""
+    self.assertFalse(stop_sign_not_slowing(False, True, 17 * CV.MPH_TO_MS, -0.4, False, sign_m=34.0, coasting=True))  # 13a 11:09
+    self.assertTrue(stop_sign_not_slowing(False, True, V, -0.3, False, sign_m=31.0, coasting=True))
+    self.assertFalse(stop_sign_not_slowing(False, True, V, -0.3, False, sign_m=33.0, coasting=True))
+    self.assertTrue(stop_sign_not_slowing(False, True, V, -0.3, False, sign_m=33.0))  # the gas held: as before
+
   def test_openpilot_driving_ignores_the_map(self):
     self.assertTrue(stop_sign_not_slowing(True, True, V, 0.0, False, sign_m=None))
 
@@ -86,8 +94,8 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
 
 class TestUpdateReadsRealSchema(OpenpilotTestCase):
   @staticmethod
-  def sm(sign=True, accel=0.0, long_enabled=True, desired=0.0, should_stop=False, v_ego=V):
-    return {'carState': SimpleNamespace(vEgo=v_ego, aEgo=accel, brakePressed=False),
+  def sm(sign=True, accel=0.0, long_enabled=True, desired=0.0, should_stop=False, v_ego=V, gas=False):
+    return {'carState': SimpleNamespace(vEgo=v_ego, aEgo=accel, brakePressed=False, gasPressed=gas),
             'carControl': SimpleNamespace(enabled=long_enabled),
             'carStateSP': SimpleNamespace(cameraStopSign=sign),
             'modelV2': SimpleNamespace(action=SimpleNamespace(desiredAcceleration=desired, shouldStop=should_stop))}
@@ -170,6 +178,8 @@ class TestMapStopSign(OpenpilotTestCase):
     assert not map_sign_too_fast(20.0, 6.7, 0.0, True)  # the driver brakes
     assert not map_sign_too_fast(20.0, 6.7, -2.0, False)  # already slowing at 0.6 x the need
     assert map_sign_too_fast(20.0, 6.7, -1.0, False)  # lifting off is not enough
+    assert not map_sign_too_fast(20.0, 6.7, -1.0, False, coasting=True)  # the driver coasting: braking now needs 1.3 m/s^2
+    assert map_sign_too_fast(11.0, 6.7, -1.0, False, coasting=True)  # 11 m out: 2.8 m/s^2 braking now
     assert not map_sign_too_fast(20.0, 4.0, 0.0, False)  # under 10 mph: a rolling stop
     assert not map_sign_too_fast(8.0, 6.7, 0.0, False)  # at the line, the lookup about to drop it
     assert not map_sign_too_fast(None, 6.7, 0.0, False)
@@ -191,6 +201,29 @@ class TestMapStopSign(OpenpilotTestCase):
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     self.drive(helper, ev, 6.7, 60.0, 40.0, long_enabled=True, sign=True)  # the camera cue first, far out
     self.drive(helper, ev, 6.7, 40.0, 11.0, long_enabled=True, sign=True)
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
+
+  def test_coasting_waits_for_a_hard_stop(self):
+    # the helper reads the coast from carState: gas off and slowing at 9 m/s (20 mph), braking now needs 2.5 m/s^2 at 19.2 m, so the cue
+    # comes after that plus the hold time (on the gas the same approach cues ~40 m out)
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    d, at = 60.0, None
+    while d > 10.5:
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=9.0, accel=-0.2), ev, False, True, sign_m=d)
+      if helper.stop_sign_alert and at is None:
+        at = d
+      d -= 9.0 * DT_MDL
+    assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert] and at is not None and 10.0 < at < 19.2
+
+  def test_lifting_the_gas_is_not_a_coast_yet(self):
+    # fe 21:30.7: on the gas to 36 mph (16 m/s) until 80 m from the sign, then off it (a -0.1): the first COAST_AFTER_GAS_S is the foot
+    # moving to the brake, so the on-gas line (2.2 m/s^2 after the reaction at 80 m) still cues
+    helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
+    d = 82.0
+    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=0.5, gas=True), ev, False, True, sign_m=d)
+    for _ in range(frames(0.9)):
+      d -= 16.0 * DT_MDL
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=-0.1), ev, False, True, sign_m=d)
     assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
 
   def test_quiet_without_the_red_light_param(self):

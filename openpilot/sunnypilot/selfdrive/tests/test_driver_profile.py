@@ -58,7 +58,7 @@ class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
     p = dp.DEFAULT_PROFILE
     assert (p.wheel_button.long_press, p.wheel_button.hold_s) == ("genesis_mode", 1.0)
     assert p.main_button.long_press == "speed_limit_follow"
-    assert dataclasses.astuple(p.red_light) == (10.0, -0.5, 80.0, 10.0, 0.3, 5.0, 3.0, 6.0, 2.0, 1.3)
+    assert dataclasses.astuple(p.red_light) == (10.0, -0.5, 80.0, 10.0, 0.3, 5.0, 3.0, 2.0, 2.5, 1.3)
     assert dataclasses.astuple(p.stop_cue) == (True, 4.5, 0.5, 5.0, 25.0, -2.5, 0.3, 5.0)
     assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
     assert dataclasses.astuple(p.cues) == (True, True)
