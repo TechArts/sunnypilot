@@ -10,8 +10,8 @@ from openpilot.common.constants import CV
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import RedLightAlertHelper, map_red_late, model_stop_distance, \
-  red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import COAST_AFTER_GAS_S, RedLightAlertHelper, map_red_late, \
+  model_stop_distance, red_ahead_not_slowing
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.red_light
@@ -90,10 +90,20 @@ class TestRedAheadNotSlowing(RedLightTestCase):
   def test_silent_while_easing_in(self):
     # driver 2026-11-25 (a3 9:32.8, a4 5:19.4): cued while already stopping by brake taps or a coast after lifting the gas
     assert not red_ahead_not_slowing(V_CITY, -0.3, False, STOP_FAR, since_brake=CFG.brake_recent_s - 0.5)
-    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s - 2.0)
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=4.0)
 
-  def test_coasting_long_after_the_gas_still_cues(self):
-    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=CFG.gas_lift_s + 1.0)
+  def test_coasting_cues_only_a_hard_stop(self):
+    # driver 2026-12-16 (13b 4:55: coasting at 15 mph, cued 28 m out, a 1.1 m/s^2 stop, braked 1.6 s later): gas off and slowing, however
+    # long ago the gas came off, cues only once a stop braking now needs more than hard_decel_mps2: 144 / 56 = 2.57 at 28 m, 2.40 at 30 m
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=7.0)
+    assert not red_ahead_not_slowing(15 * CV.MPH_TO_MS, -0.05, False, 28.0)
+    assert red_ahead_not_slowing(V_CITY, -0.15, False, 28.0, since_gas=7.0)
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, 30.0, since_gas=7.0)
+
+  def test_the_gas_just_lifted_is_not_a_coast(self):
+    # the first COAST_AFTER_GAS_S off the gas is the foot moving to the brake: the cue as before (not easing in)
+    assert red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=COAST_AFTER_GAS_S - 0.2)
+    assert not red_ahead_not_slowing(V_CITY, -0.15, False, STOP_FAR, since_gas=COAST_AFTER_GAS_S + 0.2)
 
   def test_gas_lift_with_car_not_slowing_still_cues(self):
     # gas just lifted but the car not decelerating (a6 1:21.4 pattern: on the gas toward the light): still cued
@@ -138,6 +148,12 @@ class TestMapRedLate(RedLightTestCase):
     # 1.3 s at 17 m/s (22 m) gone before braking: 79 m needs 2.68 m/s^2 when not slowing, 1.90 when already slowing
     assert map_red_late(V_MAP, 0.0, False, 79.0)
     assert not map_red_late(V_MAP, -0.3, False, 79.0)
+
+  def test_coasting_cues_only_a_hard_stop(self):
+    # the driver coasting: braking now, 17^2 / (2 * (d - 3)) is 2.54 m/s^2 at 60 m (cue), 2.45 at 62 m (silent); 74 m cues only off the coast
+    assert map_red_late(V_MAP, -0.3, False, 60.0, coasting=True)
+    assert not map_red_late(V_MAP, -0.3, False, 62.0, coasting=True)
+    assert not map_red_late(V_MAP, -0.3, False, 74.0, coasting=True)
 
   def test_only_the_late_half(self):
     # 12 m/s, 60 m: 144 / (2 * 41.4) = 1.74 after the reaction, not late; the map source never cues a driver merely not slowing yet
@@ -210,6 +226,14 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
   def test_read_condition_with_no_lead(self, helper):
     assert helper.read_condition(self.sm(SimpleNamespace(present=False, dRel=0.0)))
 
+  def test_coasting_reads_the_gas(self, helper):
+    # 12 m/s toward the model's stop 60 m ahead, slowing a little: silent coasting, cued with the gas held (not easing in)
+    none = SimpleNamespace(present=False, dRel=0.0)
+    coast, gas = self.sm(none), self.sm(none, gas=True)
+    coast['carState'].aEgo = gas['carState'].aEgo = -0.1
+    assert not helper.read_condition(coast) and helper.coasting
+    assert helper.read_condition(gas) and not helper.coasting
+
   def test_blinker_does_not_silence_it(self, helper):
     # a red light in a turn lane, blinker on, not slowing: still cued (driver's request 2026-11-25)
     assert helper.read_condition(self.sm(SimpleNamespace(present=False, dRel=0.0), blinker=True))
@@ -255,7 +279,7 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
     assert len(events.names) == 1
 
   def test_same_light_cues_once_while_coasting(self, helper):
-    # R1 2: cue, then gas released and coasting past CFG.gas_lift_s with the same stop still ahead: one cue, not two
+    # R1 2: cue, then gas released and coasting past the re-arm time with the same stop still ahead: one cue, not two
     events = SimpleNamespace(names=[], add=lambda name: events.names.append(name))
     none = SimpleNamespace(present=False, dRel=0.0)
     for _ in range(FRAMES_HOLD):
@@ -263,7 +287,7 @@ class TestUpdateReadsRealRadarSchema(RedLightTestCase):
     helper.update(self.sm(none, gas=True), events)
     coast = self.sm(none)
     coast['carState'].aEgo = -0.15
-    for _ in range(round((CFG.gas_lift_s + 1.0) / DT_MDL)):
+    for _ in range(FRAMES_REARM + 20):
       helper.update(coast, events)
     assert len(events.names) == 1
 

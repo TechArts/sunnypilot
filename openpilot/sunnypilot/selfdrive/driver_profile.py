@@ -67,8 +67,8 @@ class RedLight:
   hold_s: float = _num(0.3, 0.1, 1.0)
   rearm_clear_s: float = _num(5.0, 1.0, 15.0)
   brake_recent_s: float = _num(3.0, 0.0, 10.0)
-  gas_lift_s: float = _num(6.0, 0.0, 10.0)
   late_decel_mps2: float = _num(2.0, 1.0, 4.0)
+  hard_decel_mps2: float = _num(2.5, 1.5, 4.0)  # the driver coasting: a stop cues once braking now needs more than this (2026-12-16)
   reaction_s: float = _num(1.3, 0.5, 2.5)
 
 

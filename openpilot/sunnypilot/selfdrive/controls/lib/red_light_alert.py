@@ -65,8 +65,21 @@ def model_stop_distance(model_x: Sequence[float], model_v: Sequence[float], v_eg
   return None if lead_present and lead_d_rel < stop_dist + cfg.lead_stop_margin_m else stop_dist
 
 
-# "Already stopping" (most logged cues came while the driver was easing in): a brake press in the last brake_recent_s with no gas since, the
-# gas released in the last gas_lift_s with the car coasting, or openpilot controlling the speed (openpilot longitudinal only: stock SCC does not
+# The driver coasting (driver 2026-12-16: chimes only for danger, not far out while already slowing): openpilot not controlling the speed, the
+# gas off and the car slowing. Then a stop cue waits for a stop that needs more than hard_decel_mps2 braking now (on 12c-13b the driver started
+# braking for a mapped stop sign at a median 19 mph and 24 m, 1.4 m/s^2 then; a stop braking now crossed 2.5 m/s^2 before the driver's own
+# brake in 2 of 21 stops). On the gas, or the car not slowing, the cues are as before. The first COAST_AFTER_GAS_S after the gas comes off is
+# the foot moving to the brake, not a coast (fe 21:30.7: on the gas to 36 mph until 80 m from a stop sign, then braking at -4 m/s^2).
+COAST_AFTER_GAS_S = 1.0
+
+
+def driver_coasting(a_ego: float, since_gas: float, long_active: bool) -> bool:
+  """since_gas: s since the last frame with the gas pressed (0 while pressed)."""
+  return not long_active and since_gas > COAST_AFTER_GAS_S and a_ego < 0.0
+
+
+# "Already stopping" (most logged cues came while the driver was easing in): the driver coasting (driver_coasting: only a hard stop cues), a
+# brake press in the last brake_recent_s with no gas since, or openpilot controlling the speed (openpilot longitudinal only: stock SCC does not
 # stop for lights) silence the cue, unless stopping at the model's stop point, after reaction_s at the current speed when not slowing (a_ego >=
 # 0), needs more than late_decel_mps2 = v^2 / (2 * stop distance left after the reaction) (then the cue fires as before).
 def red_ahead_not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, stop_dist: float | None, since_brake: float = 1e3,
@@ -75,19 +88,23 @@ def red_ahead_not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, stop_
   the last frame with the brake / gas pressed (0 while pressed); long_active: openpilot controls the speed (its planner brakes for the stop)."""
   if stop_dist is None or not _not_slowing(v_ego, a_ego, brake_pressed, cfg):
     return False
-  if _late(v_ego, a_ego, stop_dist, 0.0, cfg):  # the model's stop point is where the car stops: no line margin
+  # the model's stop point is where the car stops: no line margin
+  if driver_coasting(a_ego, since_gas, long_active):
+    return _hard(v_ego, stop_dist, 0.0, cfg)
+  if _late(v_ego, a_ego, stop_dist, 0.0, cfg):
     return True
-  easing_in = since_brake < min(since_gas, cfg.brake_recent_s) or (0.0 < since_gas < cfg.gas_lift_s and a_ego < 0.0)
-  return not (long_active or easing_in)
+  return not (long_active or since_brake < min(since_gas, cfg.brake_recent_s))
 
 
 # The map source, for a red the model has no stop point for yet (sun glare, range): traffic_lightd reads red at the mapped light ahead
 # (wait_for_green.WaitForGreen.red_ahead), and a stop at its mapped line is already late as above. Only the late half: the line is the map's,
 # and the camera's red alone is no reason to cue a driver who is easing in or whom openpilot drives.
-def map_red_late(v_ego: float, a_ego: float, brake_pressed: bool, light_m: float | None, cfg: RedLight = DEFAULT_PROFILE.red_light) -> bool:
-  """light_m: m to the mapped light's line while it reads red, None otherwise."""
-  return (light_m is not None and light_m <= cfg.stop_dist_max_m and _not_slowing(v_ego, a_ego, brake_pressed, cfg) and
-          _late(v_ego, a_ego, light_m, LINE_MARGIN_M, cfg))
+def map_red_late(v_ego: float, a_ego: float, brake_pressed: bool, light_m: float | None, cfg: RedLight = DEFAULT_PROFILE.red_light,
+                 coasting: bool = False) -> bool:
+  """light_m: m to the mapped light's line while it reads red, None otherwise. coasting: driver_coasting."""
+  if light_m is None or light_m > cfg.stop_dist_max_m or not _not_slowing(v_ego, a_ego, brake_pressed, cfg):
+    return False
+  return _hard(v_ego, light_m, LINE_MARGIN_M, cfg) if coasting else _late(v_ego, a_ego, light_m, LINE_MARGIN_M, cfg)
 
 
 def _not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, cfg: RedLight) -> bool:
@@ -96,6 +113,10 @@ def _not_slowing(v_ego: float, a_ego: float, brake_pressed: bool, cfg: RedLight)
 
 def _late(v_ego: float, a_ego: float, stop_dist: float, margin: float, cfg: RedLight) -> bool:
   return stop_decel(v_ego, stop_dist, cfg.reaction_s if a_ego >= 0.0 else 0.0, margin=margin) > cfg.late_decel_mps2
+
+
+def _hard(v_ego: float, stop_dist: float, margin: float, cfg: RedLight) -> bool:
+  return stop_decel(v_ego, stop_dist, 0.0, margin=margin) > cfg.hard_decel_mps2
 
 
 class RedLightAlertHelper:
@@ -111,6 +132,7 @@ class RedLightAlertHelper:
     self.since_brake = 1e3  # s
     self.since_gas = 1e3  # s
     self.stop_dist: float | None = None  # m, the model's stop no lead explains (also the wait-for-green map lookup's stop point)
+    self.coasting = False  # driver_coasting this frame
 
   @property
   def stop_ahead(self) -> bool:
@@ -139,6 +161,7 @@ class RedLightAlertHelper:
 
     self.stop_dist = model_stop_distance(model.position.x, model.velocity.x, CS.vEgo, lead.present, lead.dRel, self.cfg)
     long_active = self.openpilot_longitudinal and op_long_active(sm['carControl'])
+    self.coasting = driver_coasting(CS.aEgo, self.since_gas, long_active)
     return red_ahead_not_slowing(CS.vEgo, CS.aEgo, CS.brakePressed, self.stop_dist, self.since_brake, self.since_gas, long_active, self.cfg)
 
   def stop_at_sign(self, stop_sign_m: float | None) -> bool:
@@ -153,7 +176,7 @@ class RedLightAlertHelper:
 
     CS = sm['carState']
     model = self.read_condition(sm) and not self.stop_at_sign(stop_sign_m)  # every frame: its brake / gas timers
-    condition = model or (not self.stop_ahead and map_red_late(CS.vEgo, CS.aEgo, CS.brakePressed, red_light_m, self.cfg))
+    condition = model or (not self.stop_ahead and map_red_late(CS.vEgo, CS.aEgo, CS.brakePressed, red_light_m, self.cfg, self.coasting))
     self.red_light_alert = self.step(condition, CS.vEgo, self.stop_ahead or red_light_m is not None)
     if self.red_light_alert:
       events_sp.add(custom.OnroadEventSP.EventName.redLightAlert)
