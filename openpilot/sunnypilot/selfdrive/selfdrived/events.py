@@ -73,6 +73,27 @@ def speed_limit_pre_active_alert(CP: car.CarParams, CS: car.CarState, sm: messag
     Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleLow, .1)
 
 
+def speed_limit_follow_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # the follow's own offset (carStateSP, displayed unit), not the set speed: the planner raises the event up to 50 ms late, when carState can
+  # already show cruise off (vCruiseCluster 255 km/h would read "+118 mph")
+  limit = round(sm['longitudinalPlanSP'].speedLimit.resolver.speedLimitLast * (CV.MS_TO_KPH if metric else CV.MS_TO_MPH))
+  unit = "km/h" if metric else "mph"
+  offset = round(sm['carStateSP'].speedLimitFollowOffset)
+  text = f"Following the speed limit {offset:+d} {unit}" if limit > 0 else "Following the speed limit (none known yet)"
+  return Alert(text, "", AlertStatus.normal, AlertSize.small, Priority.LOW, VisualAlert.none, AudibleAlertSP.promptSingleHigh, 3.)
+
+
+# m/s: at a stop the camera dropped MAIN up to 5 times in a row; the next press while moving was accepted
+MAIN_RETRY_MOVING_SPEED = 1.0
+
+
+def main_not_accepted_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # held by MainNotAccepted (up to 3 s, ended by cruise main coming on or a newer press): one prompt sound when it starts
+  retry = "press MAIN again once moving" if CS.vEgo < MAIN_RETRY_MOVING_SPEED else "press MAIN again"
+  return Alert("MAIN not accepted", f"Cruise stayed off: {retry}", AlertStatus.userPrompt, AlertSize.mid, Priority.MID, VisualAlert.none,
+               AudibleAlert.prompt, .2)
+
+
 class EventsSP(EventsBase):
   def __init__(self):
     super().__init__()
@@ -239,6 +260,79 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "",
       AlertStatus.normal, AlertSize.none,
       Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.redLightAlert: {
+    ET.PERMANENT: Alert(
+      "Red light ahead",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.waitForGreenHold: {
+    ET.PERMANENT: Alert(
+      "Waiting for green",
+      "RES+ or gas to go",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventNameSP.waitForGreenPrompt: {
+    ET.PERMANENT: Alert(
+      "Still waiting for green",
+      "RES+ or gas to go",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  # moving off into cross traffic: warning.wav repeated for the alert's 2 s, played in quiet mode too
+  EventNameSP.crossTrafficAlert: {
+    ET.PERMANENT: Alert(
+      "Cross traffic",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.MID, VisualAlert.none, AudibleAlert.promptRepeat, 2.),
+  },
+
+  EventNameSP.crossTrafficHold: {
+    ET.PERMANENT: Alert(
+      "Waiting for cross traffic",
+      "RES+ or gas to go",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.none, .2),
+  },
+
+  EventNameSP.mainNotAccepted: {
+    ET.PERMANENT: main_not_accepted_alert,
+  },
+
+  EventNameSP.stopSignAlert: {
+    ET.PERMANENT: Alert(
+      "Stop sign ahead",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.overSpeedAlert: {
+    ET.PERMANENT: Alert(
+      "Over speed limit",
+      "",
+      AlertStatus.userPrompt, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
+  EventNameSP.brakeNowAlert: {
+    ET.PERMANENT: Alert(
+      "BRAKE!",
+      "Stop ahead",
+      AlertStatus.critical, AlertSize.full,
+      Priority.HIGHEST, VisualAlert.none, log.SelfdriveState.AudibleAlert.warningImmediateUser, 2.),  # dm_critical.wav, pre-split warningImmediate
+  },
+
+  EventNameSP.speedLimitFollowActive: {
+    ET.WARNING: speed_limit_follow_alert,
   },
 
   EventNameSP.laneChangeRoadEdge: {

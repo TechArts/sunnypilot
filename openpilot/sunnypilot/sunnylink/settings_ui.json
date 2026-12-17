@@ -864,6 +864,10 @@
                     {
                       "value": 4,
                       "label": "Combined"
+                    },
+                    {
+                      "value": 5,
+                      "label": "Vote"
                     }
                   ]
                 },
@@ -905,6 +909,19 @@
                       "value": 0
                     }
                   ]
+                },
+                {
+                  "key": "SpeedLimitOverSpeedAlert",
+                  "widget": "option",
+                  "title": "Over Speed Chime",
+                  "description": "Chimes above the speed limit plus this margin, with or without cruise control. On freeways a profile freeway margin replaces it. 0 = off.",
+                  "min": 0,
+                  "max": 15,
+                  "step": 5,
+                  "unit": {
+                    "metric": "km/h",
+                    "imperial": "mph"
+                  }
                 }
               ]
             }
@@ -1518,6 +1535,12 @@
               "widget": "toggle",
               "title": "Green Traffic Light Alert (Beta)",
               "description": "A chime and on-screen alert will play when the traffic light you are waiting for turns green and you have no vehicle in front of you. On-screen visual alert is only available on comma 3X. Note: This chime is only designed as a notification. It is the driver's responsibility to observe their environment and make decisions accordingly."
+            },
+            {
+              "key": "RedLightAlert",
+              "widget": "toggle",
+              "title": "Red Traffic Light Alert (Beta)",
+              "description": "A chime and on-screen alert (and a cluster alert plus steering wheel vibration on supported cars) will play when the driving model plans a stop ahead while you are driving at speed and not slowing down. Note: This alert is only designed as a notification. It is the driver's responsibility to observe their environment and make decisions accordingly."
             },
             {
               "key": "LeadDepartAlert",
@@ -2203,6 +2226,113 @@
               "type": "capability",
               "field": "has_longitudinal_control",
               "equals": true
+            }
+          ]
+        },
+        {
+          "key": "HyundaiSteerFeel",
+          "widget": "multiple_button",
+          "title": "Steer Feel (GV70, experimental)",
+          "description": "How much openpilot's steering yields when you push the wheel on the 2026 GV70. Generic is the default; Halfway and Stock apply above 6 m/s; Stock (all speeds) also applies when slow.",
+          "options": [
+            {
+              "value": 0,
+              "label": "Generic"
+            },
+            {
+              "value": 1,
+              "label": "Halfway"
+            },
+            {
+              "value": 2,
+              "label": "Stock"
+            },
+            {
+              "value": 3,
+              "label": "Stock (all speeds)"
+            }
+          ],
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "HyundaiCurveHold",
+          "widget": "multiple_button",
+          "title": "Curve Hold (GV70, experimental)",
+          "description": "In a curve, pushing the wheel along the turn no longer pauses steering, only pulling against it does, and the steering gain keeps a floor so openpilot holds the curve. Needs Takeover Torque above 0; the gain floor also needs Steer Feel Halfway or Stock. Off keeps the current behavior.",
+          "options": [
+            {
+              "value": 0,
+              "label": "Off"
+            },
+            {
+              "value": 1,
+              "label": "On"
+            }
+          ],
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "HyundaiTakeoverTorque",
+          "widget": "option",
+          "title": "Takeover Torque (GV70)",
+          "description": "Steering pauses (no resistance, grey icon) when you pull the wheel with at least this torque. 0 turns the takeover pause off. Default 0.",
+          "min": 0,
+          "max": 500,
+          "step": 10,
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "HyundaiTakeoverReleaseTorque",
+          "widget": "option",
+          "title": "Takeover Release Torque (GV70)",
+          "description": "Steering resumes once your torque on the wheel stays below this value for the hold time. Default 100.",
+          "min": 0,
+          "max": 500,
+          "step": 10,
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "HyundaiTakeoverHold",
+          "widget": "option",
+          "title": "Takeover Hold (GV70)",
+          "description": "How long the wheel must stay below the release torque before steering resumes after you took over. Default 500.",
+          "min": 0,
+          "max": 2000,
+          "step": 50,
+          "unit": "ms",
+          "enablement": [
+            {
+              "type": "offroad_only"
+            }
+          ]
+        },
+        {
+          "key": "HyundaiResumeAngleRate",
+          "widget": "option",
+          "title": "Resume Angle Rate (GV70)",
+          "description": "Maximum steering angle step per frame while steering resumes after a takeover, in tenths of a degree. Default 10 (1.0 deg per frame). At most 22, the steering's own limit of 2.2 deg per frame.",
+          "min": 1,
+          "max": 22,
+          "step": 1,
+          "enablement": [
+            {
+              "type": "offroad_only"
             }
           ]
         }

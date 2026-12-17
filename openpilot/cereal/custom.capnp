@@ -206,6 +206,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   aTarget @5 :Float32;
   events @6 :List(OnroadEventSP.Event);
   e2eAlerts @7 :E2eAlerts;
+  waitForGreen @8 :WaitForGreen;  # GV70 fork: the map lookup and the start-on-red guard (holdActive acts), plus logged-only fields
 
   deprecated :group {
     dec @0 :DynamicExperimentalControlDEPRECATED;
@@ -275,6 +276,7 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
       speedLimitFinalLast @6 :Float32;
       speedLimitValid @7 :Bool;
       speedLimitLastValid @8 :Bool;
+      schoolZoneDEPRECATED @9 :Bool;
     }
 
     struct Assist {
@@ -311,6 +313,31 @@ struct LongitudinalPlanSP @0xf35cc4560bbf6ec2 {
   struct E2eAlerts {
     greenLightAlert @0 :Bool;
     leadDepartAlert @1 :Bool;
+    redLightAlert @2 :Bool;
+  }
+
+  struct WaitForGreen {
+    mapValid @0 :Bool;
+    mapAheadKind @1 :Int8;  # -1 none, 0 light, 1 stop sign, 2 light at a crossing (map_signals)
+    mapAheadDistance @2 :Float32;  # m to the stop line
+    mapNearStopKind @3 :Int8;  # mapped node near the model's stop point, as above
+    mappedLight @4 :Bool;  # this stop is at a mapped light
+    lightState @5 :TrafficLightSP.State;
+    crossingAge @6 :Float32;  # s since the radar last saw a car crossing ahead
+    wouldHoldDEPRECATED @7 :Bool;
+    wouldAlarm @8 :Bool;
+    active @9 :Bool;  # false: off (plannerd without it, or an error this drive): no map lookup (cruise gain ungated near lights), no guard; fields default
+    yellowState @10 :TrafficLightSP.State;  # the approach window's colour (trafficLightSP.approachState) at a mapped light ahead
+    yellowWouldBrake @11 :Bool;  # amber or red ahead and a stop at the mapped line needs at most YELLOW_MAX_DECEL
+    yellowAccel @12 :Float32;  # m/s^2, the stop it would ask (0 when it would not)
+    mapHold @13 :Bool;  # active: no acceleration near a mapped light (cruise_gain.map_hold)
+    guardHold @14 :Bool;  # the start-on-red guard would hold this frame (logged with DriverProfile wait_for_green.hold off too)
+    holdActive @15 :Bool;  # it holds: the plan is a stop with no positive accel
+    redLatch @16 :Bool;  # traffic_lightd read red at this stop and no green since
+    holdReleased @17 :Bool;  # gas, RES+, a car ahead or openpilot long off released this stop's hold until the car next moves
+    evenStopAccel @18 :Float32;  # shadow: m/s^2 a steady stop to the mapped light's line would ask (cruise_gain.EvenStop), 0 when off
+    signHold @19 :Bool;  # a car crossing ahead at the mapped stop sign the car stopped at: the plan holds the stop (openpilot long; logged with the hold off too)
+    greenLift @20 :Bool;  # the approach reads the mapped light ahead green while the map hold would be on: no gate, no hold (cruise_gain)
   }
 }
 
@@ -360,6 +387,17 @@ struct OnroadEventSP @0xda96579883444c35 {
     e2eChime @23;
     laneChangeRoadEdge @24;
     bigModelReady @25;
+    redLightAlert @26;
+    stopSignAlert @27;
+    brakeNowAlert @28;
+    overSpeedAlert @29;
+    speedLimitFollowActive @30;
+    speedLimitSchoolZoneDEPRECATED @31;
+    waitForGreenHold @32;
+    waitForGreenPrompt @33;
+    mainNotAccepted @34;  # a MAIN press with cruise main off that the camera dropped (selfdrived MainNotAccepted)
+    crossTrafficAlert @35;  # moving off or creeping with a car crossing toward the path (WaitForGreen.cross_alert)
+    crossTrafficHold @36;  # stopped at a mapped stop sign while a car crosses: the plan holds the stop (WaitForGreen.sign_hold)
   }
 }
 
@@ -369,6 +407,10 @@ struct CarParamsSP @0x80ae746ee2596b11 {
   pcmCruiseSpeed @3 :Bool;
   intelligentCruiseButtonManagementAvailable @4 :Bool;
   enableGasInterceptor @5 :Bool;
+  hyundaiTakeoverTorque @6 :UInt16;  # GV70 steering takeover filter, 0 = off
+  hyundaiTakeoverReleaseTorque @7 :UInt16;
+  hyundaiTakeoverHoldMs @8 :UInt16;
+  hyundaiResumeAngleRateX10 @9 :UInt16;  # deg per frame x 10
 
   neuralNetworkLateralControl @2 :NeuralNetworkLateralControl;
 
@@ -389,6 +431,13 @@ struct CarControlSP @0xa5cd762cd951a455 {
   leadOne @2 :LeadData;
   leadTwo @3 :LeadData;
   intelligentCruiseButtonManagement @4 :IntelligentCruiseButtonManagement;
+  clusterAlert @5 :ClusterAlert;  # one-shot red/green-light cue for the car's instrument cluster
+
+  enum ClusterAlert {
+    none @0;
+    red @1;
+    green @2;
+  }
 
   struct Param {
     key @0 :Text;
@@ -453,6 +502,25 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 
 struct CarStateSP @0xb86e6369214c01c8 {
   speedLimit @0 :Float32;
+  cameraStopSign @1 :Bool;  # Hyundai CAN-FD CCNC camera flags a stop sign ahead (CCNC_0x162 SIGNS == 8)
+  navSpeedLimit @2 :Float32;  # Hyundai CAN-FD CCNC car navigation speed limit (HU_Navi_ISLW_PE), m/s, 0 = none
+  customButton @3 :Bool;  # Hyundai CAN-FD CCNC programmable steering-wheel button held (SWRC_01 Audio_CustomSw3Sta), false when SWRC_01 is stale
+  speedLimitSchoolSign @4 :Bool;  # Hyundai CAN-FD CCNC camera saw a "School Crossing" sign (FR_CMR_02_100ms ISLA_AddtnlSign == 1)
+  # set by card (openpilot/sunnypilot/selfdrive/car/speed_limit_follow.py), not by the car interface
+  speedLimitFollow @5 :Bool;  # openpilot cruise follows the speed limit (engaged with a long MAIN press)
+  speedLimitFollowOffset @6 :Float32;  # the offset over the limit in use, mph or km/h as displayed
+  speedLimitSchoolPendingDEPRECATED @7 :Bool;
+  mainCruiseLong @8 :Bool;  # Hyundai CAN-FD CCNC: the car's long-MAIN bit held (CRUISE_BUTTONS NORMAL_CRUISE_MAIN_BTN); a short MAIN is ADAPTIVE_CRUISE_MAIN_BTN
+  speedLimitFollowClass @9 :SpeedLimitFollowClass;  # card: the class of the follow's last known limit this session (its offset), none before one
+  speedLimitFollowFeedback @10 :UInt8;  # card: +1 (wrapping) for each RES+/SET- the low-limit offset's range dropped: the follow alert plays again
+
+  enum SpeedLimitFollowClass {
+    none @0;  # not following, or no limit known yet this session
+    street @1;
+    low @2;  # at or below DriverProfile.speed_limit.low_limit_max_mph (km/h display: 50): the low-limit offset
+    freeway @3;  # at or above speed_limit.freeway_min_mph (km/h display: 90)
+    schoolDEPRECATED @4;
+  }
 }
 
 struct LiveMapDataSP @0xf416ec09499d9d19 {
@@ -519,5 +587,26 @@ struct CustomReserved17 @0xa30662f84033036c {
 struct CustomReserved18 @0xc86a3d38d13eb3ef {
 }
 
-struct CustomReserved19 @0xa4f1eb3323f5f582 {
+# GV70 fork: traffic light colour at a stop from the road camera (traffic_lightd); takes the last reserved slot
+struct TrafficLightSP @0xa4f1eb3323f5f582 {
+  state @0 :State;
+  redHeads @1 :UInt8;  # red heads found at the start of the stop
+  redBlobs @2 :UInt16;  # in this frame
+  greenBlobs @3 :UInt16;
+  frameId @4 :UInt32;
+  processingTime @5 :Float32;  # s
+  approachState @6 :State;  # approaching a mapped light: the colour in the window around the signal (none, green, amber, red)
+  approachDistance @7 :Float32;  # m to the mapped stop line, -1 when not approaching
+  windowRed @8 :UInt8;  # lamp-sized blobs in the window this frame
+  windowAmber @9 :UInt8;
+  windowGreen @10 :UInt8;
+
+  enum State {
+    none @0;  # moving, or no frame
+    collecting @1;  # the first 2 s of a stop
+    noRed @2;  # no red head at this stop
+    red @3;
+    green @4;
+    amber @5;  # approach only
+  }
 }
