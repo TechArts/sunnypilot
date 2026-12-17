@@ -12,6 +12,11 @@
     "text": "Connect to the internet. sunnypilot won't automatically start until it connects to the internet to check for updates.",
     "severity": 1
   },
+  "Offroad_DriverProfileInvalid": {
+    "text": "Driver profile: settings ignored or clamped, defaults used for them (%1). Fix the profile and apply it again.",
+    "severity": 0,
+    "_comment": "Set extra field to the number of problems and their list."
+  },
   "Offroad_UpdateFailed": {
     "text": "Update failed. Ensure the software is correctly installed. Uninstall and re-install if this error persists, or reflash the device at flash.comma.ai.",
     "severity": 1
