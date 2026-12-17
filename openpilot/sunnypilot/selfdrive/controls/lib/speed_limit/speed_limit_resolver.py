@@ -13,12 +13,26 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot import PARAMS_UPDATE_PERIOD, get_sanitize_int_param
-from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE, LIMIT_ADAPT_ACC
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import LIMIT_MAX_MAP_DATA_AGE
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Policy, OffsetType
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import SpeedLimitVote
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit
 
 SpeedLimitSource = custom.LongitudinalPlanSP.SpeedLimit.Source
 
 ALL_SOURCES = tuple(SpeedLimitSource.schema.enumerants.values())
+
+
+def vote_inputs(map_data, map_age: float, map_elapsed: float, v_ego: float) -> tuple[float, float, float]:
+  """OSM's current limit, its limit ahead and the distance to that start now (m/s, m/s, m; 0 = none) as the vote takes them: only map data at
+  most LIMIT_MAX_MAP_DATA_AGE old (map_age: the older of the GPS and map messages), the limit ahead also on a road OSM has no limit for; mapd
+  measured the distance map_elapsed s ago from where the car was then."""
+  if map_age > LIMIT_MAX_MAP_DATA_AGE:
+    return 0., 0., 0.
+  osm = map_data.speedLimit if map_data.speedLimitValid else 0.
+  if map_data.speedLimitAheadValid and map_data.speedLimitAheadDistance > 0.:
+    return osm, map_data.speedLimitAhead, max(0., map_data.speedLimitAheadDistance - v_ego * map_elapsed)
+  return osm, 0., 0.
 
 
 class SpeedLimitResolver:
@@ -33,7 +47,7 @@ class SpeedLimitResolver:
   source: custom.LongitudinalPlanSP.SpeedLimit.Source
   speed_limit_offset: float
 
-  def __init__(self):
+  def __init__(self, cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
     self.params = Params()
     self.frame = -1
 
@@ -69,10 +83,13 @@ class SpeedLimitResolver:
     self.offset_value = self.params.get("SpeedLimitValueOffset", return_default=True)
 
     self.speed_limit = 0.
+    self.distance = 0.
+    self.speed_limit_in_force = 0.  # the limit that applies now (the over-speed alert's), read on the planner's first cycle before update()
     self.speed_limit_last = 0.
     self.speed_limit_final = 0.
     self.speed_limit_final_last = 0.
     self.speed_limit_offset = 0.
+    self._vote = SpeedLimitVote(DT_MDL, cfg)
 
   def update_speed_limit_states(self) -> None:
     self.speed_limit_final = self.speed_limit + self.speed_limit_offset
@@ -113,43 +130,30 @@ class SpeedLimitResolver:
   def _get_from_car_state(self, sm: messaging.SubMaster) -> None:
     self._reset_limit_sources(SpeedLimitSource.car)
     self.limit_solutions[SpeedLimitSource.car] = sm['carStateSP'].speedLimit
-    self.distance_solutions[SpeedLimitSource.car] = 0.
 
   def _get_from_map_data(self, sm: messaging.SubMaster) -> None:
     self._reset_limit_sources(SpeedLimitSource.map)
     self._process_map_data(sm)
 
+    # the car's navigation limit stands in for the map only when the map has no valid limit (OSM wins when valid)
+    # (only while carStateSP is alive: a frozen producer must not keep a stale limit)
+    nav_speed_limit = sm['carStateSP'].navSpeedLimit if sm.alive['carStateSP'] else 0.
+    if self.limit_solutions[SpeedLimitSource.map] <= 0. and nav_speed_limit > 0.:
+      self.limit_solutions[SpeedLimitSource.map] = nav_speed_limit
+
+  def _map_data_age(self, sm: messaging.SubMaster) -> float:
+    """Seconds since the planner received the older of the last GPS and map messages, on the planner's own clock (SubMaster.recv_time):
+    the GPS message's own timestamp is wall time, not comparable to time.monotonic()."""
+    now = time.monotonic()
+    return max(now - sm.recv_time[self._gps_location_service], now - sm.recv_time['liveMapDataSP'])
+
   def _process_map_data(self, sm: messaging.SubMaster) -> None:
-    gps_data = sm[self._gps_location_service]
+    """Policies 0-4: OSM's current limit, distance 0 (upstream's anticipation of the limit ahead re-decided from the current speed every
+    frame and flipped back to the current limit as the car slowed)."""
     map_data = sm['liveMapDataSP']
-
-    gps_fix_age = time.monotonic() - gps_data.unixTimestampMillis * 1e-3
-    if gps_fix_age > LIMIT_MAX_MAP_DATA_AGE:
+    if self._map_data_age(sm) > LIMIT_MAX_MAP_DATA_AGE:
       return
-
-    speed_limit = map_data.speedLimit if map_data.speedLimitValid else 0.
-    next_speed_limit = map_data.speedLimitAhead if map_data.speedLimitAheadValid else 0.
-
-    self._calculate_map_data_limits(sm, speed_limit, next_speed_limit)
-
-  def _calculate_map_data_limits(self, sm: messaging.SubMaster, speed_limit: float, next_speed_limit: float) -> None:
-    gps_data = sm[self._gps_location_service]
-    map_data = sm['liveMapDataSP']
-
-    distance_since_fix = self.v_ego * (time.monotonic() - gps_data.unixTimestampMillis * 1e-3)
-    distance_to_speed_limit_ahead = max(0., map_data.speedLimitAheadDistance - distance_since_fix)
-
-    self.limit_solutions[SpeedLimitSource.map] = speed_limit
-    self.distance_solutions[SpeedLimitSource.map] = 0.
-
-    # FIXME-SP: this is not working as expected
-    if 0. < next_speed_limit < self.v_ego:
-      adapt_time = (next_speed_limit - self.v_ego) / LIMIT_ADAPT_ACC
-      adapt_distance = self.v_ego * adapt_time + 0.5 * LIMIT_ADAPT_ACC * adapt_time ** 2
-
-      if distance_to_speed_limit_ahead <= adapt_distance:
-        self.limit_solutions[SpeedLimitSource.map] = next_speed_limit
-        self.distance_solutions[SpeedLimitSource.map] = distance_to_speed_limit_ahead
+    self.limit_solutions[SpeedLimitSource.map] = map_data.speedLimit if map_data.speedLimitValid else 0.
 
   def _get_source_solution_according_to_policy(self) -> custom.LongitudinalPlanSP.SpeedLimit.Source:
     sources_for_policy = self._policy_to_sources_map[Policy(self.policy)]
@@ -167,14 +171,36 @@ class SpeedLimitResolver:
 
     return SpeedLimitSource.none
 
+  def _resolve_by_vote(self, sm: messaging.SubMaster) -> tuple[float, float, custom.LongitudinalPlanSP.SpeedLimit.Source]:
+    """Policy vote: the car's dash value, its nav value and OSM's current limit (without the nav stand-in or the upstream anticipation)
+    plus OSM's limit ahead and road name, see speed_limit/vote.py. The distance is the one to a lower limit ahead the vote took early, else 0."""
+    map_data = sm['liveMapDataSP']
+    elapsed = time.monotonic() - sm.recv_time['liveMapDataSP']
+    map_age = self._map_data_age(sm)
+    osm, ahead, ahead_dist = vote_inputs(map_data, map_age, elapsed, self.v_ego)
+    road = map_data.roadName if map_age <= LIMIT_MAX_MAP_DATA_AGE else ""
+    car_sp = sm['carStateSP']
+    alive = sm.alive['carStateSP']
+    dash = car_sp.speedLimit if alive else 0.
+    nav = car_sp.navSpeedLimit if alive else 0.
+    result = self._vote.update(dash, nav, osm, alive and car_sp.speedLimitSchoolSign,
+                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road, alive=alive)
+    self.speed_limit_in_force = result.in_force
+    if result.limit <= 0.:
+      return 0., 0., SpeedLimitSource.none
+    return result.limit, result.distance, SpeedLimitSource.map if result.from_map else SpeedLimitSource.car
+
   def _resolve_limit_sources(self, sm: messaging.SubMaster) -> tuple[float, float, custom.LongitudinalPlanSP.SpeedLimit.Source]:
     """Get limit solutions from each data source"""
+    if Policy(self.policy) == Policy.vote:
+      return self._resolve_by_vote(sm)
     self._get_from_car_state(sm)
     self._get_from_map_data(sm)
 
     source = self._get_source_solution_according_to_policy()
     speed_limit = self.limit_solutions[source] if source else 0.
     distance = self.distance_solutions[source] if source else 0.
+    self.speed_limit_in_force = speed_limit
 
     return speed_limit, distance, source
 

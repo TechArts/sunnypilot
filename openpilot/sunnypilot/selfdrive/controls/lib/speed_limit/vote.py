@@ -1,0 +1,273 @@
+"""
+Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+
+Speed-limit policy "vote" (Hyundai CCNC, GV70): the car's dash value (the nav map limit, replaced by the camera when it reads a sign), the head
+unit's nav limit and OSM vote, with guards against wrong-low values: a camera reading counts only when OSM confirms it (truck "55" and ramp
+advisories on freeways), the nav snapping to a ramp at speed loses to OSM, a big drop at speed must persist. A big drop at speed where OSM has
+no limit for the road but the next road is a freeway at the old limit (a freeway connector the car's map reads as 40-45) is not applied: only
+the car already slowed with it confirms it. A lone source never moves a limit two sources agreed on: with OSM missing, the nav alone does not
+override the camera's reading in force. The car's limit blanking for a few seconds (stops, turns) keeps its last value. A school zone's
+conditional limit is not used where the vote recognizes one (a School Crossing sign, or a much higher OSM): only a clock and a school calendar
+could tell a school day from a holiday, so the street's own limit is used there (OSM's when it is above the zone's, else the camera's reading
+of it, else the one before the zone). A sign that comes with the car's value long in place marks no zone: that value is the street's own. The
+nav's school 25 with neither (no OSM, the sign not seen yet) applies as a plain limit; a sign soon after that drop restores the limit before
+it, so a missed school zone costs a short slow-down, never extra speed on a 25 street.
+
+Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
+openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
+after that point, so the lower limit is kept a while past it while the car still shows the old one, but not after a turn onto another road.
+Never for a school-zone-sized limit, a drop the vote would make wait (big_drop), a value that is not a posted one, or with the car already at
+or under it (nothing to slow for; slow is where the car turns off the road the lower stretch is on).
+"""
+import dataclasses
+from dataclasses import dataclass
+
+from openpilot.common.constants import CV
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, SpeedLimit
+
+SCHOOL_SIGN_MEMORY = 30.  # s a "School Crossing" sign keeps a school-zone candidate alive
+SCHOOL_DROP_MEMORY = 8.  # s after the car's value drops a School Crossing sign restores the limit before the drop (the camera saw the sign
+                         # 0-4.6 s after the nav's 25 at the routes' school zones)
+
+RAISE_HOLD = 2.  # s an increase must persist
+DROP_HOLD = 1.  # s a decrease must persist
+BIG_DROP_HOLD = 10.  # s a big decrease at speed must persist unless both maps agree
+BIG_DROP_CAR_HOLD = 3.  # s ... or when the dash and the nav agree on it and the car has already slowed to big_drop under the old limit
+CAR_GAP_HOLD = 10.  # s the car's limit may blank and keep its last value (mostly 2.5-6.5 s at 2-19 mph on the routes, back with the same value)
+IMPLAUSIBLE_MAX_M = 3000.  # m a rejected connector drop stays rejected (the connectors were 0.5-0.6 km); then the big-drop hold looks again
+
+LIMIT_AHEAD_LAG = 2.  # s at speed before openpilot slows: the vote's DROP_HOLD and the cruise easing into its decel
+LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph) is not one
+LIMIT_AHEAD_NEAR = 25.  # m: the start OSM reported is reached; before it the distance may grow back this much (more: a cross street)
+LIMIT_AHEAD_OSM_LATE = 150.  # m past the reported start OSM's own limit may still be the old one (it switched 15-73 m past it on the port routes)
+LIMIT_AHEAD_CONFIRM = 400.  # m past the start the car's own limit may still be the old one (the nav changes a few hundred m after OSM); counted
+                            # from the car's own travel since the limit was taken, so a frozen GPS position (mapd repeating its distance) ends it too
+
+
+@dataclass(frozen=True)
+class Units:
+  """Thresholds in the displayed unit (the limits are whole mph or km/h)."""
+  to_ms: float
+  disagree: int  # the car this far below OSM at speed = a ramp / frontage-road snap
+  fast: int  # "at speed"
+  big_drop: int
+  school_max: int  # a school-zone limit is at most this
+  school_base_min: int  # OSM at least this means the street's own limit is higher than the school zone's
+  school_min: int  # and at least this: a lower car value (a freeway ramp's nav 20) is no school zone
+  freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65); a constant, not the follow's freeway_min_mph (40 there
+                # would end every school zone under OSM 40)
+
+
+# school_max / school_base_min / school_min: the profile's (SpeedLimitVote); MPH holds its defaults
+MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph, 25, 55)
+KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thresholds do not apply to a km/h display
+
+
+@dataclass
+class VoteResult:
+  limit: float  # m/s, 0 = none
+  from_map: bool
+  distance: float = 0.  # m to the start of the limit when it is a lower one ahead taken early (not in force yet), else 0
+  in_force: float = 0.  # m/s, the limit in force now: the one before that lower limit until its start, else the limit
+
+
+def _units(v: float, u: Units) -> int | None:
+  return int(round(v / u.to_ms)) if v > 0. else None
+
+
+def vote(dash: int | None, nav: int | None, osm: int | None, school_sign: bool, v: int, u: Units,
+         reading: int | None = None, held: int | None = None) -> tuple[int | None, bool, bool]:
+  """One frame's (limit, from_map, school_zone) in display units, before persistence. school_zone: the car's value is a school zone's
+  conditional limit, which the caller replaces with the street's own limit. reading: the dash value when it is a sign the camera read
+  (SpeedLimitVote.reading), else None; held: the limit in force."""
+  car = nav if nav is not None else dash
+  if car is None:
+    return osm, osm is not None, False
+  camera_confirmed = dash is not None and nav is not None and dash != nav and osm == dash
+  # school zone: the car's school-zone limit with a School Crossing sign, or below a much higher OSM at city speed (at freeway speed that is a
+  # ramp snap); never under a freeway-class OSM or below school_min (a ramp's nav 20 under OSM 65 is a ramp)
+  low = u.school_min <= car <= u.school_max and (osm is None or osm < u.freeway)
+  if low and (school_sign or (not camera_confirmed and osm is not None and osm >= u.school_base_min and v <= u.fast)):
+    return car, False, True
+  if camera_confirmed:
+    return dash, False, False  # the camera's sign, confirmed by OSM
+  if osm is None and reading is not None and held == reading:
+    return reading, False, False  # the nav alone against the camera's reading in force: no OSM to break the tie, so the limit stays
+  if osm is None or car == osm:
+    return car, False, False
+  if car <= osm - u.disagree and v > u.fast:
+    return osm, True, False  # the nav snapped to a ramp or a frontage road
+  return car, False, False
+
+
+class SpeedLimitVote:
+  """vote() per frame plus persistence. update() returns the limit to use."""
+  def __init__(self, dt: float, cfg: SpeedLimit = DEFAULT_PROFILE.speed_limit):
+    self.dt = dt
+    self.mph = dataclasses.replace(MPH, school_max=cfg.school_zone_max_mph, school_base_min=cfg.school_street_min_mph,
+                                   school_min=min(MPH.school_min, cfg.school_zone_max_mph))
+    self.applied: int | None = None
+    self.applied_from_map = False
+    self.pending: int | None = None  # the limit waiting to persist
+    self.pending_time = 0.
+    self.school_sign_age = SCHOOL_SIGN_MEMORY + 1.
+    self.car_last: int | None = None  # the car's last value (display units)
+    self.car_age = 0.  # s the car's value has been car_last
+    self.car_seen: tuple[int | None, int | None] = (None, None)  # the last (dash, nav) with a value
+    self.car_gap = 0.  # s both have been blank
+    self.car_drop_age = SCHOOL_DROP_MEMORY + 1.  # s since the car's value last fell by Units.disagree or more
+    self.drop_base: tuple[int | None, bool] = (None, False)  # the applied limit (and from_map) when it did
+    self.zone_base: tuple[int | None, bool] | None = None  # drop_base, while the school zone its sign marked lasts
+    self.sign_car: int | None = None  # the car's value a School Crossing sign came with long after it: the street's own, no school zone
+    self.implausible: int | None = None  # a big drop at speed the map contradicted (the freeway goes on): not applied while it lasts
+    self.implausible_travel = 0.  # m since it was rejected
+    self.dash_last: int | None = None
+    # the dash value while it is a sign the camera read: it left the nav's value by itself (the dash changing; the nav changing while the
+    # dash keeps the old value is the dash lagging it, up to 2.6 s) or OSM confirmed it; None while the dash shows the nav's own limit
+    self.reading: int | None = None
+    self.ahead_decel = cfg.limit_ahead_decel_mps2
+    self.ahead: tuple[int, int] | None = None  # (OSM's lower limit ahead, the limit before it) being slowed for
+    self.ahead_distance = 0.  # m to its start, 0 once reached
+    self.ahead_closest = 0.  # m, the shortest distance to its start so far
+    self.ahead_past = 0.  # m since its start was reached (by mapd's distance)
+    self.ahead_start = 0.  # m to its start when it was taken
+    self.ahead_travel = 0.  # m the car has gone since it was taken (its own speed, whatever mapd reports)
+    self.ahead_osm_low = False  # OSM's own limit has been the lower one
+    self.ahead_dropped: tuple[int, int] | None = None  # the (ahead, current) pair last let go: not taken again while OSM reports the same
+    self.ahead_road = ""  # OSM's road name when it was taken
+
+  def _start_distance(self, v_ego: float, limit: float) -> float:
+    """How far before a lower limit (m/s) openpilot has to start, at v_ego, to be at it there."""
+    return v_ego * LIMIT_AHEAD_LAG + max(0., v_ego ** 2 - limit ** 2) / (2. * self.ahead_decel)
+
+  def _limit_ahead(self, car: int | None, o: int | None, a: int | None, ahead_dist: float, v_ego: float, u: Units, road: str) -> int | None:
+    """OSM's lower limit ahead to use now (display units), or None."""
+    if self.ahead is not None:
+      low, before = self.ahead
+      grew = False
+      if o == before and a == low:
+        grew = ahead_dist > self.ahead_closest + LIMIT_AHEAD_NEAR
+        self.ahead_closest = min(self.ahead_closest, ahead_dist)
+      self.ahead_osm_low = self.ahead_osm_low or o == low
+      reached = self.ahead_osm_low or self.ahead_closest <= LIMIT_AHEAD_NEAR
+      if reached:
+        self.ahead_past += v_ego * self.dt
+      self.ahead_travel += v_ego * self.dt
+      self.ahead_distance = 0. if reached else ahead_dist
+      if car not in (before, low) or o not in (before, low):
+        keep = False  # the car's limit or OSM's went elsewhere (or OSM is stale / missing)
+      elif self.ahead_travel > self.ahead_start + LIMIT_AHEAD_CONFIRM:
+        keep = False  # the car never confirmed it, or mapd's distance is frozen (no GPS fix)
+      elif o == before and a != low and road and self.ahead_road and road != self.ahead_road:
+        keep = False  # a turn onto another road before OSM's own limit changed: the lower stretch is on the road left (a renamed way with the
+                      # same limit ahead keeps it)
+      elif o == before:
+        # OSM's lower stretch is over; before the start: OSM still has it ahead (not after a turn onto another road) and the car is heading for
+        # it (not a cross street); past it: OSM's own limit has a little while to follow
+        keep = not self.ahead_osm_low and (self.ahead_past <= LIMIT_AHEAD_OSM_LATE if reached else (a == low and not grew))
+      else:
+        keep = car != low  # OSM's own limit is the lower one: until the car has it too (the plain vote takes it then)
+      if not keep:
+        self.ahead, self.ahead_dropped = None, self.ahead
+    if self.ahead_dropped != (a, o):
+      self.ahead_dropped = None
+    if (self.ahead is None and self.ahead_dropped is None and self.ahead_decel > 0. and a is not None and o is not None and car == o
+        and u.school_max < a < o and o - a <= u.big_drop and a % LIMIT_STEP == 0 and v_ego > a * u.to_ms
+        and 0. < ahead_dist <= self._start_distance(v_ego, a * u.to_ms)):
+      self.ahead, self.ahead_distance, self.ahead_closest, self.ahead_past = (a, o), ahead_dist, ahead_dist, 0.
+      self.ahead_start, self.ahead_travel, self.ahead_osm_low, self.ahead_road = ahead_dist, 0., False, road
+    return self.ahead[0] if self.ahead is not None else None
+
+  def update(self, dash: float, nav: float, osm: float, school_sign: bool, v_ego: float, is_metric: bool,
+             ahead: float = 0., ahead_dist: float = 0., road: str = "", alive: bool = True) -> VoteResult:
+    """ahead, ahead_dist: OSM's limit ahead (m/s, 0 = none) and the distance to its start now (m), only from fresh map data (OSM's current limit
+    may be missing: the next road's limit on a road OSM has none for); road: OSM's name of the current road ("" = unknown); alive: the car's
+    producer is alive (a dead one's blank is no gap to bridge)."""
+    u = KPH if is_metric else self.mph
+    sign_onset = school_sign and self.school_sign_age > SCHOOL_SIGN_MEMORY
+    self.school_sign_age = 0. if school_sign else self.school_sign_age + self.dt
+    d, n, o, a, v = _units(dash, u), _units(nav, u), _units(osm, u), _units(ahead, u), int(round(v_ego / u.to_ms))
+    if d is None and n is None:
+      self.car_gap += self.dt
+      if alive and self.car_gap <= CAR_GAP_HOLD:
+        d, n = self.car_seen
+    else:
+      self.car_seen, self.car_gap = (d, n), 0.
+    car = n if n is not None else d
+    dropped = car is not None and self.car_last is not None and self.car_last - car >= u.disagree
+    if dropped:
+      self.car_drop_age, self.drop_base = 0., (self.applied, self.applied_from_map)
+    else:
+      self.car_drop_age += self.dt
+    self.car_age = self.car_age + self.dt if car == self.car_last else 0.
+    if sign_onset:
+      self.sign_car = car if self.car_age > SCHOOL_DROP_MEMORY else None
+    elif car != self.sign_car:
+      self.sign_car = None
+    sign_counts = self.sign_car is None
+    self.car_last = car if car is not None else self.car_last
+    if d is None or n is None or d == n:
+      self.reading = None
+    elif d != self.dash_last or d == o:
+      self.reading = d
+    self.dash_last = d
+    cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY and sign_counts, v, u, self.reading, self.applied)
+    ahead_u = self._limit_ahead(car, o, a, ahead_dist, v_ego, u, road)
+
+    if not school:
+      self.zone_base = None
+    else:  # the street's own limit: OSM's above the zone's (or at it with the dash and the nav), else a sign the camera read above the zone's
+      # limit, else the one before the zone
+      if self.zone_base is None and school_sign and sign_counts and self.car_drop_age <= SCHOOL_DROP_MEMORY:
+        self.zone_base = self.drop_base  # the zone's 25 already applied as a plain limit: the one before it
+      if o is not None and car is not None and (o > car or (o == car and d == n)):
+        cand, from_map = o, True  # all three on the zone's value: that is the street's own limit
+      elif self.reading is not None and self.reading > u.school_max:
+        cand, from_map = self.reading, False
+      elif self.zone_base is not None and self.zone_base[0] is not None:
+        cand, from_map = self.zone_base
+      else:
+        cand, from_map = self.applied, self.applied_from_map
+
+    if ahead_u is not None and cand is not None and cand > ahead_u:
+      cand, from_map = ahead_u, True
+
+    if self.implausible is not None:
+      self.implausible_travel += v_ego * self.dt
+      if cand != self.implausible or o is not None or self.implausible_travel > IMPLAUSIBLE_MAX_M:
+        self.implausible = None  # gone, OSM has a limit now (the plain vote and the big-drop hold decide), or far enough to look again
+    if cand is None or cand == self.applied or cand == self.implausible:
+      self.pending, self.pending_time = None, 0.
+    else:
+      if cand != self.pending:
+        self.pending, self.pending_time = cand, 0.
+      self.pending_time += self.dt
+      big_drop = False
+      if self.applied is None:
+        hold = 0.
+      elif cand > self.applied:
+        hold = RAISE_HOLD
+      elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and car == cand):
+        # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
+        # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap
+        big_drop = True
+        hold = BIG_DROP_CAR_HOLD if d == n == cand and v <= self.applied - u.big_drop else BIG_DROP_HOLD
+      else:
+        hold = DROP_HOLD
+      if self.pending_time >= hold:
+        if (big_drop and self.applied is not None and v > self.applied - u.big_drop and o is None and a is not None
+            and a >= max(self.applied, u.freeway)):
+          # OSM has no limit for this road and the next one is a freeway at the old limit (a freeway-to-freeway connector), and the car is
+          # still at freeway speed: the car's map alone reads the freeway as 40-45 there, so the drop is not applied while the car shows it
+          self.implausible, self.implausible_travel = cand, 0.
+        else:
+          self.applied, self.applied_from_map = cand, from_map
+        self.pending, self.pending_time = None, 0.
+
+    limit = self.applied * u.to_ms if self.applied else 0.
+    distance = self.ahead_distance if self.ahead is not None and self.applied == self.ahead[0] else 0.
+    in_force = self.ahead[1] * u.to_ms if distance > 0. and self.ahead is not None else limit
+    return VoteResult(limit, self.applied_from_map, distance, in_force)
