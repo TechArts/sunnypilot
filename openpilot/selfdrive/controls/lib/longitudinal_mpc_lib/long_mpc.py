@@ -61,6 +61,7 @@ RADAR_RESIDUAL_DECAY_T = 2.0
 RADAR_RESIDUAL_W = np.exp(-T_IDXS / RADAR_RESIDUAL_DECAY_T)
 CLIP_MODEL_LEAD_ACCEL = 2.0
 LEAD_FALLBACK_RANGE = [2.5, 3.5]
+LEAD_BRAKING_ACCEL = [-1.0, -0.5]  # m/s^2, GV70 fork: a radar lead braking this hard gets the pessimistic trajectory, not one pulling away or vision-only
 
 def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
@@ -321,6 +322,8 @@ class LongitudinalMpc:
       x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], brake=max(-ACCEL_MIN, -a_lead))
       d_hi, d_lo = (STOP_DISTANCE + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
       w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
+      if radar_lead.radar:  # GV70 fork: also while a radar lead brakes (LEAD_BRAKING_ACCEL)
+        w = max(w, float(np.interp(a_lead, LEAD_BRAKING_ACCEL, [1.0, 0.0])))
 
       x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
       x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
