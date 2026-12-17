@@ -132,8 +132,8 @@ def main() -> None:
   t, u, dbi = summ["total"], summ["units"], run["db"]
   sha = dbi["sha256"][:8]
   print(f"{label}: scenarios {t[0]}/{t[1]}, expectations {t[2]}/{t[3]}")
-  print(f"  moments {u['moments'][0]}/{u['moments'][1]} · checks {u['checks'][0]}/{u['checks'][1]} · expectations "
-        f"{u['expectations'][0]}/{u['expectations'][1]} · known_bad passing {u['known_bad'][0]}/{u['known_bad'][1]} · "
+  print(f"  moments {u['moments'][0]}/{u['moments'][1]} · checks {u['checks'][0]}/{u['checks'][1]} · expectations " +
+        f"{u['expectations'][0]}/{u['expectations'][1]} · known_bad passing {u['known_bad'][0]}/{u['known_bad'][1]} · " +
         f"db {sha} ({dbi['entries']} entries, {dbi['moments']} moments, {dbi['expectations']} expectations)")
   for kind, k in sorted(summ["kinds"].items()):
     print(f"  {kind:26s} {k[0]:3d}/{k[1]:<3d} expectations {k[2]}/{k[3]}")
@@ -160,12 +160,12 @@ def main() -> None:
   new = not os.path.exists(db_board)
   with open(db_board, "a", encoding="utf-8") as f:
     if new:
-      f.write(f"# Scores on scenario database {sha}: {dbi['entries']} entries (checks), {dbi['moments']} moments, "
-              f"{dbi['expectations']} expectations\n\n"
-              "| at (UTC) | label | build | moments | checks | expectations (ran) | known_bad passing | skipped / no fixture |\n"
+      f.write(f"# Scores on scenario database {sha}: {dbi['entries']} entries (checks), {dbi['moments']} moments, " +
+              f"{dbi['expectations']} expectations\n\n" +
+              "| at (UTC) | label | build | moments | checks | expectations (ran) | known_bad passing | skipped / no fixture |\n" +
               "|---|---|---|---|---|---|---|---|\n")
-    f.write(f"| {run['at']} | {label} | {build} | {u['moments'][0]}/{u['moments'][1]} | {u['checks'][0]}/{u['checks'][1]} | "
-            f"{u['expectations'][0]}/{u['expectations'][1]} | {u['known_bad'][0]}/{u['known_bad'][1]} | "
+    f.write(f"| {run['at']} | {label} | {build} | {u['moments'][0]}/{u['moments'][1]} | {u['checks'][0]}/{u['checks'][1]} | " +
+            f"{u['expectations'][0]}/{u['expectations'][1]} | {u['known_bad'][0]}/{u['known_bad'][1]} | " +
             f"{u['not_scored']['skipped']} / {u['not_scored']['no_fixture']} |\n")
 
 

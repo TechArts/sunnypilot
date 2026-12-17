@@ -54,7 +54,8 @@ SCENARIOS: list[dict] = [
    "expect": [_e("planner", LAUNCH, "14:12.0", 1.5), _e("guard", "guard hold on", absent=True)],
    "known_bad": None},
   {"name": "lead_de_1724", "kind": "lead_start", "picture_checked": True,
-   "truth": [_t("17:18.0", "night, heads red (video)"), _t("17:20.0", "driver holds the brake 5 m behind a lead"), _t("17:20.8", "green (video)"), _t("17:24.0", "lead moves"), _t("17:25.0", "driver gas")],
+   "truth": [_t("17:18.0", "night, heads red (video)"), _t("17:20.0", "driver holds the brake 5 m behind a lead"), _t("17:20.8", "green (video)"),
+             _t("17:24.0", "lead moves"), _t("17:25.0", "driver gas")],
    "expect": [_e("planner", LAUNCH, "17:25.0", 1.5), _e("guard", "guard hold on", absent=True)],
    "known_bad": None},
   # stop signs
@@ -423,7 +424,7 @@ SCENARIOS: list[dict] = [
   # shutdown_banner: at ignition off in Park MADS stays paused; carState going invalid must not re-enable it
   {"name": "shutdown_117_3747", "kind": "shutdown_banner", "picture_checked": False,
    "truth": [_t("37:46.6", "(log) gear P, MADS paused by silentWrongGear (silentSeatbeltNotLatched from 37:46.8)"),
-             _t("37:47.4", "(log) pandaStates ignition off, 20 ms later carState canValid False; MADS silentLkasEnable -> enabled, the next "
+             _t("37:47.4", "(log) pandaStates ignition off, 20 ms later carState canValid False; MADS silentLkasEnable -> enabled, the next " +
                            "deviceMotion inputsOK False -> locationdTemporaryError softDisabling: 'TAKE CONTROL IMMEDIATELY'; the log ends")],
    "expect": [_e("mads", "softDisabling", absent=True), _e("mads", "^paused gear park", "37:47.4", 0.1, held=True)],
    "known_bad": None},
@@ -520,7 +521,7 @@ SCENARIOS: list[dict] = [
   {"name": "cruisebtn_f6_3144", "kind": "cruise_button", "picture_checked": False,
    "truth": [_t("31:44.9", "(log) long MAIN from standby (bit 0.90 s): our short MAIN to the camera +21 ms, camera main off +41 ms"),
              _t("31:44.9", "(log) engine limiter request +30 ms, on +50 ms, on until 32:02.6 (17.7 s)"),
-             _t("32:02.6", "(log) short MAIN at a stop: limiter off, the camera drops the press; long MAINs 32:06.5, 32:11.2 and short 32:13.7, "
+             _t("32:02.6", "(log) short MAIN at a stop: limiter off, the camera drops the press; long MAINs 32:06.5, 32:11.2 and short 32:13.7, " +
                            "32:15.2 at a stop with the brake: no cruise"),
              _t("32:21.8", "(log) short MAIN at 17 mph with gas: plain cruise, set 19.9")],
    # 4c showed main off for the whole limiter episode; 4d (0bd15ad22f) shows main on while it is up, until LONG_MAIN_TIMEOUT_FRAMES
@@ -535,7 +536,7 @@ SCENARIOS: list[dict] = [
    "known_bad": None},
   {"name": "cruisebtn_10c_1850", "kind": "cruise_button", "picture_checked": True,
    "truth": [_t("18:49.9", "night, stopped in a queue behind an SUV, red signal heads ahead"),
-             _t("18:50.0", "(log) long MAIN with the brake: limiter on +60 ms, off +140 ms; our short MAIN +180 ms, retry +350 ms; camera main "
+             _t("18:50.0", "(log) long MAIN with the brake: limiter on +60 ms, off +140 ms; our short MAIN +180 ms, retry +350 ms; camera main " +
                            "never on"),
              _t("18:56.2", "(log) short MAIN, brake held: plain cruise, set 19.9")],
    "expect": [_e("follow", r"follow \+", "18:51.0", 1.0, absent=True)],
@@ -766,7 +767,7 @@ SCENARIOS: list[dict] = [
    "expect": [_e("early_stop", "fires", "2:32.0", 0.15), _e("early_stop", "releases", "2:33.1", 0.15)],
    "known_bad": None},
   {"name": "earlystop_b3_0521", "kind": "early_stop", "picture_checked": False,
-   "truth": [_t("5:19.9", "(log) the lead 6 m ahead creeps at 0.1-0.25 m/s (under the lead gate); the model follows it, its 2 s speed passes "
+   "truth": [_t("5:19.9", "(log) the lead 6 m ahead creeps at 0.1-0.25 m/s (under the lead gate); the model follows it, its 2 s speed passes " +
                           "the hold's 0.5")],
    "expect": [_e("early_stop", "fires", "5:19.6", 0.15), _e("early_stop", "releases", "5:19.9", 0.15)],
    "known_bad": None},
@@ -822,7 +823,7 @@ SCENARIOS: list[dict] = [
   {"name": "steerfault_121_4249", "kind": "steer_fault_banner", "picture_checked": True,
    "truth": [_t("42:35.0", "stopped first at a red in D, cruise off, MADS enabled, lateral off (latActive 0 until 42:57.5)"),
              _t("42:49.5", "(log) MDPS steerFaultTemporary 0.2 s at standstill: steerTempUnavailableSilent"),
-             _t("42:49.8", "(log) the driver's gas, 0.2 mph, steerFaultTemporary again 0.1 s: steerTempUnavailable, MADS softDisabling, "
+             _t("42:49.8", "(log) the driver's gas, 0.2 mph, steerFaultTemporary again 0.1 s: steerTempUnavailable, MADS softDisabling, " +
                            "full-screen 'TAKE CONTROL IMMEDIATELY' with warningSoft"),
              _t("42:53.0", "light still red until ~42:53 (video), car moving off, steering wheel turned")],
    "expect": [_e("mads", "softDisabling", absent=True)],
@@ -1090,7 +1091,7 @@ SCENARIOS: list[dict] = [
    "expect": [_e("wfg", "cross traffic alert", "31:40.9", 0.5, absent=True)],
    "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 34 m as the light turned green"},
   {"name": "stopsign_bf_2153", "kind": "cross_alert_unverified", "picture_checked": False,
-   "truth": [_t("22:02.9", "(log) creeping at 2.6 mph past the mapped stop sign; radar: a track 11 m ahead, 5-7 m to the right, moving "
+   "truth": [_t("22:02.9", "(log) creeping at 2.6 mph past the mapped stop sign; radar: a track 11 m ahead, 5-7 m to the right, moving " +
                            "left at 6-8 m/s (toward the path)")],
    "expect": [_e("wfg", "cross traffic alert", "22:03.1", 0.5, absent=True)],
    "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 11 m"},
@@ -1107,7 +1108,7 @@ SCENARIOS: list[dict] = [
    "expect": [_e("wfg", "cross traffic alert", "4:53.6", 0.5)],
    "known_bad": None},
   {"name": "cross_129_1542", "kind": "cross_alert_true", "picture_checked": True,
-   "truth": [_t("15:41.5", "first at the line of a red, cars cross both ways 10-14 m ahead (grey sedan left to right to 15:42.6, "
+   "truth": [_t("15:41.5", "first at the line of a red, cars cross both ways 10-14 m ahead (grey sedan left to right to 15:42.6, " +
                            "silver hatch right to left 15:42.6-15:43.0)"),
              _t("15:42.1", "(log) the driver moves off on the gas at 0.9 mph")],
    "expect": [_e("wfg", "cross traffic alert", "15:42.1", 0.5)],

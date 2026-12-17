@@ -51,9 +51,6 @@ class CarControllerParams:
       self.STEER_DELTA_UP = 2
       self.STEER_DELTA_DOWN = 3
 
-    if CP.steerControlType == CarParams.SteerControlType.angle:
-       self.STEER_THRESHOLD = 175
-
     # To determine the limit for your car, find the maximum value that the stock LKAS will request.
     # If the max stock LKAS request is <384, add your car to this list.
     elif CP.carFingerprint in (CAR.GENESIS_G80, CAR.HYUNDAI_ELANTRA, CAR.HYUNDAI_ELANTRA_GT_I30, CAR.HYUNDAI_IONIQ,
@@ -75,6 +72,9 @@ class CarControllerParams:
     # Default for most HKG
     else:
       self.STEER_MAX = 384
+
+    if CP.steerControlType == CarParams.SteerControlType.angle:
+      self.STEER_THRESHOLD = 175
 
 
 class HyundaiSafetyFlags(IntFlag):
@@ -604,7 +604,9 @@ class CAR(Platforms):
     [
       HyundaiCarDocs("Kia Carnival 2022-24", car_parts=CarParts.common([CarHarness.hyundai_a])),
       HyundaiCarDocs("Kia Carnival (China only) 2023", car_parts=CarParts.common([CarHarness.hyundai_k])),
+      HyundaiCarDocs("Kia Carnival (with HDA II) 2027", "Highway Driving Assist II", car_parts=CarParts.common([CarHarness.hyundai_q])),
       HyundaiCarDocs("Kia Carnival Hybrid (with HDA II) 2025-26", "Highway Driving Assist II", car_parts=CarParts.common([CarHarness.hyundai_q])),
+      HyundaiCarDocs("Kia Carnival (without HDA II) 2025-26", car_parts=CarParts.common([CarHarness.hyundai_k])),
     ],
     CarSpecs(wheelbase=3.09, steerRatio=14.23),
     flags=HyundaiFlags.CANFD_RADAR_SCC,
@@ -763,7 +765,7 @@ class CAR(Platforms):
   )
   HYUNDAI_IONIQ_5_PE = HyundaiCanFDPlatformConfig(
     [
-      HyundaiCarDocs("Hyundai Ioniq 5 PE (with HDA II & LFA2) 2025-26", "Highway Driving Assist II & Lane Follow Assist 2",
+      HyundaiCarDocs("Hyundai Ioniq 5 PE (with HDA II & LFA2) 2025-27", "Highway Driving Assist II & Lane Follow Assist 2",
                      car_parts=CarParts.common([CarHarness.hyundai_q])),
       HyundaiCarDocs("Hyundai Ioniq 5 PE (without HDA II, LFA2) 2025", "Highway Driving Assist & Lane Follow Assist 2",
                      car_parts=CarParts.common([CarHarness.hyundai_k])),
@@ -788,6 +790,8 @@ class CAR(Platforms):
   KIA_SPORTAGE_HEV_2026 = HyundaiCanFDPlatformConfig(
     [
       HyundaiCarDocs("Kia Sportage Hybrid 2026", car_parts=CarParts.common([CarHarness.hyundai_n])),
+      HyundaiCarDocs("Kia Sportage Hybrid (with HDA II & LFA2) 2027", "Highway Driving Assist II & Lane Follow Assist 2",
+                     car_parts=CarParts.common([CarHarness.hyundai_t])),
     ],
     CarSpecs(wheelbase=2.756, steerRatio=13.7),
   )
@@ -799,7 +803,7 @@ class CAR(Platforms):
   )
   KIA_EV6_2025 = HyundaiCanFDPlatformConfig(
     [
-      HyundaiCarDocs("Kia EV6 (with HDA I) 2025", "Highway Driving Assist I", car_parts=CarParts.common([CarHarness.hyundai_p])),
+      HyundaiCarDocs("Kia EV6 (without HDA II) 2025-26", "Highway Driving Assist", car_parts=CarParts.common([CarHarness.hyundai_l])),
       HyundaiCarDocs("Kia EV6 (with HDA II) 2025-26", "Highway Driving Assist II", car_parts=CarParts.common([CarHarness.hyundai_p]))
     ],
     CarSpecs(wheelbase=2.9, steerRatio=16, tireStiffnessFactor=0.65),
@@ -838,6 +842,10 @@ class CAR(Platforms):
   KIA_K5_2025 = HyundaiCanFDPlatformConfig(
     [HyundaiCarDocs("Kia K5 (without HDA II) 2025-26", car_parts=CarParts.common([CarHarness.hyundai_m]))],
     KIA_K5_2021.specs,
+  )
+  KIA_K4_2025 = HyundaiCanFDPlatformConfig(
+    [HyundaiCarDocs("Kia K4 (without HDA II) 2025-26", car_parts=CarParts.common([CarHarness.hyundai_a]))],
+    CarSpecs(wheelbase=2.72, steerRatio=13.4),
   )
 
 

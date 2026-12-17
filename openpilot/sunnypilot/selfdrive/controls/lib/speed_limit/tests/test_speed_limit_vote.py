@@ -8,6 +8,7 @@ The speed-limit vote on the cases seen on the GV70's routes 74-8d (research/spee
 lower limit ahead on routes 83-a8 (research/speed-limit-ahead-2026-11-27.md).
 """
 import dataclasses
+import itertools
 
 import unittest
 
@@ -307,7 +308,7 @@ class TestLimitAhead(unittest.TestCase):
     out += drive(v, 150. / ms(45), 40, 45, 45)[0]  # OSM 45 at the zone's end, the nav still 40
     out += drive(v, 3, 45, 45, 45)[0]
     limits = [f[0] for f in out]
-    changes = [b for a, b in zip(limits, limits[1:], strict=False) if a != b]
+    changes = [b for a, b in itertools.pairwise(limits) if a != b]
     assert changes == [40, 45], changes
 
   def test_frozen_gps_distance_is_let_go(self):

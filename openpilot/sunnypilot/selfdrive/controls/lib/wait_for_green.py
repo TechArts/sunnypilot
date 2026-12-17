@@ -34,7 +34,7 @@ from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHT, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
-from openpilot.sunnypilot.selfdrive.driver_profile import WaitForGreenHold
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, WaitForGreenHold
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_sign_stop import NEAR_M as SIGN_NEAR_M, NEW_SIGN_M
 from openpilot.sunnypilot.selfdrive.traffic_light.approach import HOLD_S as APPROACH_HOLD_S
 from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
@@ -178,7 +178,7 @@ def load_signals(path: str = SIGNALS_PATH) -> MapSignals:
 
 
 class WaitForGreen:
-  def __init__(self, signals: MapSignals | None = None, config: WaitForGreenHold = WaitForGreenHold()):
+  def __init__(self, signals: MapSignals | None = None, config: WaitForGreenHold = DEFAULT_PROFILE.wait_for_green):
     self.config = config
     self.map_ahead = MapAhead(signals if signals is not None else load_signals())
     self.crossing = CrossingDetector()

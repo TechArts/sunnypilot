@@ -70,8 +70,8 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
 
 class TestBrakeNowNeeded(OpenpilotTestCase):
   def args(self, **kw):
-    a = dict(long_active=True, v_ego=BRAKE_NOW_MIN_SPEED_MS + 1.0, model_accel=CFG.brake_now_accel_mps2 - 0.5, brake_pressed=False,
-             model_should_stop=True, stop_planned=False)
+    a = {'long_active': True, 'v_ego': BRAKE_NOW_MIN_SPEED_MS + 1.0, 'model_accel': CFG.brake_now_accel_mps2 - 0.5, 'brake_pressed': False,
+         'model_should_stop': True, 'stop_planned': False}
     a.update(kw)
     return a
 

@@ -42,7 +42,7 @@ class GasResume:
       return False
     a_lead = lead.aLeadK
     if model_lead is not None and lead.modelProb > 0.5 and len(model_lead.a):
-      a_lead = min(a_lead, min(model_lead.a))
+      a_lead = min(a_lead, *model_lead.a)
     if a_lead < LEAD_URGENT_DECEL:
       return True
     margin = lead.dRel - (v_ego * t_follow + STOP_DISTANCE)  # the MPC's follow distance

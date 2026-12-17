@@ -26,7 +26,7 @@ SafetyModel = structs.CarParams.SafetyModel
 SET_SPEED_BUTTONS = (ButtonType.accelCruise, ButtonType.resumeCruise, ButtonType.decelCruise, ButtonType.setCruise)
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 # The GV70's CCNC camera toggles its own LFA on the release of an LFA press and ignores long presses: a 1.88 s hold
-# toggled it, 2.10–3.21 s holds did not. MADS acting on the press-down of every press put it and the car's LFA out of step after a
+# toggled it, 2.10-3.21 s holds did not. MADS acting on the press-down of every press put it and the car's LFA out of step after a
 # long press, so on this car MADS acts on the release of a press shorter than this (the observed boundary; holds within ~0.1 s of
 # it are not covered by the logs) and ignores longer ones. MADS runs every selfdrived cycle (100 Hz). Other CCNC cars are not
 # observed, so they keep the press-down.

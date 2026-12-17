@@ -328,7 +328,7 @@ EVENTS_SP: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "BRAKE!",
       "Stop ahead",
       AlertStatus.critical, AlertSize.full,
-      Priority.HIGHEST, VisualAlert.none, log.SelfdriveState.AudibleAlert.warningImmediateUser, 2.),  # dm_critical.wav, as before upstream split warningImmediate
+      Priority.HIGHEST, VisualAlert.none, log.SelfdriveState.AudibleAlert.warningImmediateUser, 2.),  # dm_critical.wav, pre-split warningImmediate
   },
 
   EventNameSP.speedLimitFollowActive: {

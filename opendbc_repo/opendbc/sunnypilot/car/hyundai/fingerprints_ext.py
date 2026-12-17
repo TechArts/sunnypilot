@@ -200,13 +200,15 @@ FW_VERSIONS_EXT = {
   CAR.HYUNDAI_IONIQ_5_PE: {
     (Ecu.fwdRadar, 0x7d0, None): [
       b'\xf1\x00NE__ RDR -----      1.00 1.00 99110-PI000         ',
-      b'\xf1\x00NE__ RDR -----      1.00 1.01 99110-GI500         '
+      b'\xf1\x00NE__ RDR -----      1.00 1.01 99110-GI500         ',
+      b'\xf1\x00NE__ RDR -----      1.00 1.01 99110-PI000         ',
     ],
     (Ecu.fwdCamera, 0x7C4, None): [
       b'\xf1\x00NE  MFC  AT USA LHD 1.00 1.01 99211-PI000 240905',
       b'\xf1\x00NE  MFC  AT EUR LHD 1.00 1.03 99211-GI500 240809',
       b'\xf1\x00NE  MFC  AT USA LHD 1.00 1.00 99211-PI010 250407',
       b'\xf1\x00NE  MFC  AT EUR LHD 1.00 1.00 99211-GI510 250513',
+      b'\xf1\x00NE  MFC  AT USA LHD 1.00 1.10 99211-PI110 260204',
     ],
   },
   CAR.HYUNDAI_IONIQ_9: {
@@ -230,6 +232,7 @@ FW_VERSIONS_EXT = {
   CAR.KIA_SPORTAGE_HEV_2026: {
     (Ecu.fwdCamera, 0x7c4, None): [
       b'\xf1\x00NQ51.011.021.012551000HKP_NQ524_50509099211P1110',
+      b'\xf1\x00NQ51.011.041.012621000HKP_NQ524_60212099211P1120',
     ],
     (Ecu.fwdRadar, 0x7d0, None): [
       b'\xf1\x00NQ5__               1.00 1.04 99110CH100          ',
@@ -293,13 +296,29 @@ FW_VERSIONS_EXT = {
       b'\xf1\x00DL3_ RDR -----      1.00 1.01 99110-L2500         ',
     ],
   },
-  CAR.KIA_CARNIVAL_4TH_GEN: {
+  CAR.KIA_K4_2025: {
     (Ecu.fwdCamera, 0x7c4, None): [
-      b'\xf1\x00KA4HMFC  AT USA LHD 1.00 1.00 99210-R0700 250324',
-      b'\xf1\x00KA4HMFC  AT USA LHD 1.00 1.05 99210-R0500 240305',
+      b'\xf1\x00CL4 MFC  AT CAN LHD 1.00 1.02 99210-GG000 240708',
+      b'\xf1\x00CL4 MFC  AT USA LHD 1.00 1.02 99210-GG000 240708',
+      b'\xf1\x00CL4 MFC  AT USA LHD 1.00 1.04 99210-GG100 251205',
     ],
     (Ecu.fwdRadar, 0x7d0, None): [
+      b'\xf1\x00CL4_ RDR -----      1.00 1.01 99110-GG000         ',
+      b'\xf1\x00CL4_ RDR -----      1.00 1.01 99110-GG100         ',
+    ],
+  },
+  CAR.KIA_CARNIVAL_4TH_GEN: {
+    (Ecu.fwdCamera, 0x7c4, None): [
+      b'\xf1\x00KA4 MFC  AT USA LHD 1.00 1.02 99210-R0800 251031',
+      b'\xf1\x00KA4HMFC  AT USA LHD 1.00 1.00 99210-R0700 250324',
+      b'\xf1\x00KA4HMFC  AT USA LHD 1.00 1.05 99210-R0500 240305',
+      b'\xf1\x00KA4 MFC  AT USA LHD 1.00 1.00 99210-R0700 250324',
+      b'\xf1\x00KA4 MFC  AT USA LHD 1.00 1.05 99210-R0500 240305',
+    ],
+    (Ecu.fwdRadar, 0x7d0, None): [
+      b'\xf1\x00KA4_ RDR -----      1.00 1.02 99110-R0510         ',
       b'\xf1\x00KAhe RDR -----      1.00 1.01 99110-ES500         ',
+      b'\xf1\x00KA4_ RDR -----      1.00 1.01 99110-R0510         ',
     ],
   },
   CAR.HYUNDAI_IONIQ_5: {

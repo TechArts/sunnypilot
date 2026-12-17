@@ -106,7 +106,10 @@ class TestCruiseGain(OpenpilotTestCase):
   def test_a_lead_pulling_away_keeps_it_until_under_the_lower_margin(self):
     b = cg.CruiseGain()
     v = 14.7
-    near = lambda dv: sm(v, model(v), SimpleNamespace(present=True, dRel=20.0, vLead=v + dv))
+
+    def near(dv):
+      return sm(v, model(v), SimpleNamespace(present=True, dRel=20.0, vLead=v + dv))
+
     assert self.run_frames(b, near(1.2), 100) > 0.7
     assert self.run_frames(b, near(0.6), 20) > 0.7  # radar dv noise under the +1.0 entry no longer shuts it
     assert self.run_frames(b, near(0.2), 20) == 0.1

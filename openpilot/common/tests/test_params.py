@@ -115,15 +115,21 @@ class TestParams(OpenpilotTestCase):
     assert b"CarParams" in keys
 
   def test_params_all_keys_by_flag(self):
-    keys = Params().all_keys(ParamKeyFlag.BACKUP)
-    all_keys = set(Params().all_keys())
+    all_keys = set(self.params.all_keys())
 
-    # every entry is a real key (each used to point into one shared buffer: only the last one was valid)
-    assert len(keys) > 20
-    assert len(keys) == len(set(keys))
-    assert set(keys) <= all_keys
-    assert b"AlwaysOnDM" in keys
-    assert b"CarParams" not in keys
+    for flag in (ParamKeyFlag.BACKUP, ParamKeyFlag.PERSISTENT, ParamKeyFlag.CLEAR_ON_MANAGER_START):
+      flagged = self.params.all_keys(flag)
+      assert len(flagged) > 0
+      assert len(flagged) == len(set(flagged))
+      for k in flagged:
+        k.decode("utf-8")
+        assert k in all_keys
+        self.params.check_key(k)
+
+    backup_keys = set(self.params.all_keys(ParamKeyFlag.BACKUP))
+    assert b"LongitudinalPersonality" in backup_keys
+    assert b"Mads" in backup_keys
+    assert b"CarParams" not in backup_keys
 
   def test_params_default_value(self):
     self.params.remove("LanguageSetting")
