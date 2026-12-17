@@ -1,0 +1,106 @@
+"""
+Copyright (c) 2021-, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+
+Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
+the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
+tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
+light is not a yellow), else amber (a lit lamp: sunlit yellow signs, leaves and decorations are not), else red; a change needs APPROACH_FRAMES frames
+in a row, and a state is held HOLD_S through frames with nothing in the window.
+"""
+import numpy as np
+
+from openpilot.common.transformations.camera import view_frame_from_device_frame
+from openpilot.common.transformations.orientation import rot_from_euler
+from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
+
+NONE, RED, GREEN, AMBER = lc.NONE, lc.RED, lc.GREEN, lc.AMBER
+APPROACH_M = 200.0  # m: a mapped light this close ahead opens the window
+FAR_M = 35.0  # m past the stop line the window reaches: far-side mast arms
+HALF_W_M = 9.0  # m either side of the path
+HEAD_H = (3.5, 7.5)  # m above the road
+CAM_H = 1.25  # m, the camera above the road when the calibration has none
+MIN_X_M = 3.0
+APPROACH_FRAMES = 2
+HOLD_S = 1.0
+TEAL_HUE_MAX = 190.0  # deg: green lamps run into teal, where blue sky is never this saturated
+MIN_S_TEAL = 0.6
+# m: an amber blob wider than this at the stop line's distance is not a lamp. A lens is 0.2-0.3 m, its glow at night up to 0.85 m across in the
+# fixtures; sunlit gold street decorations read 0.95-1.4 m and autumn leaves 1.5-2 m. The heads sit at the line or past it, so a lamp
+# looks no bigger than its size at the line's distance.
+AMBER_MAX_M = 1.0
+
+
+def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
+  """The window's bbox (x0, y0, x1, y1) in a frame scaled by scale from the camera's full resolution; None when it is behind the camera."""
+  view_from_calib = view_frame_from_device_frame @ rot_from_euler(rpy)
+  pts = []
+  for x in (max(d, MIN_X_M), d + FAR_M):
+    for y in (y_path - HALF_W_M, y_path + HALF_W_M):
+      for h in HEAD_H:
+        p = view_from_calib @ np.array([x, y, cam_h - h])
+        if p[2] <= 0.5:
+          return None
+        pts.append((intrinsics @ (p / p[2]))[:2] * scale)
+  a = np.array(pts)
+  return float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())
+
+
+def clip_box(box, width: int, height: int) -> tuple[int, int, int, int] | None:
+  x0, y0 = max(int(box[0]), 0), max(int(box[1]), 0)
+  x1, y1 = min(int(np.ceil(box[2])), width), min(int(np.ceil(box[3])), height)
+  return (x0, y0, x1, y1) if x1 - x0 >= 2 and y1 - y0 >= 2 else None
+
+
+def px_per_m(d: float, intrinsics: np.ndarray, scale: float) -> float:
+  """Pixels per metre across, d m ahead (at least MIN_X_M), in a frame scaled by scale from the camera's full resolution."""
+  return float(intrinsics[0, 0]) * scale / max(d, MIN_X_M)
+
+
+def window_counts(rgb: np.ndarray, scale: float, px_m: float) -> dict[str, int] | None:
+  """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W, px_m = px_per_m() at the
+  stop line. An amber blob counts only with a pixel at lc.AMBER_MIN_PEAK_V and no wider than AMBER_MAX_M (the area of a disc that wide);
+  green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade filling the
+  window near the light: no read, and no slow flood fill)."""
+  hue, s, mx = lc.hsv(rgb)
+  red, green, amber = lc.hsv_masks(hue, s, mx, amber=True)
+  green |= (hue > lc.GREEN_HUE[1]) & (hue <= TEAL_HUE_MAX) & (s >= MIN_S_TEAL) & (mx >= lc.MIN_V)
+  found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale, mx)
+  if found is None:
+    return None
+  amber_max_px = np.pi / 4 * (AMBER_MAX_M * px_m) ** 2
+  lit = sum(c[3] >= lc.AMBER_MIN_PEAK_V and c[2] <= amber_max_px for c in found['amber'])
+  return {'red': len(found['red']), 'green': len(found['green']), 'amber': lit}
+
+
+def frame_state(counts: dict[str, int]) -> int:
+  if counts['green']:
+    return GREEN
+  if counts['amber']:
+    return AMBER
+  return RED if counts['red'] else NONE
+
+
+class ApproachTracker:
+  def __init__(self):
+    self.reset()
+
+  def reset(self) -> None:
+    self.state = NONE
+    self._candidate, self._run, self._last_seen = NONE, 0, -1e9
+
+  def update(self, t: float, counts: dict[str, int] | None) -> int:
+    s = NONE if counts is None else frame_state(counts)
+    if s == NONE:
+      self._run = 0
+      if t - self._last_seen > HOLD_S:
+        self.state = NONE
+      return self.state
+    self._last_seen = t
+    self._run = self._run + 1 if s == self._candidate else 1
+    self._candidate = s
+    if self._run >= APPROACH_FRAMES:
+      self.state = s
+    return self.state
