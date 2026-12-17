@@ -1,0 +1,357 @@
+"""
+Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+"""
+import dataclasses
+from types import SimpleNamespace
+
+from openpilot.common.parameterized import parameterized
+from openpilot.common.test import OpenpilotTestCase
+
+from opendbc.car import structs
+from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.values import CAR
+from openpilot.common.params import Params
+from openpilot.common.prefix import OpenpilotPrefix
+from openpilot.common.realtime import DT_MDL
+from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD
+from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
+
+CFG = DEFAULT_PROFILE.green_light
+
+GearShifter = structs.CarState.GearShifter
+# Hyundai's drivable gears besides drive are sport and manumatic; low raises wrongGear
+FORWARD_GEARS = [GearShifter.drive, GearShifter.sport, GearShifter.manumatic]
+NOT_FORWARD_GEARS = [GearShifter.park, GearShifter.reverse, GearShifter.neutral, GearShifter.unknown, GearShifter.low]
+GO_WAIT_FRAMES = round(CFG.go_wait_s / DT_MDL)
+GREEN = GREEN_LIGHT_X_THRESHOLD + 20.0  # m: the model's path clears the stop (the green trigger)
+
+
+class FakeEvents:
+  def __init__(self):
+    self.count = 0
+
+  def add(self, name):
+    self.count += 1
+
+
+# a fixture: OpenpilotTestCase passes it to every test that takes a helper argument
+def helper():
+  with OpenpilotPrefix():
+    p = Params()
+    p.put_bool("GreenLightAlert", True, block=True)
+    p.put_bool("LeadDepartAlert", True, block=True)
+    yield E2EAlertsHelper(CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN))
+
+
+def disable(helper, key):
+  """Turn an alert off in the settings, as the next params refresh would."""
+  Params().put_bool(key, False, block=True)
+  helper.green_light_alert_enabled = helper._params.get_bool("GreenLightAlert")
+  helper.lead_depart_alert_enabled = helper._params.get_bool("LeadDepartAlert")
+
+
+def sm(v_ego=0.0, gas=False, path_end=5.0, lead_d=None, brake=False, lead_v=0.0, gear=GearShifter.drive, long_active=False, accel=-2.0):
+  cs = SimpleNamespace(standstill=v_ego < 0.1, vEgo=v_ego, gearShifter=gear, gasPressed=gas, brakePressed=brake)
+  lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d if lead_d is not None else 0.0, vLead=lead_v)
+  return {'carState': cs, 'modelV2': SimpleNamespace(position=SimpleNamespace(x=[0.0, path_end])), 'radarState': SimpleNamespace(leadOne=lead),
+          'carControl': SimpleNamespace(longActive=long_active, actuators=SimpleNamespace(accel=accel))}
+
+
+def run(helper, events, frames, light_red=False, mapped_light=False, **kw):
+  """Run frames model frames with the same inputs; returns the frames (index) that chimed."""
+  chimed = []
+  for i in range(frames):
+    before = events.count
+    helper.update(sm(**kw), events, light_red=light_red, mapped_light=mapped_light)
+    if events.count > before:
+      chimed.append(i)
+  return chimed
+
+
+def stop(helper, events, lead_d=None, brake=False, gear=GearShifter.drive):
+  """Drive, then stand still long enough for the cue to be allowed (2 s after moving), with a short model path (red light)."""
+  run(helper, events, 20, v_ego=10.0, lead_d=lead_d, gear=gear)
+  assert run(helper, events, frames(3.0), lead_d=lead_d, brake=brake, gear=gear) == []
+
+
+def frames(seconds):
+  return round(seconds / DT_MDL)
+
+
+def green_until_trigger(helper, events, brake=True):
+  """Clear the path (green) with the brake in the given state until the trigger starts the wait; no chime before it."""
+  for _ in range(frames(2.0)):
+    assert run(helper, events, 1, path_end=GREEN, brake=brake) == []
+    if helper.pending_frame is not None:
+      return
+  raise AssertionError("no trigger")
+
+
+class TestGreenChimeUniversal(OpenpilotTestCase):
+  def test_chimes_once_if_the_car_is_still_stopped_after_the_wait(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    chimed = run(helper, events, frames(5.0), path_end=GREEN)
+    assert len(chimed) == 1
+    assert chimed[0] >= GO_WAIT_FRAMES  # not before the wait (trigger 0.3 s + CFG.go_wait_s)
+
+  def test_no_chime_when_the_car_starts_moving_by_itself(self, helper):
+    """Cruise (openpilot or the car's) or the driver pulls away within the wait: no cue."""
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, frames(0.5), path_end=GREEN)
+    assert run(helper, events, frames(5.0), v_ego=2.0, path_end=GREEN) == []
+
+  def test_no_chime_when_the_driver_presses_the_gas_during_the_wait(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, frames(0.5), path_end=GREEN)
+    assert run(helper, events, frames(1.0), gas=True, path_end=GREEN) == []
+    assert helper.pending_frame is None
+
+  def test_no_chime_when_openpilot_pulls_away_within_the_wait(self, helper):
+    """openpilot drives the speed and asks to go while the car is still stopped (it moves ~0.5 s later): no cue (113 28:03.4)."""
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, frames(0.5), path_end=GREEN, long_active=True)
+    assert helper.pending_frame is not None
+    assert run(helper, events, frames(5.0), path_end=GREEN, long_active=True, accel=0.6) == []
+
+  def test_chimes_when_openpilot_keeps_holding_the_stop(self, helper):
+    """openpilot drives the speed but keeps braking on a green (a missed green, the model not going): the cue still sounds."""
+    events = FakeEvents()
+    stop(helper, events)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN, long_active=True)) == 1
+
+  def test_chimes_when_openpilot_lets_go_briefly_then_keeps_holding(self, helper):
+    """A 0.1 s release at the stop that ends in a hold again: the wait restarts, the cue still sounds once."""
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, frames(0.5), path_end=GREEN, long_active=True)
+    assert run(helper, events, frames(0.1), path_end=GREEN, long_active=True, accel=0.6) == []
+    assert len(run(helper, events, frames(5.0), path_end=GREEN, long_active=True)) == 1
+
+  def test_one_chime_per_stop_even_if_the_path_flickers(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1
+    run(helper, events, frames(1.0), gas=True)  # re-arms the state machine (not allowed), the car does not move
+    assert run(helper, events, frames(5.0), path_end=GREEN) == []
+
+  def test_next_stop_chimes_again(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1
+    stop(helper, events)
+    assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1
+
+  def test_published_flag_marks_the_chime_frame(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    flags = []
+    for _ in range(frames(3.0)):
+      helper.update(sm(path_end=GREEN), events)
+      flags.append(helper.green_light_alert)
+    assert sum(flags) == 1 and events.count == 1
+
+  def test_lead_departure_then_green_is_one_chime(self, helper):
+    """A car ahead pulls away (lead-depart cue), then the path clears (green cue) at the same stop: one chime."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    chimed = run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0)  # still a close lead (< 8 m), 3.5 m further away: lead-depart cue
+    chimed += run(helper, events, frames(3.0), path_end=GREEN)
+    assert len(chimed) == 1
+
+  def test_green_turned_off_during_the_wait_does_not_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    run(helper, events, frames(0.5), path_end=GREEN)
+    assert helper.pending_frame is not None
+    disable(helper, "GreenLightAlert")
+    assert run(helper, events, frames(3.0), path_end=GREEN) == []
+
+  def test_lead_depart_turned_off_during_the_wait_does_not_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
+    assert helper.pending_frame is not None and not helper.pending_green
+    disable(helper, "LeadDepartAlert")
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
+
+
+class TestBrakeReleaseIsGoing(OpenpilotTestCase):
+  """F32: the driver letting go of the brake means they are already going; the chime is for a driver who has not noticed."""
+
+  @parameterized.expand([0.2, 0.5, 0.6, 0.8], names=("release_after",))  # routes 5d/5e: released 0.2-0.8 s after the trigger, the chime came after
+  def test_release_during_the_wait_does_not_chime(self, helper, release_after):
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    green_until_trigger(helper, events)
+    assert run(helper, events, frames(release_after), path_end=GREEN, brake=True) == []
+    assert run(helper, events, frames(3.0), path_end=GREEN) == []
+
+  def test_release_after_the_chime_keeps_the_chime(self, helper):
+    """Route 5d 3:25.6: the chime came 0.4 s before the driver let go."""
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    green_until_trigger(helper, events)
+    assert len(run(helper, events, frames(CFG.go_wait_s + 0.2), path_end=GREEN, brake=True)) == 1
+    assert run(helper, events, frames(3.0), path_end=GREEN) == []
+
+  def test_brake_held_through_the_wait_chimes(self, helper):
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    green_until_trigger(helper, events)
+    assert len(run(helper, events, frames(3.0), path_end=GREEN, brake=True)) == 1
+
+  def test_release_just_before_the_trigger_does_not_chime(self, helper):
+    """The driver saw the green before the model's path cleared."""
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    run(helper, events, frames(CFG.brake_release_lookback_s / 2), brake=False)
+    assert run(helper, events, frames(5.0), path_end=GREEN) == []
+
+  def test_foot_off_long_before_the_green_chimes(self, helper):
+    """The car holds the stop (Auto Hold, openpilot cruise): no release near the green, so the chime stays."""
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    run(helper, events, frames(CFG.brake_release_lookback_s + 2.0), brake=False)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN)) == 1
+
+  def test_no_brake_at_all_chimes(self, helper):
+    """openpilot cruise holding the stop: the brake is never pressed (a press ends cruise)."""
+    events = FakeEvents()
+    stop(helper, events)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN)) == 1
+
+  def test_release_then_brake_again_chimes(self, helper):
+    """A release followed by a new press before the trigger: the driver is not going."""
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    run(helper, events, frames(0.2), brake=False)
+    green_until_trigger(helper, events, brake=True)
+    assert len(run(helper, events, frames(3.0), path_end=GREEN, brake=True)) == 1
+
+  def test_release_then_brake_again_during_the_wait_chimes(self, helper):
+    """Released 0.2 s after the trigger, pressed again at 0.4 s, the car never moved: the driver is not going."""
+    events = FakeEvents()
+    stop(helper, events, brake=True)
+    green_until_trigger(helper, events)
+    assert run(helper, events, frames(0.2), path_end=GREEN, brake=True) == []
+    assert run(helper, events, frames(0.2), path_end=GREEN) == []
+    assert len(run(helper, events, frames(3.0), path_end=GREEN, brake=True)) == 1
+
+  def test_lead_departure_release_during_the_wait_does_not_chime(self, helper):
+    """Route 5d 3:07.4: the car ahead pulled away, the driver let go of the brake before the chime."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0, brake=True)
+    for _ in range(frames(2.0)):
+      run(helper, events, 1, lead_d=7.5, brake=True, lead_v=2.0)
+      if helper.pending_frame is not None:
+        break
+    assert helper.pending_frame is not None and not helper.pending_green
+    run(helper, events, frames(0.2), lead_d=7.5, brake=True, lead_v=2.0)
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
+
+
+class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
+  """b4 3:04.6, 14:28.9: stopped behind a stopped lead (vLead 0), its radar distance jumped ~1.1 m for > 0.3 s: no departure."""
+  @parameterized.expand([0.0, 0.4], names=("lead_v",))
+  def test_distance_jump_of_a_stopped_lead_does_not_chime(self, helper, lead_v):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6)
+    assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=lead_v) == []
+    assert helper.pending_frame is None
+
+  def test_moving_lead_chimes(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6)
+    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0)) == 1
+
+  def test_trigger_waits_for_the_lead_to_move(self, helper):
+    """Distance grown first (radar noise), the lead pulls away later: the trigger counts from its speed."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    run(helper, events, frames(1.0), lead_d=5.2)
+    assert helper.pending_frame is None
+    run(helper, events, frames(0.4), lead_d=5.5, lead_v=1.0)
+    assert helper.pending_frame is not None
+
+
+class TestForwardGearOnly(OpenpilotTestCase):
+  """Backing out of a parking spot (a lead moving away, a long path) is not a cue to drive off."""
+  @parameterized.expand(FORWARD_GEARS, names=("gear",))
+  def test_green_chimes_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, gear=gear)
+    assert len(run(helper, events, frames(5.0), path_end=GREEN, gear=gear)) == 1
+
+  @parameterized.expand(FORWARD_GEARS, names=("gear",))
+  def test_lead_depart_chimes_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, lead_d=1.6, gear=gear)
+    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear)) == 1
+
+  @parameterized.expand(NOT_FORWARD_GEARS, names=("gear",))
+  def test_no_chime_when_not_in_a_forward_gear(self, helper, gear):
+    events = FakeEvents()
+    stop(helper, events, gear=gear)
+    assert run(helper, events, frames(5.0), path_end=GREEN, gear=gear) == []
+    stop(helper, events, lead_d=1.6, gear=gear)
+    assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear) == []
+
+
+class TestLeadDepartOnlyWithoutOpenpilotLong(OpenpilotTestCase):
+  """Route f5 15:03.7: openpilot cruise held the stop, the lead crept 2.8 m, openpilot rightly stayed put, and the chime rang anyway."""
+  def test_no_lead_depart_chime_while_openpilot_drives(self, helper):
+    events = FakeEvents()
+    run(helper, events, 20, v_ego=10.0, lead_d=4.0, long_active=True)
+    run(helper, events, frames(3.0), lead_d=4.0, long_active=True)
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
+
+  def test_openpilot_engaging_during_the_wait_drops_the_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
+    assert helper.pending_frame is not None and not helper.pending_green
+    assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
+
+
+class TestRedHoldsTheChime(OpenpilotTestCase):
+  """No 'go' chime while traffic_lightd reads red: the model's go with no car ahead (a parked car's brake lights read as red), a lead that
+  pulls away at a mapped light (turning on red). The chime waits for the red to go."""
+  def test_green_cue_waits_for_the_red(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    assert run(helper, events, frames(5.0), path_end=GREEN, light_red=True) == []
+    chimed = run(helper, events, frames(3.0), path_end=GREEN)
+    assert chimed == [GO_WAIT_FRAMES - 1]  # go_wait_s after the last red frame
+
+  def test_lead_departure_at_a_mapped_red_does_not_chime(self, helper):
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    assert run(helper, events, frames(5.0), lead_d=7.5, lead_v=2.0, light_red=True, mapped_light=True) == []
+
+  def test_lead_departure_with_a_red_read_and_no_mapped_light_chimes(self, helper):
+    """Behind a lead with no mapped light the red read is mostly its brake lights: a true departure still chimes."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0)
+    assert len(run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, light_red=True)) == 1
+
+  def test_a_red_read_after_the_trigger_restarts_the_wait(self, helper):
+    events = FakeEvents()
+    stop(helper, events)
+    green_until_trigger(helper, events, brake=False)
+    assert run(helper, events, frames(3.0), path_end=GREEN, light_red=True) == []
+    assert helper.pending_frame is not None
+    assert len(run(helper, events, frames(3.0), path_end=GREEN)) == 1
+
+  def test_no_chime_during_the_red_with_no_wait(self, helper):
+    helper.cfg = dataclasses.replace(helper.cfg, go_wait_s=0.0)
+    events = FakeEvents()
+    stop(helper, events)
+    assert run(helper, events, frames(5.0), path_end=GREEN, light_red=True) == []
+    assert run(helper, events, frames(1.0), path_end=GREEN) == [0]
