@@ -18,7 +18,7 @@ from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
-from openpilot.selfdrive.selfdrived.events import Events, ET
+from openpilot.selfdrive.selfdrived.events import ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
@@ -33,7 +33,10 @@ from openpilot.sunnypilot.selfdrive.car.main_button_engage import resume_blocked
 from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover, TAKEOVER_ALERT_WINDOW
 from openpilot.sunnypilot.selfdrive.car.intelligent_cruise_button_management.controller import IntelligentCruiseButtonManagement
 from openpilot.sunnypilot.selfdrive.selfdrived.button_state_tracker import ButtonStateTracker
+from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
+from openpilot.sunnypilot.selfdrive.selfdrived.shutdown_faults import ShutdownFaultFilter
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+from openpilot.sunnypilot.selfdrive import driver_profile
 
 REPLAY = "REPLAY" in os.environ
 SIMULATION = "SIMULATION" in os.environ
@@ -78,10 +81,12 @@ class SelfdriveD:
       self.CP_SP = CP_SP
 
     self.car_events = CarEvents(self.CP, self.CP_SP)
+    self.profile = driver_profile.load(self.params, report=False)  # card reports
 
     self.pose_calibrator = PoseCalibrator()
     self.calibrated_pose: Pose | None = None
     self.excessive_actuation_check = ExcessiveActuationCheck()
+    self.shutdown_faults = ShutdownFaultFilter()
     self.excessive_actuation = self.params.get("Offroad_ExcessiveActuation") is not None
     self.big_model_loading = False
     self.big_model_active = False
@@ -130,7 +135,7 @@ class SelfdriveD:
 
     self.CS_prev = car.CarState.new_message()
     self.AM = AlertManager()
-    self.events = Events()
+    self.events = QuietEvents(self.CP, self.profile.alerts)
 
     self.initialized = False
     self.enabled = False
@@ -526,6 +531,8 @@ class SelfdriveD:
     # mute canBusMissing event if in Park, as it sometimes may trigger a false alarm with MADS in Paused state
     if CS.gearShifter == car.CarState.GearShifter.park and self.mads.enabled:
       self.events.remove(EventName.canBusMissing)
+    # GV70 fork: the car's ECUs going to sleep at ignition off in Park are not a fault
+    self.shutdown_faults.update(self.events, CS.gearShifter, self.sm['pandaStates'])
 
     # Decrement personality on distance button press
     if self.CP.openpilotLongitudinalControl:
@@ -699,7 +706,9 @@ class SelfdriveD:
 
 
 def main():
-  config_realtime_process(4, Priority.CTRL_HIGH)
+  # GV70: core 4 (card + controlsd + selfdrived, all FIFO 53) runs at ~99.5 % on this car and selfdrived fell under its 90 Hz
+  # lagging bound on long warm drives. Core 7 has modeld (FIFO 54, preempts us; ~8 ms per 50 ms frame) and dmonitoringmodeld (FIFO 5).
+  config_realtime_process(7, Priority.CTRL_HIGH)
   s = SelfdriveD()
   s.run()
 
