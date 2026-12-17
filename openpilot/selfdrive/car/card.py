@@ -19,11 +19,12 @@ from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
-from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.helpers import convert_to_capnp
 
 from openpilot.sunnypilot.mads.helpers import set_alternative_experience, set_car_specific_params
 from openpilot.sunnypilot.selfdrive.car import interfaces as sunnypilot_interfaces
+from openpilot.sunnypilot.selfdrive.car.card_ext import CarExt
+from openpilot.sunnypilot.selfdrive.car.main_button_engage import MainButtonVCruiseHelper
 
 REPLAY = "REPLAY" in os.environ
 
@@ -176,7 +177,8 @@ class Car:
     self.params.put("CarParamsSPCache", cp_sp_bytes)
     self.params.put("CarParamsSPPersistent", cp_sp_bytes)
 
-    self.v_cruise_helper = VCruiseHelper(self.CP, self.CP_SP)
+    self.v_cruise_helper = MainButtonVCruiseHelper(self.CP, self.CP_SP)
+    self.car_ext = CarExt(self.CP, self.CP_SP, self.params)
 
     self.is_metric = self.params.get_bool("IsMetric")
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
@@ -199,6 +201,7 @@ class Car:
 
     self.sm.update(0)
 
+    self.car_ext.buttons(CS, CS_SP, self.sm)
     can_rcv_valid = len(can_strs) > 0
 
     # Check for CAN timeout

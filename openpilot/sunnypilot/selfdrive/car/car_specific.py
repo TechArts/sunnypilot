@@ -11,6 +11,7 @@ from opendbc.car import structs
 from opendbc.car.chrysler.values import RAM_DT
 from openpilot.selfdrive.selfdrived.events import Events
 from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
+from openpilot.sunnypilot.selfdrive.selfdrived.main_not_accepted import MainNotAccepted
 
 EventName = log.OnroadEvent.EventName
 EventNameSP = custom.OnroadEventSP.EventName
@@ -23,8 +24,9 @@ class CarSpecificEventsSP:
     self.CP_SP = CP_SP
 
     self.low_speed_alert = False
+    self.main_not_accepted = MainNotAccepted(CP, CP_SP)
 
-  def update(self, CS: structs.CarState, events: Events):
+  def update(self, CS: structs.CarState, events: Events, fresh: bool = True):
     events_sp = EventsSP()
 
     if self.CP.brand == 'chrysler':
@@ -47,5 +49,8 @@ class CarSpecificEventsSP:
         if CS.cruiseState.standstill and not CS.brakePressed and self.CP_SP.enableGasInterceptor:
           if events.has(EventName.resumeRequired):
             events.remove(EventName.resumeRequired)
+
+    if self.main_not_accepted.update(CS, fresh):
+      events_sp.add(EventNameSP.mainNotAccepted)
 
     return events_sp
