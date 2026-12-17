@@ -6,6 +6,7 @@ from opendbc.car.interfaces import MAX_CTRL_SPEED
 from opendbc.car.toyota.values import ToyotaFlags
 
 from openpilot.selfdrive.selfdrived.events import Events
+from openpilot.sunnypilot.selfdrive.car.hyundai_takeover import hyundai_takeover, steer_fault_alert_window
 
 ButtonType = structs.CarState.ButtonEvent.Type
 GearShifter = structs.CarState.GearShifter
@@ -14,8 +15,10 @@ NetworkLocation = structs.CarParams.NetworkLocation
 
 
 class CarEvents:
-  def __init__(self, CP: structs.CarParams):
+  def __init__(self, CP: structs.CarParams, CP_SP: structs.CarParamsSP):
     self.CP = CP
+    self.CP_SP = CP_SP
+    self.steer_fault_window_frames = int(steer_fault_alert_window(CP, CP_SP) / DT_CTRL)
 
     self.steering_unpressed = 0
     self.low_speed_alert = False
@@ -163,15 +166,17 @@ class CarEvents:
         events.add(EventName.buttonCancel)
 
     # Handle permanent and temporary steering faults
-    self.steering_unpressed = 0 if CS.steeringPressed else self.steering_unpressed + 1
+    # a takeover is the wheel pressed or a Hyundai pull at the opendbc takeover filter's torque (the car pauses steering then)
+    self.steering_unpressed = 0 if hyundai_takeover(self.CP, self.CP_SP, CS) else self.steering_unpressed + 1
     if CS.steerFaultTemporary:
       if CS.steeringPressed and (not CS_prev.steerFaultTemporary or self.no_steer_warning):
         self.no_steer_warning = True
       else:
         self.no_steer_warning = False
 
-        # if the user overrode recently, show a less harsh alert
-        if self.silent_steer_warning or CS.standstill or self.steering_unpressed < int(1.5 / DT_CTRL):
+        # a fault that starts during or just after a takeover, or when stopped, is the driver's doing: visual text only (2.0 s with the Hyundai
+        # takeover filter, upstream's 1.5 s otherwise)
+        if self.silent_steer_warning or CS.standstill or self.steering_unpressed < self.steer_fault_window_frames:
           self.silent_steer_warning = True
           events.add(EventName.steerTempUnavailableSilent)
         else:
