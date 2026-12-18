@@ -6339,6 +6339,70 @@
   ],
   "yellow": []
  },
+ "wfg_140_0234": {
+  "banner": [
+   "2:30.69 banner waitForGreenHold v 0.26",
+   "2:35.39 banner none v 0.01"
+  ],
+  "even_stop": [
+   "2:15.04 even stop on 142 m accel -1.00 v 16.68",
+   "2:26.44 even stop off v 4.44"
+  ],
+  "guard": [
+   "2:30.69 guard hold on v 0.26",
+   "2:35.39 guard hold off v 0.01"
+  ],
+  "light": [
+   "2:30.69 stopped collecting red heads 0",
+   "2:32.89 stopped red red heads 3",
+   "2:35.39 stopped green red heads 3",
+   "2:37.44 stopped none red heads 0"
+  ],
+  "map_hold": [
+   "2:20.24 map hold on 63 m v 12.53",
+   "2:22.24 map hold off v 9.90",
+   "2:22.29 map hold on 40 m v 9.84",
+   "2:22.34 map hold off v 9.76",
+   "2:23.44 map hold on 30 m v 8.35",
+   "2:23.99 map hold off v 7.60",
+   "2:24.04 map hold on 25 m v 7.55",
+   "2:24.09 map hold off v 7.44",
+   "2:24.29 map hold on 23 m v 7.23",
+   "2:24.39 map hold off v 7.08",
+   "2:24.44 map hold on 22 m v 7.04",
+   "2:26.44 map hold off v 4.44"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "wfg_140_0337": {
+  "banner": [
+   "3:35.79 banner waitForGreenHold v 0.02",
+   "3:37.64 banner none v 0.01"
+  ],
+  "even_stop": [
+   "3:19.64 even stop on 142 m accel -1.27 v 18.76",
+   "3:30.44 even stop off v 4.51"
+  ],
+  "guard": [
+   "3:35.79 guard hold on v 0.02",
+   "3:37.64 guard hold off v 0.01"
+  ],
+  "light": [
+   "3:33.74 stopped collecting red heads 0",
+   "3:35.79 stopped red red heads 5",
+   "3:37.64 stopped green red heads 5",
+   "3:39.44 stopped none red heads 0"
+  ],
+  "map_hold": [
+   "3:19.99 map hold on 135 m v 18.60",
+   "3:29.39 map hold off v 6.34"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
  "wronghead_fb_0455": {
   "even_stop": [],
   "guard": [],

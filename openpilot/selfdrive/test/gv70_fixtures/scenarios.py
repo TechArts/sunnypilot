@@ -47,6 +47,23 @@ SCENARIOS: list[dict] = [
    "expect": [_e("guard", "guard hold on", "20:08.0", 1.5), _e("guard", "guard hold off", "20:11.5", 3.5, absent=True),
               _e("guard", "guard hold off", "20:16.25", 0.75), _e("light", "stopped green", "20:16.25", 0.75)],
    "known_bad": None},
+  # the guard's banner for the whole hold at a red (from the stop, or the red read when the light was still unread), released no later than
+  # 6a's release at traffic_lightd's green (the window's upper edge); 140, drives-2026-12-17 finding 6: it showed only at the green
+  {"name": "wfg_140_0234", "kind": "green_start", "picture_checked": True,
+   "truth": [_t("2:31.4", "(log) openpilot long stops; night, first at the line, no lead (video)"), _t("2:34.8", "two red heads still lit"),
+             _t("2:34.9", "reds off, green on"), _t("2:36.2", "(log) car moves off by itself")],
+   "expect": [_e("banner", "banner waitForGreenHold", "2:33.1", 1.7, held=True), _e("guard", "guard hold off", "2:33.1", 1.7, absent=True),
+              _e("guard", "guard hold off", "2:35.15", 0.25), _e("banner", "banner none", "2:35.15", 0.25),
+              _e("plannerd", GO, "2:35.15", 0.3)],
+   "known_bad": None},
+  {"name": "wfg_140_0337", "kind": "green_start", "picture_checked": True,
+   "truth": [_t("3:34.4", "(log) openpilot long stops; night, first at the line, no lead (video)"),
+             _t("3:36.8", "a white SUV crosses right to left, red heads lit"), _t("3:37.2", "reds off, green on"),
+             _t("3:38.4", "(log) car moves off by itself")],
+   "expect": [_e("banner", "banner waitForGreenHold", "3:36.55", 0.55, held=True), _e("guard", "guard hold off", "3:36.55", 0.55, absent=True),
+              _e("guard", "guard hold off", "3:37.4", 0.25), _e("banner", "banner none", "3:37.4", 0.25),
+              _e("plannerd", GO, "3:37.4", 0.3)],
+   "known_bad": None},
   # lead_start: stopped behind a lead that drives off; the plan launches
   {"name": "lead_da_1410", "kind": "lead_start", "picture_checked": True,
    "truth": [_t("14:09.0", "openpilot stopped 5-6 m behind a red car, green ahead (day)"), _t("14:11.0", "lead pulls away"),

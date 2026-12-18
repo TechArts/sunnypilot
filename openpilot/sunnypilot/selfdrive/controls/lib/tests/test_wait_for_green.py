@@ -546,7 +546,8 @@ class TestStartOnRedGuard(WaitForGreenCase):
 
 
 class TestPlannerGuard(OpenpilotTestCase):
-  """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, the alert when the plan would go."""
+  """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, its alert for the whole hold (the stop-sign
+  hold's when the plan would go)."""
   def guard(self, hold, prompt=False, should_stop=False, a_target=0.6, guard_hold=None):
     from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import EventNameSP, LongitudinalPlannerSP
     events = []
@@ -558,11 +559,18 @@ class TestPlannerGuard(OpenpilotTestCase):
     out, events, E = self.guard(True)
     assert out == (True, 0.0) and events == [E.waitForGreenHold]
     out, events, E = self.guard(True, prompt=True, should_stop=True, a_target=-0.3)
-    assert out == (True, -0.3) and events == [E.waitForGreenPrompt]
+    assert out == (True, -0.3) and events == [E.waitForGreenHold, E.waitForGreenPrompt]
+
+  def test_the_guard_banner_shows_through_the_red_wait(self):
+    # 140 2:34: the plan stopped through the red, its go came 0.5 s before traffic_lightd's green; the banner showed only then
+    out, events, E = self.guard(True, should_stop=True, a_target=0.0)
+    assert out == (True, 0.0) and events == [E.waitForGreenHold]
 
   def test_the_stop_sign_hold_shows_its_own_banner(self):
     out, events, E = self.guard(True, guard_hold=False)
     assert out == (True, 0.0) and events == [E.crossTrafficHold]
+    out, events, E = self.guard(True, guard_hold=False, should_stop=True, a_target=0.0)
+    assert out == (True, 0.0) and events == []
 
   def test_not_holding_or_no_shadow_leaves_the_plan(self):
     for hold in (False, None):

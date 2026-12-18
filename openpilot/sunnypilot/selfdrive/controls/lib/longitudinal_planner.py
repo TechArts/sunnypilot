@@ -190,12 +190,16 @@ class LongitudinalPlannerSP:
 
   def start_on_red_guard(self, should_stop: bool, a_target: float) -> tuple[bool, float]:
     """The plan's (shouldStop, aTarget) with the wait-for-green hold (the start-on-red guard or the stop-sign hold): a stop with no positive
-    accel while it holds. The alert says why when the plan would have gone; one prompt after the profile's prompt_s (the guard's)."""
+    accel while it holds. The guard's alert shows for the whole hold (the model's go comes 0.4-0.5 s before traffic_lightd's green, so shown
+    only when the plan would have gone it flashed at the green); the stop-sign hold's when the plan would have gone. One prompt after the
+    profile's prompt_s (the guard's)."""
     w = self.wait_for_green
     if w is None or not w.hold:
       return should_stop, a_target
-    if not should_stop:
-      self.events_sp.add(EventNameSP.waitForGreenHold if w.guard_hold else EventNameSP.crossTrafficHold)
+    if w.guard_hold:
+      self.events_sp.add(EventNameSP.waitForGreenHold)
+    elif not should_stop:
+      self.events_sp.add(EventNameSP.crossTrafficHold)
     if w.hold_prompt:
       self.events_sp.add(EventNameSP.waitForGreenPrompt)
     return True, min(a_target, 0.0)
