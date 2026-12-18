@@ -15,11 +15,12 @@ could tell a school day from a holiday, so the street's own limit is used there 
 of it, else the one before the zone). A sign that comes with the car's value long in place marks no zone: that value is the street's own. The
 nav's school 25 with neither (no OSM, the sign not seen yet) applies as a plain limit; a sign soon after that drop restores the limit before
 it, so a missed school zone costs a short slow-down, never extra speed on a 25 street. The car keeps a limit it read across a turn onto
-another road until it reads a new one (Monogram Ave's 25 on San Fernando Mission Blvd, Hiawatha St's 25 on Lindley Ave for 950 m): after a
+another road until it reads a new one (Variel Ave's 40 on Mason Ave, OSM 35; Hiawatha St's 25 on Lindley Ave for 950 m): after a
 turn onto another OSM road (the heading TURN_DEG off the one TURN_BACK_M before OSM's road changed) with a value read before the turn began,
-OSM's limit for the road turned onto, when it is a posted value, is used on it until the car's value changes (not on the cross streets mapd
-snaps to for a moment on the way: f5 De Soto Ave, Gresham St's and Bryant St's 25; a school zone the vote recognizes keeps its own rule). A
-value read in the turn is the new road's (the nav changes as it takes the turn).
+OSM's limit for the road turned onto, when it is a posted value below the car's, is used on it until the car's value changes (not on the
+cross streets mapd snaps to for a moment on the way: f5 De Soto Ave, Gresham St's and Bryant St's 25; a school zone the vote recognizes
+keeps its own rule). OSM's higher limit waits for the car to read one: nothing confirms it (Lindley Ave's OSM 30 against the car's 25 on
+every pass, its posting not seen). A value read in the turn is the new road's (the nav changes as it takes the turn).
 
 Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
 openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
@@ -280,10 +281,10 @@ class SpeedLimitVote:
       self.reading = d
     self.dash_last = d
     cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY and sign_counts, v, u, self.reading, self.applied)
-    carry = (bool(self.carried) and road == self.carried and not school and car is not None and o is not None and o >= u.school_min
+    carry = (bool(self.carried) and road == self.carried and not school and car is not None and o is not None and u.school_min <= o < car
              and o % LIMIT_STEP == 0)
     if carry:
-      cand, from_map = o, True  # the car's limit is the road's before the turn: OSM's for this one
+      cand, from_map = o, True  # the car's limit is the road's before the turn: OSM's lower one for this one
     ahead_u = self._limit_ahead(o if carry else car, o, a, ahead_dist, v_ego, u, road)
 
     if not school:

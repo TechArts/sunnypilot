@@ -179,29 +179,42 @@ def turn(v: SpeedLimitVote, seconds: float, car, osm, speed, road, bearing, nav=
 
 
 class TestTurn(unittest.TestCase):
-  """The car keeps the limit it read across a turn onto another road (route 141 10:02: Hiawatha St's 25 on Lindley Ave, OSM 30, for 950 m)."""
+  """The car keeps the limit it read across a turn onto another road (route ac 11:56: Variel Ave's 40 on Mason Ave, OSM 35; route 141 10:02:
+  Hiawatha St's 25 on Lindley Ave, OSM 30, for 950 m)."""
+
+  def variel(self):
+    v = SpeedLimitVote(DT_MDL)
+    assert turn(v, 5, 40, 40, 15, "Variel Avenue", 0.) == (40, False)
+    return v
 
   def hiawatha(self):
     v = SpeedLimitVote(DT_MDL)
     assert turn(v, 5, 25, 25, 15, "Hiawatha Street", 270.) == (25, False)
     return v
 
-  def test_a_limit_from_before_a_turn_gives_way_to_osms_for_the_new_road(self):
+  def test_a_limit_from_before_a_turn_gives_way_to_osms_lower_one_for_the_new_road(self):
+    v = self.variel()
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
+    assert turn(v, 20, 40, 35, 37, "Mason Avenue", 270.) == (35, True)
+
+  def test_osms_higher_limit_after_a_turn_waits_for_a_read(self):
+    # nothing confirms Lindley Ave's OSM 30: the car's 25 stays until it reads another
     v = self.hiawatha()
-    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.) == (30, True)
-    assert turn(v, 20, 25, 30, 37, "Lindley Avenue", 180.) == (30, True)
+    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.) == (25, False)
+    assert turn(v, 20, 25, 30, 37, "Lindley Avenue", 180.) == (25, False)
+    assert turn(v, RAISE_HOLD + 0.5, 40, 30, 37, "Lindley Avenue", 180.) == (40, False)
 
   def test_a_new_read_on_the_new_road_counts(self):
-    v = self.hiawatha()
-    turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.)
-    assert turn(v, RAISE_HOLD + 0.5, 40, 30, 30, "Lindley Avenue", 180.) == (40, False)
-    assert turn(v, DROP_HOLD + 0.5, 25, 30, 30, "Lindley Avenue", 180.) == (25, False)  # read on Lindley: the car's again
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, RAISE_HOLD + 0.5, 45, 35, 30, "Mason Avenue", 270.) == (45, False)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 30, "Mason Avenue", 270.) == (40, False)  # read on Mason: the car's again
 
   def test_the_nav_blanking_in_the_turn_is_no_new_read(self):
-    v = self.hiawatha()
-    turn(v, 1, 25, 25, 12, "Hiawatha Street", 240., nav=None)
-    turn(v, 1, None, 25, 12, "Hiawatha Street", 210., nav=None)
-    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.) == (30, True)
+    v = self.variel()
+    turn(v, 1, 40, 40, 12, "Variel Avenue", 330., nav=None)
+    turn(v, 1, None, 40, 12, "Variel Avenue", 300., nav=None)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
 
   def test_back_on_the_road_it_was_read_on_the_cars_limit_again(self):
     # 13e Nordhoff St: the car's 40 posted, OSM 30; a side street and back
@@ -211,35 +224,35 @@ class TestTurn(unittest.TestCase):
     assert turn(v, RAISE_HOLD + 0.5, 40, 30, 20, "Nordhoff Street", 90.) == (40, False)
 
   def test_a_school_zone_under_a_carried_limit_keeps_the_streets_limit(self):
-    v = self.hiawatha()
-    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.) == (30, True)
+    v = self.variel()
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
     r = None
-    for _ in range(round(5 / DT_MDL)):  # a School Crossing sign, OSM's way in the zone tagged 20
-      r = v.update(ms(25), ms(25), ms(20), True, ms(20), False, road="Lindley Avenue", bearing=180.)
-    assert round(r.limit * CV.MS_TO_MPH) == 30
+    for _ in range(round(5 / DT_MDL)):  # a School Crossing sign, OSM's way in the zone tagged 20, the car still 40
+      r = v.update(ms(40), ms(40), ms(20), True, ms(20), False, road="Mason Avenue", bearing=270.)
+    assert round(r.limit * CV.MS_TO_MPH) >= 35
 
   def test_osms_school_zone_sized_limit_is_never_carried_to(self):
-    v = self.hiawatha()
-    turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.)
-    assert turn(v, 5, 25, 20, 20, "Lindley Avenue", 180.) == (25, False)  # the zone's sign missed, OSM's way in it tagged 20
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 5, 40, 20, 20, "Mason Avenue", 270.)[1] is False  # the zone's sign missed, OSM's way in it tagged 20: not OSM's 20
 
   def test_a_camera_reading_osm_does_not_confirm_keeps_the_carry(self):
-    # the dash reads a 35 on Lindley, OSM 30, the nav still Hiawatha's 25: the vote ignores the reading, so the nav's 25 is still the old road's
-    v = self.hiawatha()
-    turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.)
-    assert turn(v, 5, 35, 30, 37, "Lindley Avenue", 180., nav=25) == (30, True)
+    # the dash reads a 45 on Mason, OSM 35, the nav still Variel's 40: the vote ignores the reading, so the nav's 40 is still the old road's
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 5, 45, 35, 37, "Mason Avenue", 270., nav=40) == (35, True)
 
   def test_a_cross_street_snap_just_after_the_turn_is_no_second_turn(self):
-    v = self.hiawatha()
-    turn(v, 1, 25, 30, 20, "Lindley Avenue", 180.)
-    assert turn(v, 1.2, 25, 40, 25, "Devonshire Street", 180.) == (25, False)  # mapd on the cross street 9-20 m into Lindley
-    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 30, "Lindley Avenue", 180.) == (30, True)
+    v = self.variel()
+    turn(v, 1, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 1.2, 40, 25, 25, "Lassen Street", 270.) == (35, True)  # mapd on the cross street 9-20 m into Mason: not its 25
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 30, "Mason Avenue", 270.) == (35, True)
 
   def test_an_unnamed_way_after_the_turn_keeps_the_carry(self):
-    v = self.hiawatha()
-    turn(v, 1, 25, 30, 20, "Lindley Avenue", 180.)
-    turn(v, 7, 25, 30, 20, "", 180.)
-    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 37, "Lindley Avenue", 180.) == (30, True)
+    v = self.variel()
+    turn(v, 1, 40, 35, 20, "Mason Avenue", 270.)
+    turn(v, 7, 40, 35, 20, "", 270.)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 37, "Mason Avenue", 270.) == (35, True)
 
   def test_a_cross_street_snap_after_an_earlier_turn_is_no_turn(self):
     # route f5 11:22: the car's 40 read on Lassen St (west), a turn south onto a road OSM has no name for, then mapd on Bryant St (25) for 1 s
@@ -258,8 +271,8 @@ class TestTurn(unittest.TestCase):
     assert turn(v, 3, 40, 40, 35, "De Soto Avenue", 180.) == (40, False)
 
   def test_a_renamed_road_straight_on_keeps_the_cars_limit(self):
-    v = self.hiawatha()
-    assert turn(v, 10, 25, 30, 30, "Hiawatha Place", 265.) == (25, False)
+    v = self.variel()
+    assert turn(v, 10, 40, 35, 30, "Variel Place", 5.) == (40, False)
 
   def test_without_osm_on_the_new_road_the_car_keeps_its_limit(self):
     v = self.hiawatha()

@@ -3533,11 +3533,12 @@
   "even_stop": [],
   "guard": [],
   "map_hold": [],
-  "over_speed": [],
+  "over_speed": [
+   "12:06.91 over-speed chime 37 mph in 25"
+  ],
   "stop_cue": [],
   "vote": [
-   "9:45.32 limit 25 car at 14 mph",
-   "10:10.26 limit 30 map at 6 mph"
+   "9:45.32 limit 25 car at 14 mph"
   ],
   "wfg": [
    "11:30.43 cross alarm on v 2.73 a 0.42",
