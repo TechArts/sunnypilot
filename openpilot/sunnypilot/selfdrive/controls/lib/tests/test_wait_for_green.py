@@ -31,8 +31,8 @@ class FakeSM:
     self.cs = SimpleNamespace(vEgo=10.0, aEgo=0.5, brakePressed=False, gearShifter=Drive, steeringAngleDeg=0.0, gasPressed=False)
     self.buttons = ButtonStateTracker()  # selfdrived's, at the carState rate
     self.long_active = True
-    self.lead = SimpleNamespace(present=False, dRel=0.0)
-    self.light = SimpleNamespace(state=State.none, approachState=State.none)
+    self.lead = SimpleNamespace(present=False, dRel=0.0, radarTrackId=-1)
+    self.light = SimpleNamespace(state=State.none, approachState=State.none, redHeads=0)
     self.light_valid = True
     self.gps_alive = True
     self.points: list = []
@@ -111,10 +111,10 @@ class TestCrossingDetector(OpenpilotTestCase):
     assert out == []
 
   def test_toward_path(self):
-    assert wfg.toward_path(wfg.Crossing(20.0, -8.0, 10.0))  # from the right, coming left: 0.8 s to the line
-    assert not wfg.toward_path(wfg.Crossing(20.0, 8.0, 10.0))  # left of the car and moving away
-    assert wfg.toward_path(wfg.Crossing(20.0, 1.0, -10.0))  # in the line
-    assert not wfg.toward_path(wfg.Crossing(20.0, -19.0, 6.0))  # 3 s away
+    assert wfg.toward_path(wfg.Crossing(20.0, -8.0, 10.0, 1))  # from the right, coming left: 0.8 s to the line
+    assert not wfg.toward_path(wfg.Crossing(20.0, 8.0, 10.0, 1))  # left of the car and moving away
+    assert wfg.toward_path(wfg.Crossing(20.0, 1.0, -10.0, 1))  # in the line
+    assert not wfg.toward_path(wfg.Crossing(20.0, -19.0, 6.0, 1))  # 3 s away
 
 
 class WaitForGreenCase(OpenpilotTestCase):
@@ -172,6 +172,31 @@ class TestWaitForGreen(WaitForGreenCase):
     self.sm.light.state = State.noRed
     self.frames(1)
     assert not self.w.guard_hold
+
+  def test_red_heads_only_behind_the_lead_are_not_the_guards_red(self):
+    self.approach_and_stop()
+    self.sm.lead = SimpleNamespace(present=True, dRel=5.0, radarTrackId=1)
+    self.sm.light.state, self.sm.light.redHeads = State.noRed, 2  # the stop's red heads were all inside the lead's box
+    self.frames(2)
+    assert self.w.light_red_behind_lead and not self.w.guard_hold
+    self.sm.light.redHeads = 0
+    self.frames(1)
+    assert not self.w.light_red_behind_lead
+
+  def test_red_heads_behind_the_lead_count_until_it_has_moved_on(self):
+    self.approach_and_stop()
+    self.sm.light.state, self.sm.light.redHeads = State.noRed, 1
+    self.sm.lead = SimpleNamespace(present=True, dRel=5.0, radarTrackId=1)
+    self.frames(2)
+    assert self.w.light_red_behind_lead
+    self.sm.lead.dRel = 14.0  # beyond BOXED_LEAD_M
+    self.frames(int(wfg.BOXED_LEAD_S / DT))
+    assert self.w.light_red_behind_lead
+    self.frames(2)
+    assert not self.w.light_red_behind_lead
+    self.sm.lead.dRel = 9.0  # a lead close again (the radar picks the van up again): held again
+    self.frames(1)
+    assert self.w.light_red_behind_lead
 
   def test_a_creep_on_red_keeps_the_light_for_the_re_stop(self):
     self.approach_and_stop()
@@ -339,6 +364,61 @@ class TestCrossTrafficAlert(WaitForGreenCase):
       self.sm.lead = SimpleNamespace(present=True, dRel=lead)
       self.sm.cs.vEgo = 1.0
       assert self.alerts(d=d) == want, (lead, d)
+
+  def follow(self, d=10.0, track=7):
+    """Stopped behind a car ahead (a lead for LEAD_STEADY_S)."""
+    self.sm.cs.vEgo = 0.0
+    self.sm.lead = SimpleNamespace(present=True, dRel=d, radarTrackId=track)
+    self.frames(int(wfg.LEAD_STEADY_S / DT) + 1)
+    self.sm.cs.vEgo = 1.0
+
+  def test_behind_a_car_ahead_only_a_near_crossing_not_beside_it_sounds(self):
+    # 140 21:36: a car in the next lane beside the lead is no crossing; one in the cross lanes ahead of it, or between, is, and so is a car
+    # crossing close ahead that the radar takes as the lead itself. 13c 17:38, 141 11:45: the radar on cars stopped at the side 24-31 m out
+    for track, d, want in ((1, 11.0, 0), (1, 8.5, 0), (1, 15.0, 1), (1, 5.5, 1), (7, 11.0, 1), (1, 26.0, 0), (1, 21.0, 1)):
+      self.setUp()
+      self.follow()
+      assert self.alerts(track=track, d=d) == want, (track, d)
+
+  def test_at_a_stop_sign_behind_a_car_ahead_no_crossing_past_it_sounds(self):
+    # 13c 16:56, 144 1:52: the lead takes the sign first and the car stops at the line itself; one crossing between the car and a lead
+    # already through the junction does sound
+    for lead, d, want in ((6.0, 17.0, 0), (25.0, 8.0, 1), (None, 17.0, 1)):
+      self.setUp()
+      self.stop_at_sign()
+      if lead is not None:
+        self.follow(d=lead)
+      self.sm.cs.vEgo = 1.0
+      assert self.alerts(d=d) == want, (lead, d)
+
+  def test_no_alert_on_a_move_off_at_a_mapped_green(self):
+    # 145 4:21: the alarm sounded at 1.0 m/s, where the stop at the mapped light ends; on its red it is a start on red
+    # creeping on, the light reads red again before the car passes MOVING_SPEED: a start on red
+    for light, creep_light, want in ((State.green, State.green, 0), (State.red, State.red, 1), (State.green, State.red, 1)):
+      self.setUp()
+      self.signals.result = Lookup(True, near_stop=LIGHT)
+      self.frames(20, stop_dist=30.0)
+      self.sm.cs.vEgo = 0.0
+      self.sm.light.state = light
+      self.frames(2)
+      self.sm.cs.vEgo = 0.5
+      self.sm.light.state = creep_light
+      self.frames(1)
+      self.sm.cs.vEgo = 1.5
+      assert self.alerts() == want, (light, creep_light)
+
+  def test_a_crawl_after_a_green_alerts_past_the_intersection(self):
+    # slow traffic after a green launch never stops or reaches ALARM_MAX_SPEED: GREEN_GO_M on, a car crossing sounds again
+    for crawl_m, want in ((wfg.GREEN_GO_M - 10.0, 0), (wfg.GREEN_GO_M + 5.0, 1)):
+      self.setUp()
+      self.signals.result = Lookup(True, near_stop=LIGHT)
+      self.frames(20, stop_dist=30.0)
+      self.sm.cs.vEgo = 0.0
+      self.sm.light.state = State.green
+      self.frames(2)
+      self.sm.cs.vEgo = 1.5
+      self.frames(int(crawl_m / (1.5 * DT)))
+      assert self.alerts() == want, crawl_m
 
   def test_no_alert_once_under_way_or_while_braking(self):
     self.sm.cs.vEgo = 3.0  # moving off done: the alarm is still logged, it does not sound
@@ -546,7 +626,8 @@ class TestStartOnRedGuard(WaitForGreenCase):
 
 
 class TestPlannerGuard(OpenpilotTestCase):
-  """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, the alert when the plan would go."""
+  """LongitudinalPlannerSP.start_on_red_guard: a stop with no positive accel while the guard acts, its alert for the whole hold (the stop-sign
+  hold's when the plan would go)."""
   def guard(self, hold, prompt=False, should_stop=False, a_target=0.6, guard_hold=None):
     from openpilot.sunnypilot.selfdrive.controls.lib.longitudinal_planner import EventNameSP, LongitudinalPlannerSP
     events = []
@@ -558,11 +639,18 @@ class TestPlannerGuard(OpenpilotTestCase):
     out, events, E = self.guard(True)
     assert out == (True, 0.0) and events == [E.waitForGreenHold]
     out, events, E = self.guard(True, prompt=True, should_stop=True, a_target=-0.3)
-    assert out == (True, -0.3) and events == [E.waitForGreenPrompt]
+    assert out == (True, -0.3) and events == [E.waitForGreenHold, E.waitForGreenPrompt]
+
+  def test_the_guard_banner_shows_through_the_red_wait(self):
+    # 140 2:34: the plan stopped through the red, its go came 0.5 s before traffic_lightd's green; the banner showed only then
+    out, events, E = self.guard(True, should_stop=True, a_target=0.0)
+    assert out == (True, 0.0) and events == [E.waitForGreenHold]
 
   def test_the_stop_sign_hold_shows_its_own_banner(self):
     out, events, E = self.guard(True, guard_hold=False)
     assert out == (True, 0.0) and events == [E.crossTrafficHold]
+    out, events, E = self.guard(True, guard_hold=False, should_stop=True, a_target=0.0)
+    assert out == (True, 0.0) and events == []
 
   def test_not_holding_or_no_shadow_leaves_the_plan(self):
     for hold in (False, None):

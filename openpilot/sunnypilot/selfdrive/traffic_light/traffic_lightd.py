@@ -41,6 +41,13 @@ class Approach:
   cam_h: float  # m
 
 
+@dataclass(frozen=True)
+class View:
+  rpy: tuple[float, float, float]  # the road camera's calibration
+  cam_h: float  # m
+  lead: tuple[float, float] | None  # (dRel, yRel) m of the radar lead, None without one
+
+
 def intrinsics_for(width: int) -> np.ndarray:
   """The road camera's intrinsics for the frame width VisionIPC reports (os04c10 1344, ar0231/ox03c10 1928)."""
   for cams in DEVICE_CAMERAS.values():
@@ -58,6 +65,13 @@ def approach_of(sm) -> Approach | None:
     return None
   return Approach(g.mapAheadDistance, float(np.interp(g.mapAheadDistance, md.position.x, md.position.y)), tuple(cal.rpyCalib),
                   float(cal.height[0]) if len(cal.height) else ap.CAM_H)
+
+
+def view_of(sm) -> View | None:
+  cal, lead = sm['extrinsicsCalibration'], sm['radarState'].leadOne
+  if len(cal.rpyCalib) != 3:
+    return None
+  return View(tuple(cal.rpyCalib), float(cal.height[0]) if len(cal.height) else ap.CAM_H, (lead.dRel, lead.yRel) if lead.present else None)
 
 
 def fill(msg, tracker: lc.LightTracker, frame_id: int, blobs, dt: float, approach_state: int = ap.NONE,
@@ -96,8 +110,10 @@ class TrafficLightD:
     self.last_pub = now
     return True
 
-  def step(self, v_ego: float, now: float, approach: Approach | None = None) -> float:
-    """One loop step; returns how long to sleep."""
+  def step(self, v_ego: float, now: float, approach: Approach | None = None, view: View | None = None) -> float:
+    """One loop step; returns how long to sleep. view: the calibration and radar lead; with it the stop read drops the reds below the horizon
+    line (approach.head_reds), takes no red inside the lead's box as a red light (approach.lead_box), and a red the lead uncovers only as
+    high as a signal head (approach.signal_reds)."""
     if v_ego >= lc.STOPPED_SPEED:
       self.tracker.reset()
       if approach is None or self.intrinsics is None:
@@ -117,7 +133,12 @@ class TrafficLightD:
     t0 = time.monotonic()
     if approach is None:
       blobs = lc.blobs_in(lc.nv12_top_rgb(buf.data, buf.width, buf.height, buf.stride, buf.uv_offset), self.scale)
-      self.tracker.update(now, blobs)
+      box = signal = None
+      if view is not None and self.intrinsics is not None:
+        blobs = None if blobs is None else ap.head_reds(blobs, view.rpy, self.intrinsics, 0.5)
+        box = None if view.lead is None else ap.lead_box(view.lead, view.rpy, view.cam_h, self.intrinsics, 0.5)
+        signal = None if blobs is None else ap.signal_reds(blobs, view.rpy, view.cam_h, self.intrinsics, 0.5)
+      self.tracker.update(now, blobs, box, signal)
       self.send(self.client.frame_id, blobs, time.monotonic() - t0, blobs is not None)
       return 0.0
     intrinsics = self.intrinsics
@@ -126,14 +147,14 @@ class TrafficLightD:
     box = None if box is None else ap.clip_box(box, buf.width // 2, int(buf.height * lc.ROI_Y) // 2)
     px_m = ap.px_per_m(approach.distance, intrinsics, 0.5)
     counts = None if box is None else ap.window_counts(lc.nv12_box_rgb(buf.data, buf.stride, buf.uv_offset, box), self.scale, px_m)
-    self.approach.update(now, counts)
+    self.approach.update(now, counts, approach.distance)
     self.send(self.client.frame_id, None, time.monotonic() - t0, True, approach, counts)
     return 0.0
 
 
 def main() -> None:
   os.nice(NICE)
-  sm = messaging.SubMaster(['carState', 'longitudinalPlanSP', 'modelV2', 'extrinsicsCalibration'])
+  sm = messaging.SubMaster(['carState', 'longitudinalPlanSP', 'modelV2', 'extrinsicsCalibration', 'radarState'])
   pm = messaging.PubMaster(['trafficLightSP'])
   client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD, True)
   while not client.connect(False):
@@ -149,7 +170,7 @@ def main() -> None:
   while True:
     sm.update(0)
     try:
-      wait = d.step(sm['carState'].vEgo, time.monotonic(), approach_of(sm))
+      wait = d.step(sm['carState'].vEgo, time.monotonic(), approach_of(sm), view_of(sm))
     except Exception:
       errors += 1
       if time.monotonic() - last_logged >= ERROR_LOG_S:  # errorLogMessage goes to the qlog: not every frame

@@ -17,8 +17,9 @@ from openpilot.common.parameterized import parameterized
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD, BIG_DROP_HOLD,
-                                                                         CAR_GAP_HOLD, DROP_HOLD, IMPLAUSIBLE_MAX_M, LIMIT_AHEAD_CONFIRM,
-                                                                         LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY, SCHOOL_SIGN_MEMORY)
+                                                                         CAR_GAP_HOLD, DROP_HOLD, FRESH_READ_M, IMPLAUSIBLE_MAX_M,
+                                                                         LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY,
+                                                                         SCHOOL_SIGN_MEMORY)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -168,6 +169,117 @@ class TestVotePersistence(unittest.TestCase):
     assert run(v, BIG_DROP_CAR_HOLD - 2.6 + 0.1, 45, 45, None, 46)[0] == 45
 
 
+def turn(v: SpeedLimitVote, seconds: float, car, osm, speed, road, bearing, nav=-1):
+  """(limit mph, from_map) after `seconds` at a constant speed (mph) on OSM's `road`, heading `bearing` (deg); the nav = the dash (car) unless
+  given (None = blank)."""
+  r = None
+  for _ in range(round(seconds / DT_MDL)):
+    r = v.update(ms(car), ms(car if nav == -1 else nav), ms(osm), False, ms(speed), False, road=road, bearing=bearing)
+  return round(r.limit * CV.MS_TO_MPH), r.from_map
+
+
+class TestTurn(unittest.TestCase):
+  """The car keeps the limit it read across a turn onto another road (route ac 11:56: Variel Ave's 40 on Mason Ave, OSM 35; route 141 10:02:
+  Hiawatha St's 25 on Lindley Ave, OSM 30, for 950 m)."""
+
+  def variel(self):
+    v = SpeedLimitVote(DT_MDL)
+    assert turn(v, 5, 40, 40, 15, "Variel Avenue", 0.) == (40, False)
+    return v
+
+  def hiawatha(self):
+    v = SpeedLimitVote(DT_MDL)
+    assert turn(v, 5, 25, 25, 15, "Hiawatha Street", 270.) == (25, False)
+    return v
+
+  def test_a_limit_from_before_a_turn_gives_way_to_osms_lower_one_for_the_new_road(self):
+    v = self.variel()
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
+    assert turn(v, 20, 40, 35, 37, "Mason Avenue", 270.) == (35, True)
+
+  def test_osms_higher_limit_after_a_turn_waits_for_a_read(self):
+    # nothing confirms Lindley Ave's OSM 30: the car's 25 stays until it reads another
+    v = self.hiawatha()
+    assert turn(v, RAISE_HOLD + 0.5, 25, 30, 20, "Lindley Avenue", 180.) == (25, False)
+    assert turn(v, 20, 25, 30, 37, "Lindley Avenue", 180.) == (25, False)
+    assert turn(v, RAISE_HOLD + 0.5, 40, 30, 37, "Lindley Avenue", 180.) == (40, False)
+
+  def test_a_new_read_on_the_new_road_counts(self):
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, RAISE_HOLD + 0.5, 45, 35, 30, "Mason Avenue", 270.) == (45, False)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 30, "Mason Avenue", 270.) == (40, False)  # read on Mason: the car's again
+
+  def test_the_nav_blanking_in_the_turn_is_no_new_read(self):
+    v = self.variel()
+    turn(v, 1, 40, 40, 12, "Variel Avenue", 330., nav=None)
+    turn(v, 1, None, 40, 12, "Variel Avenue", 300., nav=None)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
+
+  def test_back_on_the_road_it_was_read_on_the_cars_limit_again(self):
+    # 13e Nordhoff St: the car's 40 posted, OSM 30; a side street and back
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 40, 30, 30, "Nordhoff Street", 90.)
+    assert turn(v, RAISE_HOLD + 0.5, 40, 25, 20, "Mason Avenue", 180.) == (25, True)
+    assert turn(v, RAISE_HOLD + 0.5, 40, 30, 20, "Nordhoff Street", 90.) == (40, False)
+
+  def test_a_school_zone_under_a_carried_limit_keeps_the_streets_limit(self):
+    v = self.variel()
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.) == (35, True)
+    r = None
+    for _ in range(round(5 / DT_MDL)):  # a School Crossing sign, OSM's way in the zone tagged 20, the car still 40
+      r = v.update(ms(40), ms(40), ms(20), True, ms(20), False, road="Mason Avenue", bearing=270.)
+    assert round(r.limit * CV.MS_TO_MPH) >= 35
+
+  def test_osms_school_zone_sized_limit_is_never_carried_to(self):
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 5, 40, 20, 20, "Mason Avenue", 270.)[1] is False  # the zone's sign missed, OSM's way in it tagged 20: not OSM's 20
+
+  def test_a_camera_reading_osm_does_not_confirm_keeps_the_carry(self):
+    # the dash reads a 45 on Mason, OSM 35, the nav still Variel's 40: the vote ignores the reading, so the nav's 40 is still the old road's
+    v = self.variel()
+    turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 5, 45, 35, 37, "Mason Avenue", 270., nav=40) == (35, True)
+
+  def test_a_cross_street_snap_just_after_the_turn_is_no_second_turn(self):
+    v = self.variel()
+    turn(v, 1, 40, 35, 20, "Mason Avenue", 270.)
+    assert turn(v, 1.2, 40, 25, 25, "Lassen Street", 270.) == (35, True)  # mapd on the cross street 9-20 m into Mason: not its 25
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 30, "Mason Avenue", 270.) == (35, True)
+
+  def test_an_unnamed_way_after_the_turn_keeps_the_carry(self):
+    v = self.variel()
+    turn(v, 1, 40, 35, 20, "Mason Avenue", 270.)
+    turn(v, 7, 40, 35, 20, "", 270.)
+    assert turn(v, DROP_HOLD + 0.5, 40, 35, 37, "Mason Avenue", 270.) == (35, True)
+
+  def test_a_cross_street_snap_after_an_earlier_turn_is_no_turn(self):
+    # route f5 11:22: the car's 40 read on Lassen St (west), a turn south onto a road OSM has no name for, then mapd on Bryant St (25) for 1 s
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 40, 40, 30, "Lassen Street", 270.)
+    turn(v, 20, 40, None, 35, "", 180.)
+    assert turn(v, 1, 40, 25, 36, "Bryant Street", 180.) == (40, False)
+    assert turn(v, 5, 40, None, 36, "", 180.) == (40, False)
+
+  def test_cross_streets_mapd_snaps_to_after_the_turn_keep_the_cars_limit(self):
+    # route f5 8:19-11:25: Lassen St's 40 carried onto De Soto Ave (OSM 40), mapd on Gresham St (25) for 1 s at each cross street
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 40, 40, 30, "Lassen Street", 270.)
+    assert turn(v, 4, 40, 40, 30, "De Soto Avenue", 180.) == (40, False)
+    assert turn(v, 1.2, 40, 25, 35, "Gresham Street", 180.) == (40, False)
+    assert turn(v, 3, 40, 40, 35, "De Soto Avenue", 180.) == (40, False)
+
+  def test_a_renamed_road_straight_on_keeps_the_cars_limit(self):
+    v = self.variel()
+    assert turn(v, 10, 40, 35, 30, "Variel Place", 5.) == (40, False)
+
+  def test_without_osm_on_the_new_road_the_car_keeps_its_limit(self):
+    v = self.hiawatha()
+    assert turn(v, 10, 25, None, 30, "", 180.) == (25, False)
+    assert turn(v, 10, 25, None, 30, "Lindley Avenue", 180.) == (25, False)
+
+
 def drive(v: SpeedLimitVote, seconds: float, car, osm, speed, ahead=None, dist=0., closing=True, road=""):
   """Frames at a constant speed (mph): the distance to OSM's limit ahead shrinks with the travel (grows: closing=False), as the resolver passes
   it (never below 0). Returns the frames' (limit mph, result distance m, distance to the start m) and the distance left."""
@@ -231,6 +343,21 @@ class TestLimitAhead(unittest.TestCase):
   def test_never_raised_early(self):
     frames, _ = self.approach(SpeedLimitVote(DT_MDL), car=45, osm=45, ahead=55, speed=60, dist=300.)
     assert all(f[0] == 45 for f in frames)
+
+  def test_a_fresh_read_beats_osms_lower_limit_just_past_it(self):
+    # route 13e 17:05: the car's 40 (SPEED LIMIT 40 posted) read 21 m before OSM's 30 starts; OSM then 30, the car still 40
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 3, 45, 45, 40, 25)
+    frames, _ = drive(v, 25. / ms(33), 40, 40, 33, ahead=30, dist=21.)
+    frames += drive(v, 20., 40, 30, 40)[0]
+    assert all(f[0] == 40 for f in frames[round((DROP_HOLD + 0.1) / DT_MDL):]) and v.ahead is None  # from the 45 -> 40 drop on
+
+  def test_a_read_well_before_the_start_still_takes_it(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 1, 45, 45, 40, 25)
+    drive(v, (FRESH_READ_M + 20.) / ms(33), 40, 40, 33)  # the car's 40 read FRESH_READ_M + 20 m back
+    frames, _ = drive(v, 25. / ms(33), 40, 40, 33, ahead=30, dist=21.)
+    assert frames[-1][0] == 30
 
   def test_car_source_contradicting_osm(self):
     # route 91 46.9: nav 50, OSM 55 with 45 ahead: the two maps disagree on the current limit, nothing early

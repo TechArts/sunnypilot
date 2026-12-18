@@ -15,7 +15,7 @@ class FakePubMaster:
 
 
 def no_map():
-  return SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
+  return SimpleNamespace(stop_sign_ahead_m=lambda: None, cue_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
 
 
 class FailingWaitForGreen:

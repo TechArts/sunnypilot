@@ -148,9 +148,10 @@ class LongitudinalPlannerSP:
     w = self.wait_for_green  # this frame's light at the stop: a green / lead-departure chime waits for a red to go
     if w is not None and w.cross_alert:
       self.events_sp.add(EventNameSP.crossTrafficAlert)
-    self.e2e_alerts_helper.update(sm, self.events_sp, light_red=w is not None and w.light_state == TrafficLightState.red,
-                                  mapped_light=w is not None and w.mapped_light)
-    sign_m = self.map_stop_sign_ahead_m()  # this frame's lookup
+    # at a mapped light a red seen only behind the lead counts: it may be the signal's head over the lead's roof
+    light_red = w is not None and (w.light_state == TrafficLightState.red or (w.mapped_light and w.light_red_behind_lead))
+    self.e2e_alerts_helper.update(sm, self.events_sp, light_red=light_red, mapped_light=w is not None and w.mapped_light)
+    sign_m = None if w is None else w.map_ahead.cue_sign_ahead_m()  # this frame's lookup, a parking lot's stop sign left out
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
@@ -190,12 +191,16 @@ class LongitudinalPlannerSP:
 
   def start_on_red_guard(self, should_stop: bool, a_target: float) -> tuple[bool, float]:
     """The plan's (shouldStop, aTarget) with the wait-for-green hold (the start-on-red guard or the stop-sign hold): a stop with no positive
-    accel while it holds. The alert says why when the plan would have gone; one prompt after the profile's prompt_s (the guard's)."""
+    accel while it holds. The guard's alert shows for the whole hold (the model's go comes 0.4-0.5 s before traffic_lightd's green, so shown
+    only when the plan would have gone it flashed at the green); the stop-sign hold's when the plan would have gone. One prompt after the
+    profile's prompt_s (the guard's)."""
     w = self.wait_for_green
     if w is None or not w.hold:
       return should_stop, a_target
-    if not should_stop:
-      self.events_sp.add(EventNameSP.waitForGreenHold if w.guard_hold else EventNameSP.crossTrafficHold)
+    if w.guard_hold:
+      self.events_sp.add(EventNameSP.waitForGreenHold)
+    elif not should_stop:
+      self.events_sp.add(EventNameSP.crossTrafficHold)
     if w.hold_prompt:
       self.events_sp.add(EventNameSP.waitForGreenPrompt)
     return True, min(a_target, 0.0)

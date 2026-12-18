@@ -106,6 +106,87 @@ class TestApproachTracker(OpenpilotTestCase):
     assert tr.update(1.0, None) == ap.AMBER  # out of view for 0.4 s
     assert tr.update(1.8, None) == ap.NONE
 
+  def test_a_red_does_not_turn_amber(self):
+    # route 140 at night: in the last 15-30 m streetlights come into the window beside the three heads still lit red
+    tr = ap.ApproachTracker()
+    red, streetlight = {'red': 3, 'amber': 0, 'green': 0}, {'red': 3, 'amber': 1, 'green': 0}
+    assert tr.update(0.0, red) == ap.NONE
+    assert tr.update(0.2, red) == ap.RED
+    assert tr.update(0.4, streetlight) == ap.RED
+    assert tr.update(0.6, streetlight) == ap.RED
+    more_amber = {'red': 3, 'amber': 4, 'green': 0}  # 13f 4:22.7: four lamps read amber at 14 m beside the three red heads
+    assert ap.frame_state(more_amber) == ap.AMBER
+    assert [tr.update(0.8 + 0.2 * k, more_amber, 20.0 - k) for k in range(3)] == [ap.RED] * 3
+    assert ap.frame_state(streetlight) == ap.RED  # route 140 0:47: the window opens 22 m out on three reds and a streetlight
+
+  def test_after_green_and_at_the_next_light_amber_reads(self):
+    red, green, amber = {'red': 2, 'amber': 0, 'green': 0}, {'red': 0, 'amber': 0, 'green': 2}, {'red': 0, 'amber': 2, 'green': 0}
+    tr = ap.ApproachTracker()
+    states = [tr.update(0.2 * k, f, 100.0 - k) for k, f in enumerate([red] * 2 + [green] * 2 + [amber] * 2)]
+    assert states[-1] == ap.AMBER  # red -> green -> amber
+    tr = ap.ApproachTracker()
+    tr.update(0.0, red, 10.0)
+    tr.update(0.2, red, 8.0)
+    assert [tr.update(0.4 + 0.2 * k, amber, 150.0 - k) for k in range(2)] == [ap.RED, ap.AMBER]  # the next light, the last red held over
+
+
+class TestStopRead(OpenpilotTestCase):
+  """The stop read with the calibration and the radar lead (traffic_lightd's view): stopped 5.5 m behind a lead."""
+  LEAD = (5.5, 0.0)
+  TAIL = pixel(7.0, 0.6, 1.1)  # the lead's tail lamp, below the horizon line
+  CAB = pixel(7.0, 0.0, 1.8)  # a pickup's cab brake lamp, above the horizon line inside the lead's box
+  OVER_ROOF = pixel(40.0, 0.0, 3.5)  # a far head seen over the lead's roof
+  UNDER_ROOF = pixel(40.0, 0.0, 3.2)  # its green lamp
+  MAST = pixel(30.0, -4.0, 5.5)  # a mast-arm head above the lead
+
+  def read(self, frames, lead=LEAD, leads=None):
+    """leads: the radar lead of each frame (lead for all of them without it)."""
+    pm, client = FakePM(), FakeClient(frames)
+    d = tld.TrafficLightD(client, pm, (W // 2) / lc.SCALE_REF_W, tld.intrinsics_for(W))
+    for k, ld in enumerate(leads or [lead] * len(frames)):
+      d.step(0.0, k * 0.25, None, tld.View(LEVEL, ap.CAM_H, ld))
+    return pm.sent[-1].trafficLightSP
+
+  def test_a_leads_lamps_are_not_a_red_light(self):
+    lamps = frame([(self.TAIL, RED), (self.CAB, RED)])
+    assert self.read([lamps] * 12).state == lc.NO_RED
+    assert self.read([lamps] * 12, lead=None).state == lc.RED  # no lead: the cab lamp could be a far head
+    assert self.read([frame([(self.TAIL, RED)])] * 12, lead=None).state == lc.NO_RED  # below the horizon line: never a signal's
+    assert self.read([frame([(self.TAIL, RED), (self.CAB, RED), (self.MAST, RED)])] * 12).state == lc.RED
+
+  def test_the_lead_box_follows_the_leads_side(self):
+    lamp = frame([(pixel(7.0, -2.0, 1.8), RED)])  # a high brake lamp 2 m left
+    assert self.read([lamp] * 12, lead=(5.5, 2.0)).state == lc.NO_RED  # radar yRel + left: the lead is there
+    assert self.read([lamp] * 12, lead=(5.5, -2.0)).state == lc.RED  # the lead on the right: this lamp is not its
+
+  def test_a_head_the_lead_uncovers_makes_the_stop_red(self):
+    # second in the queue at a red: the head 42 m out, 5 m up, inside the box of a lead 4 m ahead for the first 2 s; the lead moves up
+    # to 8 m and turns off while the head stays lit (115 1:50: the lead turns right on red)
+    head = frame([(pixel(42.0, 0.0, 5.0), RED)])
+    near, up, gone = [(4.0, 0.0)] * 10, [(8.0, 0.0)] * 2, [None] * 3
+    tl = self.read([head] * 15, leads=near + up + gone)
+    assert tl.state == lc.RED and tl.redHeads == 1
+    assert self.read([head] * 12, leads=near + up).state == lc.NO_RED  # two frames are not enough: the radar can drop a stopped lead
+
+  def test_the_leads_lamp_driving_off_does_not_make_the_stop_red(self):
+    lamp, empty = frame([(self.CAB, RED)]), frame([])
+    tl = self.read([lamp] * 10 + [empty] * 5, leads=[self.LEAD] * 10 + [None] * 5)
+    assert tl.state == lc.NO_RED and tl.redHeads == 1  # its heads were behind the lead: red_hold at a mapped light still counts them
+
+  def test_a_boxed_head_turns_green(self):
+    # the only red head is over the lead's roof (noRed, redHeads 1): its green comes on under it, with the lead staying or driving off
+    red, green = frame([(self.OVER_ROOF, RED)]), frame([(self.UNDER_ROOF, GREEN)])
+    tl = self.read([red] * 12 + [green] * 2)
+    assert tl.state == lc.GREEN and tl.redHeads == 1
+    tl = self.read([red] * 12 + [green] * 3, leads=[self.LEAD] * 12 + [(9.0, 0.0), (14.0, 0.0), None])
+    assert tl.state == lc.GREEN
+
+  def test_a_head_over_the_leads_roof_still_turns_green(self):
+    red = frame([(self.OVER_ROOF, RED), (self.MAST, RED)])
+    green = frame([(self.UNDER_ROOF, GREEN), (self.MAST, RED)])
+    tl = self.read([red] * 12 + [green] * 2)
+    assert tl.state == lc.GREEN and tl.redHeads == 2
+
 
 class TestApproachDaemon(OpenpilotTestCase):
   def daemon(self, frames):

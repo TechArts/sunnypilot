@@ -50,6 +50,7 @@ def setup_sm_mock(mocker):
   }, mocker)
   gps_data = create_mock({
     'unixTimestampMillis': 1795578296299,  # UTC wall time as the GPS sends it (route 94), unrelated to time.monotonic()
+    'bearingDeg': 90.,
   }, mocker)
   sm_mock = mocker.MagicMock()
   sm_mock.__getitem__.side_effect = lambda key: {
