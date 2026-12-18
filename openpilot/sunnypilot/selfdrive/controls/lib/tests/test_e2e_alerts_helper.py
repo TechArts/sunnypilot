@@ -16,7 +16,10 @@ from opendbc.car.hyundai.values import CAR
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
+from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
 from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, Lookup
+from openpilot.sunnypilot.selfdrive.controls.lib.tests.test_wait_for_green import FakeSignals, FakeSM
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.green_light
@@ -355,3 +358,30 @@ class TestRedHoldsTheChime(OpenpilotTestCase):
     stop(helper, events)
     assert run(helper, events, frames(5.0), path_end=GREEN, light_red=True) == []
     assert run(helper, events, frames(1.0), path_end=GREEN) == [0]
+
+  def test_a_red_read_only_behind_the_lead_holds_the_chime_until_the_lead_has_gone(self, helper):
+    """At a mapped light, a stop whose red heads were all inside the lead's box (traffic_lightd noRed with redHeads: a van's STOP decal,
+    colour_13c_2720) holds the lead-departure chime while the lead is close, then lets it sound once the lead is gone (planner path:
+    WaitForGreen.light_red_behind_lead)."""
+    signals, fsm, events = FakeSignals(), FakeSM(), FakeEvents()
+    signals.result = Lookup(True, near_stop=LIGHT)
+    w = wfg.WaitForGreen(signals)
+    fsm.light.state, fsm.light.redHeads = wfg.TrafficLightState.noRed, 1
+
+    def drive(seconds, v=0.0, lead_d=None, lead_v=0.0):
+      fsm.cs.vEgo = v
+      fsm.lead = SimpleNamespace(present=lead_d is not None, dRel=lead_d or 0.0, radarTrackId=1)
+      chimed = []
+      for i in range(frames(seconds)):
+        w.update(fsm, 30.0 if v > 0.0 else None)
+        fsm.step()
+        before = events.count
+        helper.update(sm(v_ego=v, lead_d=lead_d, lead_v=lead_v), events, light_red=w.mapped_light and w.light_red_behind_lead,
+                      mapped_light=w.mapped_light)
+        chimed += [i] if events.count > before else []
+      return chimed
+
+    drive(1.0, v=10.0, lead_d=15.0)
+    assert drive(3.0, lead_d=4.0) == [] and w.mapped_light and w.light_red_behind_lead
+    assert drive(1.5, lead_d=7.5, lead_v=2.0) == []  # it pulls away: still close, held
+    assert len(drive(3.0, lead_d=20.0, lead_v=4.0)) == 1  # gone: BOXED_LEAD_S, then the chime

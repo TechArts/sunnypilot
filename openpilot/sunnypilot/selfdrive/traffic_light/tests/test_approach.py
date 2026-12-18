@@ -173,6 +173,14 @@ class TestStopRead(OpenpilotTestCase):
     tl = self.read([lamp] * 10 + [empty] * 5, leads=[self.LEAD] * 10 + [None] * 5)
     assert tl.state == lc.NO_RED and tl.redHeads == 1  # its heads were behind the lead: red_hold at a mapped light still counts them
 
+  def test_a_boxed_head_turns_green(self):
+    # the only red head is over the lead's roof (noRed, redHeads 1): its green comes on under it, with the lead staying or driving off
+    red, green = frame([(self.OVER_ROOF, RED)]), frame([(self.UNDER_ROOF, GREEN)])
+    tl = self.read([red] * 12 + [green] * 2)
+    assert tl.state == lc.GREEN and tl.redHeads == 1
+    tl = self.read([red] * 12 + [green] * 3, leads=[self.LEAD] * 12 + [(9.0, 0.0), (14.0, 0.0), None])
+    assert tl.state == lc.GREEN
+
   def test_a_head_over_the_leads_roof_still_turns_green(self):
     red = frame([(self.OVER_ROOF, RED), (self.MAST, RED)])
     green = frame([(self.UNDER_ROOF, GREEN), (self.MAST, RED)])

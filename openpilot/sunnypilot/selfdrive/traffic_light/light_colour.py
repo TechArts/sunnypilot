@@ -156,6 +156,7 @@ class LightTracker:
     self._ref: list[tuple[list[Blob], Box | None]] = []
     self._seen_green: list[tuple[float, float]] = []
     self._run = 0
+    self._uncover_run = 0
 
   def _persistent(self, frames: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
     same = SAME_PX * self.scale
@@ -171,7 +172,7 @@ class LightTracker:
     without one: the stop reads red only with a red head outside the lead's box in its frames (its lamps are not a red light). A stop whose
     red heads were all inside it reads no red (red_heads kept) until one of them is lit outside the lead's box of the frame, or with no lead,
     for BOXED_RED_FRAMES in a row: the lead moved up or turned off and uncovered a signal's head (115 1:50). signal: the frame's reds that
-    can be a signal's head there (all of its reds when None). Once red, a green under any red head is the green."""
+    can be a signal's head there (all of its reds when None). A green under any red head, boxed or not, is the green."""
     if self._t0 is None:
       self._t0, self.state = t, COLLECTING
     if frame is None:
@@ -187,11 +188,10 @@ class LightTracker:
     same, off = SAME_PX * self.scale, RED_OFF_PX * self.scale
     if self.state == NO_RED and self.red_heads:
       uncovered = [(b.x, b.y) for b in (frame if signal is None else signal) if b.colour == 'red' and not _inside(b, lead_box)]
-      self._run = self._run + 1 if any(_near(r, uncovered, same) for r in self.red_heads) else 0
-      if self._run >= BOXED_RED_FRAMES:
-        self.state, self._run = RED, 0
-      return self.state
-    if self.state != RED:
+      self._uncover_run = self._uncover_run + 1 if any(_near(r, uncovered, same) for r in self.red_heads) else 0
+      if self._uncover_run >= BOXED_RED_FRAMES:
+        self.state = RED
+    elif self.state != RED:
       return self.state
     dx, dy = HEAD_DX * self.scale, HEAD_DY * self.scale
     new = [(b.x, b.y) for b in frame if b.colour == 'green' and not _near((b.x, b.y), self._seen_green, same)]

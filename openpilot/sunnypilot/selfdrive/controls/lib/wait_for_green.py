@@ -80,6 +80,11 @@ SIGN_PAST_M = 10.0
 SIGN_CROSS_M = 25.0
 LEAD_AHEAD_M = 30.0  # m: a radar lead this close, steadily for LEAD_STEADY_S, is a car ahead (it is followed, no hold)
 LEAD_STEADY_S = 2.0  # s: a car crossing through the lane is the lead for ~0.5 s (bf 28:41)
+# red heads read only inside the lead's box (traffic_lightd noRed with redHeads) count as a red while the lead that boxed them is still
+# within BOXED_LEAD_M, and for BOXED_LEAD_S after it moved on or left: a signal's head it uncovers reads red by then (light_colour.
+# BOXED_RED_FRAMES), its own lamps leave with it
+BOXED_LEAD_M = 12.0  # m
+BOXED_LEAD_S = 1.0  # s
 CROSSING_HOLD_S = 1.0
 LIGHT_MSG_MAX_AGE = 1.0  # s
 ALARM_MAX_SPEED = 4.5  # m/s (10 mph): above it, and in turns, what the radar sees sweeps sideways
@@ -223,6 +228,7 @@ class WaitForGreen:
     self._sign_floor = -SIGN_PAST_M  # m: _sign_left below this leaves the sign
     self.light_state = TrafficLightState.none
     self.light_red_behind_lead = False
+    self._boxed_lead_t = -NEVER  # s, the last frame with a radar lead within BOXED_LEAD_M
     self.would_alarm = False
     self.cross_alert = False  # this frame: the alarm sounds (below ALERT_MAX_SPEED, the first time since the car stopped or passed ALARM_MAX_SPEED)
     self._alerted = False
@@ -287,6 +293,8 @@ class WaitForGreen:
         self._sign_floor = max(-SIGN_PAST_M, left - CREEP_M)
 
     lead = sm['radarState'].leadOne
+    if lead.present and lead.dRel <= BOXED_LEAD_M:
+      self._boxed_lead_t = t
     if lead.present and lead.dRel < LEAD_AHEAD_M:
       self.lead_since = t if self.lead_since is None else self.lead_since
     else:
@@ -313,7 +321,8 @@ class WaitForGreen:
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
     self.light_state = sm['trafficLightSP'].state if light_fresh else TrafficLightState.none
     # noRed with red heads: the stop's red heads were all inside the lead's box (its lamps, or a signal behind it)
-    self.light_red_behind_lead = self.light_state == TrafficLightState.noRed and sm['trafficLightSP'].redHeads > 0
+    self.light_red_behind_lead = self.light_state == TrafficLightState.noRed and sm['trafficLightSP'].redHeads > 0 and \
+      t - self._boxed_lead_t <= BOXED_LEAD_S
     self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
     # a live red is the guard's evidence; a live or map-confirmed green clears it even with no fresh live read (occluded by a lead at a queue)
     green_confirmed = self.light_state == TrafficLightState.green or self.green_ahead

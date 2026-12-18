@@ -175,12 +175,28 @@ class TestWaitForGreen(WaitForGreenCase):
 
   def test_red_heads_only_behind_the_lead_are_not_the_guards_red(self):
     self.approach_and_stop()
+    self.sm.lead = SimpleNamespace(present=True, dRel=5.0, radarTrackId=1)
     self.sm.light.state, self.sm.light.redHeads = State.noRed, 2  # the stop's red heads were all inside the lead's box
     self.frames(2)
     assert self.w.light_red_behind_lead and not self.w.guard_hold
     self.sm.light.redHeads = 0
     self.frames(1)
     assert not self.w.light_red_behind_lead
+
+  def test_red_heads_behind_the_lead_count_until_it_has_moved_on(self):
+    self.approach_and_stop()
+    self.sm.light.state, self.sm.light.redHeads = State.noRed, 1
+    self.sm.lead = SimpleNamespace(present=True, dRel=5.0, radarTrackId=1)
+    self.frames(2)
+    assert self.w.light_red_behind_lead
+    self.sm.lead.dRel = 14.0  # beyond BOXED_LEAD_M
+    self.frames(int(wfg.BOXED_LEAD_S / DT))
+    assert self.w.light_red_behind_lead
+    self.frames(2)
+    assert not self.w.light_red_behind_lead
+    self.sm.lead.dRel = 9.0  # a lead close again (the radar picks the van up again): held again
+    self.frames(1)
+    assert self.w.light_red_behind_lead
 
   def test_a_creep_on_red_keeps_the_light_for_the_re_stop(self):
     self.approach_and_stop()
