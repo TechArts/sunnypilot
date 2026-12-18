@@ -608,7 +608,7 @@ def _channel(channel: str):
 REPLAYS = {f.name: _channel(f.name) for f in dataclasses.fields(Output) if f.name != "plan"}
 REPLAYS |= {"guard": guard, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads}
 
-VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
+VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_", "limit_")
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")

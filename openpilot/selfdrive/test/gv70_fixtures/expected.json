@@ -3062,6 +3062,45 @@
    "8:47.06 lead_depart chime vLead 1.02 dRel 5.6"
   ]
  },
+ "limit_13e_1713": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "16:40.20 limit 40 car at 4 mph",
+   "17:03.05 limit 45 car at 22 mph",
+   "17:06.05 limit 40 car at 29 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "17:36.25 yellow brake on red 194 m accel -0.62 v 15.43",
+   "17:43.70 yellow brake off v 13.16"
+  ]
+ },
+ "limit_141_1206": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "9:45.32 limit 25 car at 14 mph",
+   "10:10.26 limit 30 map at 6 mph"
+  ],
+  "wfg": [
+   "11:30.43 cross alarm on v 2.73 a 0.42",
+   "11:31.08 cross alarm off v 2.96 a 0.29",
+   "11:45.32 cross alarm on v 1.21 a 1.72",
+   "11:45.32 cross traffic alert 3 mph",
+   "11:45.87 cross alarm off v 2.14 a 1.78"
+  ],
+  "yellow": [
+   "11:21.78 yellow brake on red 74 m accel -0.25 v 5.92",
+   "11:25.53 yellow brake off v 4.46"
+  ]
+ },
  "mainlong_ab_0115": {
   "follow": [
    "1:15.56 follow +5 set 45 limit 40",
