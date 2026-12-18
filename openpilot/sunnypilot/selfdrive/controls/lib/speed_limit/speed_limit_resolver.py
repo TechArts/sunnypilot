@@ -173,18 +173,21 @@ class SpeedLimitResolver:
 
   def _resolve_by_vote(self, sm: messaging.SubMaster) -> tuple[float, float, custom.LongitudinalPlanSP.SpeedLimit.Source]:
     """Policy vote: the car's dash value, its nav value and OSM's current limit (without the nav stand-in or the upstream anticipation)
-    plus OSM's limit ahead and road name, see speed_limit/vote.py. The distance is the one to a lower limit ahead the vote took early, else 0."""
+    plus OSM's limit ahead, road name and the GPS heading, see speed_limit/vote.py. The distance is the one to a lower limit ahead the vote took
+    early, else 0."""
     map_data = sm['liveMapDataSP']
     elapsed = time.monotonic() - sm.recv_time['liveMapDataSP']
     map_age = self._map_data_age(sm)
     osm, ahead, ahead_dist = vote_inputs(map_data, map_age, elapsed, self.v_ego)
-    road = map_data.roadName if map_age <= LIMIT_MAX_MAP_DATA_AGE else ""
+    fresh = map_age <= LIMIT_MAX_MAP_DATA_AGE
+    road = map_data.roadName if fresh else ""
+    bearing = sm[self._gps_location_service].bearingDeg if fresh else -1.
     car_sp = sm['carStateSP']
     alive = sm.alive['carStateSP']
     dash = car_sp.speedLimit if alive else 0.
     nav = car_sp.navSpeedLimit if alive else 0.
     result = self._vote.update(dash, nav, osm, alive and car_sp.speedLimitSchoolSign,
-                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road, alive=alive)
+                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road, alive=alive, bearing=bearing)
     self.speed_limit_in_force = result.in_force
     if result.limit <= 0.:
       return 0., 0., SpeedLimitSource.none

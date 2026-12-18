@@ -14,15 +14,22 @@ conditional limit is not used where the vote recognizes one (a School Crossing s
 could tell a school day from a holiday, so the street's own limit is used there (OSM's when it is above the zone's, else the camera's reading
 of it, else the one before the zone). A sign that comes with the car's value long in place marks no zone: that value is the street's own. The
 nav's school 25 with neither (no OSM, the sign not seen yet) applies as a plain limit; a sign soon after that drop restores the limit before
-it, so a missed school zone costs a short slow-down, never extra speed on a 25 street.
+it, so a missed school zone costs a short slow-down, never extra speed on a 25 street. The car keeps a limit it read across a turn onto
+another road until it reads a new one (Monogram Ave's 25 on San Fernando Mission Blvd, Hiawatha St's 25 on Lindley Ave for 950 m): after a
+turn onto another OSM road (the heading TURN_DEG off the one TURN_BACK_M before OSM's road changed) with a value read before the turn began,
+OSM's limit for the road turned onto, when it is a posted value, is used on it until the car's value changes (not on the cross streets mapd
+snaps to for a moment on the way: f5 De Soto Ave, Gresham St's and Bryant St's 25; a school zone the vote recognizes keeps its own rule). A
+value read in the turn is the new road's (the nav changes as it takes the turn).
 
 Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
 openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
 after that point, so the lower limit is kept a while past it while the car still shows the old one, but not after a turn onto another road.
-Never for a school-zone-sized limit, a drop the vote would make wait (big_drop), a value that is not a posted one, or with the car already at
-or under it (nothing to slow for; slow is where the car turns off the road the lower stretch is on).
+Never for a school-zone-sized limit, a drop the vote would make wait (big_drop), a value that is not a posted one, with the car already at
+or under it (nothing to slow for; slow is where the car turns off the road the lower stretch is on), or with the car's limit read shortly
+before the start (a sign posted there: OSM's lower stretch is wrong or misplaced).
 """
 import dataclasses
+from collections import deque
 from dataclasses import dataclass
 
 from openpilot.common.constants import CV
@@ -45,6 +52,16 @@ LIMIT_AHEAD_NEAR = 25.  # m: the start OSM reported is reached; before it the di
 LIMIT_AHEAD_OSM_LATE = 150.  # m past the reported start OSM's own limit may still be the old one (it switched 15-73 m past it on the port routes)
 LIMIT_AHEAD_CONFIRM = 400.  # m past the start the car's own limit may still be the old one (the nav changes a few hundred m after OSM); counted
                             # from the car's own travel since the limit was taken, so a frozen GPS position (mapd repeating its distance) ends it too
+FRESH_READ_M = 335.  # m: the car's limit read this close before OSM's lower one starts is the posted one there (on the routes the car never
+                     # confirmed the 4 takes whose start was 24-308 m past its read: 13e 17:05 the car's 40, SPEED LIMIT 40 posted, ~21 m
+                     # before OSM's 30; it confirmed 15 of the 16 from 363 m on)
+
+TURN_DEG = 60.  # the heading this far off the one TURN_BACK_M before OSM's road changed: a turn onto it (not a curve, or mapd snapping to a
+                # cross street for a moment: f5 11:22 Bryant St's 25 while going straight on)
+TURN_BACK_M = 60.  # m, the heading before the turn (the car slows into it, OSM's road changes in it)
+TURN_WINDOW_M = 60.  # m after OSM's road changed the turn may still finish (mapd names the new road mid-turn)
+TRAIL_STEP_M = 5.  # m between the headings kept for TURN_BACK_M
+TURN_MIN_SPEED = 2.  # m/s: the GPS bearing counts from this speed
 
 
 @dataclass(frozen=True)
@@ -138,6 +155,34 @@ class SpeedLimitVote:
     self.ahead_osm_low = False  # OSM's own limit has been the lower one
     self.ahead_dropped: tuple[int, int] | None = None  # the (ahead, current) pair last let go: not taken again while OSM reports the same
     self.ahead_road = ""  # OSM's road name when it was taken
+    self.read_car: int | None = None  # the car's value the vote uses (the nav's, else the dash's; a blank bridged): the dash catching up with
+                                      # the nav, or a camera reading the vote does not take, is no read
+    self.read_at = -FRESH_READ_M  # m, travel where read_car last changed: the car read its limit (its first value: no read)
+    self.read_road = ""  # OSM's road name where it did (the first one known since)
+    self.carried = ""  # OSM's road the car turned onto with the limit it read before the turn ("" = none)
+    self.turn_after = self.read_at  # m: a turn counts when its reference heading is past this (the read; or the change onto the carried road,
+                                    # so a cross street mapd snaps to just after the turn is no second turn)
+    self.travel = 0.  # m, the car's own
+    self.trail: deque[tuple[float, float]] = deque(maxlen=round(TURN_BACK_M / TRAIL_STEP_M) + 1)  # (travel m, heading deg), TRAIL_STEP_M apart
+    self.road_last = ""  # OSM's last road name
+    self.turn_ref: tuple[float, float] | None = None  # (travel m, heading deg) TURN_BACK_M before OSM's road changed to road_last (None: none known)
+    self.turn_from = 0.  # m, travel where it changed
+
+  def _turn_start(self, road: str, bearing: float, v_ego: float) -> float | None:
+    """Travel (m) where the turn onto OSM's road began while the car is turning (or has just turned) onto it, else None: its heading TURN_DEG
+    off the one TURN_BACK_M before OSM's road changed."""
+    if bearing < 0.:
+      self.trail.clear()  # no heading (stale map data): the one before is no reference for the next road change
+    moving = bearing >= 0. and v_ego > TURN_MIN_SPEED
+    if moving and (not self.trail or self.travel - self.trail[-1][0] >= TRAIL_STEP_M):
+      self.trail.append((self.travel, bearing))
+    if road and road != self.road_last:
+      self.turn_ref = self.trail[0] if self.road_last and self.trail else None
+      self.turn_from, self.road_last = self.travel, road
+    if (moving and self.turn_ref is not None and self.travel - self.turn_from <= TURN_WINDOW_M
+        and abs((bearing - self.turn_ref[1] + 180.) % 360. - 180.) >= TURN_DEG):
+      return self.turn_ref[0]
+    return None
 
   def _start_distance(self, v_ego: float, limit: float) -> float:
     """How far before a lower limit (m/s) openpilot has to start, at v_ego, to be at it there."""
@@ -176,27 +221,47 @@ class SpeedLimitVote:
       self.ahead_dropped = None
     if (self.ahead is None and self.ahead_dropped is None and self.ahead_decel > 0. and a is not None and o is not None and car == o
         and u.school_max < a < o and o - a <= u.big_drop and a % LIMIT_STEP == 0 and v_ego > a * u.to_ms
-        and 0. < ahead_dist <= self._start_distance(v_ego, a * u.to_ms)):
+        and 0. < ahead_dist <= self._start_distance(v_ego, a * u.to_ms) and self.travel - self.read_at + ahead_dist > FRESH_READ_M):
       self.ahead, self.ahead_distance, self.ahead_closest, self.ahead_past = (a, o), ahead_dist, ahead_dist, 0.
       self.ahead_start, self.ahead_travel, self.ahead_osm_low, self.ahead_road = ahead_dist, 0., False, road
     return self.ahead[0] if self.ahead is not None else None
 
   def update(self, dash: float, nav: float, osm: float, school_sign: bool, v_ego: float, is_metric: bool,
-             ahead: float = 0., ahead_dist: float = 0., road: str = "", alive: bool = True) -> VoteResult:
+             ahead: float = 0., ahead_dist: float = 0., road: str = "", alive: bool = True, bearing: float = -1.) -> VoteResult:
     """ahead, ahead_dist: OSM's limit ahead (m/s, 0 = none) and the distance to its start now (m), only from fresh map data (OSM's current limit
     may be missing: the next road's limit on a road OSM has none for); road: OSM's name of the current road ("" = unknown); alive: the car's
-    producer is alive (a dead one's blank is no gap to bridge)."""
+    producer is alive (a dead one's blank is no gap to bridge); bearing: the GPS heading (deg, < 0 = unknown)."""
     u = KPH if is_metric else self.mph
     sign_onset = school_sign and self.school_sign_age > SCHOOL_SIGN_MEMORY
     self.school_sign_age = 0. if school_sign else self.school_sign_age + self.dt
     d, n, o, a, v = _units(dash, u), _units(nav, u), _units(osm, u), _units(ahead, u), int(round(v_ego / u.to_ms))
+    self.travel += v_ego * self.dt
+    back_after_gap = False
     if d is None and n is None:
       self.car_gap += self.dt
       if alive and self.car_gap <= CAR_GAP_HOLD:
         d, n = self.car_seen
     else:
+      back_after_gap = self.car_gap > CAR_GAP_HOLD
       self.car_seen, self.car_gap = (d, n), 0.
     car = n if n is not None else d
+    if car is not None:
+      new_read = self.read_car is not None and car != self.read_car
+      # the first value, or one back after a blank too long to bridge, is the car's for this road (not a read)
+      if new_read or self.read_car is None or back_after_gap:
+        self.read_road, self.carried = road, ""
+        if new_read:
+          self.read_at = self.turn_after = self.travel
+      self.read_car = car
+    self.read_road = self.read_road or road
+    turn_start = self._turn_start(road, bearing, v_ego)
+    if road and road == self.read_road:
+      self.carried = ""  # back on the road the car read its limit on
+    elif road and turn_start is not None and self.read_road:
+      if self.read_at >= turn_start:
+        self.read_road = road  # read in the turn (before OSM named the new road): the new road's
+      elif turn_start > self.turn_after and road != self.carried:
+        self.carried, self.turn_after = road, self.turn_from
     dropped = car is not None and self.car_last is not None and self.car_last - car >= u.disagree
     if dropped:
       self.car_drop_age, self.drop_base = 0., (self.applied, self.applied_from_map)
@@ -215,7 +280,11 @@ class SpeedLimitVote:
       self.reading = d
     self.dash_last = d
     cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY and sign_counts, v, u, self.reading, self.applied)
-    ahead_u = self._limit_ahead(car, o, a, ahead_dist, v_ego, u, road)
+    carry = (bool(self.carried) and road == self.carried and not school and car is not None and o is not None and o >= u.school_min
+             and o % LIMIT_STEP == 0)
+    if carry:
+      cand, from_map = o, True  # the car's limit is the road's before the turn: OSM's for this one
+    ahead_u = self._limit_ahead(o if carry else car, o, a, ahead_dist, v_ego, u, road)
 
     if not school:
       self.zone_base = None
