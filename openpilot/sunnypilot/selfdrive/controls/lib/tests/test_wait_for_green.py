@@ -382,6 +382,19 @@ class TestCrossTrafficAlert(WaitForGreenCase):
       self.sm.cs.vEgo = 1.5
       assert self.alerts() == want, (light, creep_light)
 
+  def test_a_crawl_after_a_green_alerts_past_the_intersection(self):
+    # slow traffic after a green launch never stops or reaches ALARM_MAX_SPEED: GREEN_GO_M on, a car crossing sounds again
+    for crawl_m, want in ((wfg.GREEN_GO_M - 10.0, 0), (wfg.GREEN_GO_M + 5.0, 1)):
+      self.setUp()
+      self.signals.result = Lookup(True, near_stop=LIGHT)
+      self.frames(20, stop_dist=30.0)
+      self.sm.cs.vEgo = 0.0
+      self.sm.light.state = State.green
+      self.frames(2)
+      self.sm.cs.vEgo = 1.5
+      self.frames(int(crawl_m / (1.5 * DT)))
+      assert self.alerts() == want, crawl_m
+
   def test_no_alert_once_under_way_or_while_braking(self):
     self.sm.cs.vEgo = 3.0  # moving off done: the alarm is still logged, it does not sound
     assert self.alerts() == 0 and self.w.would_alarm

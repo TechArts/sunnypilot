@@ -69,6 +69,7 @@ MOVING_SPEED = 1.0  # m/s: the map lookup runs above this (the GPS bearing at a 
 APPROACH_S = 5.0  # s: a light seen this long before the stop counts for the stop
 AHEAD_LIGHT_M = 40.0  # m: a light on the path this close to its stop line counts as the stop's light
 CREEP_M = 6.0  # m: a re-stop within this of a stop at a mapped light is at the same light (a creep on red), though the lookup lost it
+GREEN_GO_M = 50.0  # m: a move-off at a mapped light's green is past the intersection this far on (a crawl in slow traffic never stops)
 # the lookup loses a stop sign within map_signals.AHEAD_MIN_M of its mapped line, and the line is off the painted one by a few metres either
 # way: the last sighting is counted down by the distance driven, and a stop from SIGN_NEAR_M short of the mapped line to SIGN_PAST_M past it
 # is at the sign. A farther sign seen while the kept one is still ahead (the lookup moves on once it loses it) waits until that one is passed.
@@ -224,7 +225,10 @@ class WaitForGreen:
     self.would_alarm = False
     self.cross_alert = False  # this frame: the alarm sounds (below ALERT_MAX_SPEED, the first time since the car stopped or passed ALARM_MAX_SPEED)
     self._alerted = False
-    self._green_go = False  # this move-off is from a stop at a mapped light on its green: no alert until the car stops again
+    # m driven since this move-off's green at a mapped light: no alert until the car stops, passes ALARM_MAX_SPEED or GREEN_GO_M (None: no
+    # green move-off)
+    self._green_go_m: float | None = None
+    self._green_go_t = 0.0  # s, the frame _green_go_m was last counted at
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
@@ -316,14 +320,20 @@ class WaitForGreen:
                       CS.gearShifter == GearShifter.drive)
     self.would_alarm = moving_off and self._crossing_now(t, self.last_toward_t)
     if v < STOPPED_SPEED or v >= ALARM_MAX_SPEED:
-      self._alerted = self._green_go = False
+      self._alerted, self._green_go_m = False, None
+    if self._green_go_m is not None:
+      self._green_go_m += v * max(t - self._green_go_t, 0.0)
+      self._green_go_t = t
+      if self._green_go_m > GREEN_GO_M:
+        self._green_go_m = None
     # a green while the stop is mapped (a red read after it ends it), kept past MOVING_SPEED where mapped_light ends (145 4:21: the alert on a
     # launch at a green, at 1.0 m/s; green_f5_3129: the read lost 0.1 s before)
     if self.mapped_light and green_confirmed:
-      self._green_go = True
+      if self._green_go_m is None:
+        self._green_go_m, self._green_go_t = 0.0, t
     elif self.mapped_light and self.light_state == TrafficLightState.red:
-      self._green_go = False
-    self.cross_alert = (moving_off and v < ALERT_MAX_SPEED and not self._alerted and not self._green_go and
+      self._green_go_m = None
+    self.cross_alert = (moving_off and v < ALERT_MAX_SPEED and not self._alerted and self._green_go_m is None and
                         self._crossing_now(t, self.last_alert_toward_t))
     self._alerted = self._alerted or self.cross_alert
     ss_sp = sm['selfdriveStateSP']
