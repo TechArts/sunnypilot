@@ -140,6 +140,7 @@ class Output:
   yellow: list = dataclasses.field(default_factory=list)
   even_stop: list = dataclasses.field(default_factory=list)
   light: list = dataclasses.field(default_factory=list)
+  map_sign: list = dataclasses.field(default_factory=list)
   set_speed: list = dataclasses.field(default_factory=list)
   main_alert: list = dataclasses.field(default_factory=list)
   planner: list = dataclasses.field(default_factory=list)
@@ -147,7 +148,7 @@ class Output:
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
-MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "even_stop", "light")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "even_stop", "light", "map_sign")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
 PLAN_CHANNELS = ("stop_cue", "planner", "plannerd", "early_stop")  # on a fixture with gpsLocationSP the map lookup acts on them: skipped without it
 
 
@@ -338,6 +339,9 @@ class _PlannerLines:
     if self._changed("sign_hold", w.sign_hold, False):
       out.guard.append(f"{fmt(t)} sign hold {'on' if w.sign_hold else 'off'} v {v:.2f}")
     even_on = boost.even_stop.accel < 0.0
+    sign_m = w.map_ahead.stop_sign_ahead_m()
+    if self._changed("map_sign", sign_m is not None, False):
+      out.map_sign.append(f"{fmt(t)} map stop sign {sign_m:.0f} m v {v:.2f}" if sign_m is not None else f"{fmt(t)} map stop sign off v {v:.2f}")
     if self._changed("even_stop", even_on, False):
       out.even_stop.append(f"{fmt(t)} even stop on {boost.map_m:.0f} m accel {boost.even_stop.accel:.2f} v {v:.2f}" if even_on
                            else f"{fmt(t)} even stop off v {v:.2f}")
@@ -636,9 +640,12 @@ def applicable(name: str) -> list[str]:
     out += ["early_stop", "planner"]
   if name.startswith(CUES):
     out += ["red_cue", "stop_cue"]
-  # by the services the fixture logged, not its name; env-dependent: the map channels (and the stop cue's map half) need $GV70_SIGNALS
+  # by the services the fixture logged, not its name (map_sign only on the mapss_ fixtures); env-dependent: the map channels (and the stop
+  # cue's map half) need $GV70_SIGNALS
   if map_replayed(name):
-    out += [r for r in ("stop_cue",) + MAP_CHANNELS if r != "light" and r not in out]
+    out += [r for r in ("stop_cue",) + MAP_CHANNELS if r not in ("light", "map_sign") and r not in out]
     if fixtures.has_clip(name):
       out.append("light")
+    if name.startswith("mapss_"):
+      out.append("map_sign")
   return out
