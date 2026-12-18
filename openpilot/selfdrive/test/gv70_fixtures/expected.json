@@ -183,6 +183,190 @@
    "15:29.91 yellow brake off v 13.28"
   ]
  },
+ "cross_13c_0814": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "7:55.99 yellow brake on red 130 m accel -0.87 v 14.85",
+   "8:02.14 yellow brake off v 4.46"
+  ]
+ },
+ "cross_13c_1648": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cross_13c_1738": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cross_13c_2729": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "27:12.79 green lifts map hold 34 m v 8.97",
+   "27:15.75 green lift off v 6.05"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "cross_13d_0851": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "8:42.41 map hold on 16 m v 5.85",
+   "8:44.31 map hold off v 5.81"
+  ],
+  "stop_cue": [
+   "8:42.01 stop sign cue 13 mph"
+  ],
+  "wfg": [
+   "8:51.21 cross alarm on v 1.81 a 0.15",
+   "8:51.21 cross traffic alert 4 mph",
+   "8:51.41 cross alarm off v 1.90 a 0.46"
+  ],
+  "yellow": []
+ },
+ "cross_13e_0448": {
+  "even_stop": [],
+  "guard": [
+   "4:41.09 guard hold on v 0.02",
+   "4:46.34 guard hold off v -0.00"
+  ],
+  "map_hold": [
+   "4:25.24 green lifts map hold 118 m v 17.33",
+   "4:27.54 map hold on 78 m v 17.40",
+   "4:27.54 green lift off v 17.40",
+   "4:32.14 map hold off v 8.00"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "4:47.94 cross alarm on v 1.24 a 1.84",
+   "4:48.49 cross alarm off v 2.28 a 1.92"
+  ],
+  "yellow": [
+   "4:27.54 yellow brake on amber 78 m accel -2.01 v 17.40",
+   "4:32.14 yellow brake off v 8.00"
+  ]
+ },
+ "cross_140_0453": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "4:38.24 map hold on 129 m v 18.14",
+   "4:42.49 map hold off v 12.37"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "4:53.69 cross alarm on v 2.22 a 0.11",
+   "4:53.69 cross traffic alert 5 mph",
+   "4:53.93 cross alarm off v 2.30 a 0.32"
+  ],
+  "yellow": [
+   "4:35.24 yellow brake on red 187 m accel -1.03 v 19.45",
+   "4:43.44 yellow brake off v 10.77",
+   "4:43.54 yellow brake on red 49 m accel -1.20 v 10.57",
+   "4:43.64 yellow brake off v 10.37",
+   "4:45.34 yellow brake on red 33 m accel -0.95 v 7.54",
+   "4:45.49 yellow brake off v 7.25",
+   "4:45.69 yellow brake on red 30 m accel -0.89 v 6.98",
+   "4:45.79 yellow brake off v 6.82",
+   "4:46.04 yellow brake on red 28 m accel -0.82 v 6.38",
+   "4:46.14 yellow brake off v 6.25",
+   "4:46.34 yellow brake on red 26 m accel -0.77 v 5.98",
+   "4:46.69 yellow brake off v 5.63",
+   "4:47.69 yellow brake on amber 18 m accel -0.91 v 5.29",
+   "4:47.74 yellow brake off v 5.28",
+   "4:48.19 yellow brake on red 16 m accel -1.04 v 5.15",
+   "4:48.29 yellow brake off v 5.09",
+   "4:48.49 yellow brake on red 14 m accel -1.08 v 4.94",
+   "4:48.59 yellow brake off v 4.88",
+   "4:48.79 yellow brake on amber 13 m accel -1.11 v 4.68",
+   "4:49.04 yellow brake off v 4.44"
+  ]
+ },
+ "cross_140_2136": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "21:19.38 yellow brake on red 194 m accel -0.91 v 18.59",
+   "21:33.63 yellow brake off v 4.48"
+  ]
+ },
+ "cross_141_0733": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [
+   "7:33.77 cross alarm on v 0.80 a 0.59",
+   "7:33.77 cross traffic alert 2 mph",
+   "7:34.22 cross alarm off v 1.04 a 0.50"
+  ],
+  "yellow": []
+ },
+ "cross_141_1145": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "11:21.78 yellow brake on red 74 m accel -0.25 v 5.92",
+   "11:25.53 yellow brake off v 4.46"
+  ]
+ },
+ "cross_144_0152": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "1:47.19 map hold on 14 m v 5.25",
+   "1:48.29 map hold off v 4.49"
+  ],
+  "stop_cue": [
+   "1:45.50 stop sign cue 13 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "cross_145_0421": {
+  "even_stop": [
+   "3:57.13 even stop on 14 m accel -1.36 v 5.38",
+   "3:57.68 even stop off v 4.43"
+  ],
+  "guard": [
+   "4:01.28 guard hold on v 0.27",
+   "4:19.53 guard hold off v 0.00"
+  ],
+  "map_hold": [
+   "3:56.68 map hold on 16 m v 6.32",
+   "3:57.33 map hold off v 5.00"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "4:20.78 cross alarm on v 0.59 a 0.82",
+   "4:21.33 cross alarm off v 1.22 a 1.73"
+  ],
+  "yellow": [
+   "3:56.68 yellow brake on red 16 m accel -1.49 v 6.32",
+   "3:56.73 yellow brake on amber 16 m accel -1.48 v 6.23",
+   "3:57.68 yellow brake off v 4.43"
+  ]
+ },
  "cruisebtn_101_3358": {
   "even_stop": [],
   "follow": [],
@@ -1824,7 +2008,6 @@
   "stop_cue": [],
   "wfg": [
    "31:40.93 cross alarm on v 0.34 a 1.25",
-   "31:40.93 cross traffic alert 1 mph",
    "31:41.12 cross alarm off v 0.54 a 0.94",
    "31:41.27 cross alarm on v 0.73 a 1.30",
    "31:42.07 cross alarm off v 2.81 a 2.47"
@@ -3147,9 +3330,7 @@
    "1:20.64 cross alarm on v 3.02 a 0.19",
    "1:20.69 cross alarm off v 3.01 a 0.03",
    "1:20.74 cross alarm on v 3.03 a 0.19",
-   "1:20.84 cross alarm off v 3.03 a 0.00",
-   "1:22.94 cross alarm on v 3.00 a 0.14",
-   "1:23.54 cross alarm off v 3.09 a 0.18"
+   "1:20.84 cross alarm off v 3.03 a 0.00"
   ],
   "yellow": []
  },
@@ -6279,10 +6460,7 @@
   "stop_cue": [
    "1:02.20 stop sign cue 17 mph"
   ],
-  "wfg": [
-   "1:14.30 cross alarm on v 0.84 a 0.72",
-   "1:14.80 cross alarm off v 1.20 a 0.66"
-  ],
+  "wfg": [],
   "yellow": [
    "1:19.15 yellow brake on red 65 m accel -0.25 v 5.58",
    "1:19.95 yellow brake on amber 71 m accel -0.35 v 6.86"
