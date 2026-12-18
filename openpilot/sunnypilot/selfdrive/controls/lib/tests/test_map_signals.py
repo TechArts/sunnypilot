@@ -1,12 +1,13 @@
 import math
 import os
 import tempfile
+from types import SimpleNamespace
 
 import numpy as np
 
 from openpilot.common.test import OpenpilotTestCase
-from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, EARTH_RADIUS, LIGHT, STOP_LINE_OFFSET, STOP_SIGN, Fix,
-                                                                     MapAhead, MapSignals, cell_key)
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (CROSSING_LIGHT, EARTH_RADIUS, HOLD_S, LIGHT, STOP_LINE_OFFSET, STOP_SIGN,
+                                                                     Fix, MapAhead, MapSignals, cell_key)
 
 LAT0, LON0 = 34.2300, -118.5400  # Northridge
 AREA = (34.10, -118.70, 34.40, -118.40)
@@ -92,6 +93,16 @@ class TestMapSignals(OpenpilotTestCase):
     s = self.signals([(80.0, 5.0, LIGHT, [0.0], 2)])  # the outer lane's side of the road
     assert s.lookup(fix(), *straight(), None).ahead is not None
 
+  def test_stop_sign_off_the_mapped_centreline(self):
+    # 141 9:36: an all-way stop node 6.5 m left of the path on an untagged street, a tight fix; a light there, a stop sign as far to the
+    # right (bf 47:32: a parallel street beside a freeway) and one on a parallel street 15 m over are not on the path
+    tight = fix(pos_acc=0.3, bearing_acc=0.3)
+    assert self.signals([(80.0, -6.5, STOP_SIGN, [0.0, 90.0, 270.0], 0)]).lookup(tight, *straight(), None).ahead is not None
+    assert self.signals([(80.0, -6.5, LIGHT, [0.0], 0)]).lookup(tight, *straight(), None).ahead is None
+    assert self.signals([(80.0, 6.5, STOP_SIGN, [0.0, 90.0, 270.0], 0)]).lookup(tight, *straight(), None).ahead is None
+    for east in (15.0, -15.0):
+      assert self.signals([(80.0, east, STOP_SIGN, [0.0], 0)]).lookup(tight, *straight(), None).ahead is None
+
   def test_path_heading_at_the_node_for_a_curved_approach(self):
     # the path bends right through 60 deg; a light after the bend whose road runs at 60 deg
     yaw = np.radians(np.linspace(0.0, 60.0, N))
@@ -171,6 +182,38 @@ class TestMapSignals(OpenpilotTestCase):
 
 
 class TestMapAhead(OpenpilotTestCase):
+  def test_valid_lookup_held_through_unfused_frames(self):
+    # 141 2:21: the fused flag flipped every 0.1 s; the stop sign stays, counted down by the distance driven, for HOLD_S after the last
+    # fused frame
+    with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, 'signals.npz')
+      write_signals(path, [(100.0, 0.0, STOP_SIGN, [0.0], 2)])
+      m = MapAhead(MapSignals(path))
+    la, lo = offset(0.0, 0.0)
+    v = 10.0
+
+    class SM(dict):
+      alive = {'gpsLocationSP': True}
+
+    def update(t: float, fused: bool) -> float:
+      gps = SimpleNamespace(latitude=la, longitude=lo, bearingDeg=0.0, horizontalAccuracy=1.0, bearingAccuracyDeg=1.0, fused=fused,
+                            hasFix=True)
+      model = SimpleNamespace(position=SimpleNamespace(x=X, y=np.zeros(N)), orientation=SimpleNamespace(z=np.zeros(N)))
+      sm = SM(gpsLocationSP=gps, modelV2=model, carState=SimpleNamespace(vEgo=v))
+      sm.logMonoTime = {'modelV2': round(t * 1e9)}
+      m.update(sm, None)
+      sign = m.stop_sign_ahead_m()
+      return -1.0 if sign is None else sign
+
+    line = 100.0 - STOP_LINE_OFFSET[STOP_SIGN]
+    assert abs(update(10.0, True) - line) < 0.1
+    assert abs(update(10.05, False) - (line - 0.5)) < 0.1
+    assert abs(update(10.1, False) - (line - 1.0)) < 0.1
+    assert abs(update(10.15, True) - line) < 0.1
+    assert abs(update(10.15 + HOLD_S - 0.05, False) - (line - v * (HOLD_S - 0.05))) < 0.1
+    assert update(10.15 + HOLD_S + 0.05, False) == -1.0
+    assert not m.valid
+
   def test_signal_ahead_m(self):
     m = MapAhead(MapSignals('/nonexistent/signals.npz'))
     for kind in (LIGHT, STOP_SIGN, CROSSING_LIGHT):

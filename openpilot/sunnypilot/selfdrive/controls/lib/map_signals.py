@@ -28,11 +28,19 @@ AHEAD_MIN_M, AHEAD_MAX_M = 5.0, 250.0
 LANE_WIDTH = 3.7  # m
 DEFAULT_LANES = 2
 MAX_HALF_WIDTH = 20.0  # m
+# m past the mapped road's half width a stop sign node may lie left of the path: on a two-way road the car drives right of the mapped
+# centreline the node is on, by a lane or more with a parking lane (141 9:36-9:58: an all-way stop node 6-7 m left of the path on an
+# untagged 2-lane street, invisible from 95 m to the line). Not to the right: there it is a side road's or a frontage road's (bf 47:32,
+# 61 mph: a junction node 5.5 m right of the path, found from 182 m with a symmetric margin)
+SIGN_LEFT_MARGIN_M = 3.0
 # m from the node back to where the car stops: medians of the replay of the recorded drives (2026-12-03: lights +7.7 m over 15 m, n = 20;
 # crossing lights +5.2 m over 5 m, n = 5; stop signs 0.0 m over 5 m, n = 15)
 STOP_LINE_OFFSET = {LIGHT: 23.0, STOP_SIGN: 5.0, CROSSING_LIGHT: 10.0}
 OFFSETS = np.array([STOP_LINE_OFFSET[k] for k in (LIGHT, STOP_SIGN, CROSSING_LIGHT)])
 LINE_MARGIN_M = 3.0  # m short of a mapped line: where a stop for it ends
+# s MapAhead keeps the last valid lookup through invalid ones, its distance counted down by the distance driven (141 2:21: the fused flag
+# flipped every 0.1 s for the whole approach, the lookup invalid every other 0.1 s, so the stop-sign cue's 0.5 s hold never completed)
+HOLD_S = 1.0
 GO_SIDE_DECEL = 3.0  # m/s^2: the hardest stop a yellow still gets; needing more, the car is on the go side of the dilemma zone and goes on
 
 
@@ -169,8 +177,9 @@ class MapSignals:
       lanes = np.where(app_ok, self.app_lanes[idx], 0.0).max(axis=1)
       to_line = along - OFFSETS[self.kind[idx]]
       half_width = lanes / 2.0 * LANE_WIDTH + 2.0 * fix.pos_acc + along * math.tan(math.radians(2.0 * max(fix.bearing_acc, 0.1)))
+      left = np.where(self.kind[idx] == STOP_SIGN, SIGN_LEFT_MARGIN_M, 0.0)
       ok = (facing & reachable & (to_line >= AHEAD_MIN_M) & (along <= AHEAD_MAX_M) & (half_width <= MAX_HALF_WIDTH) &
-            (np.abs(lateral) <= half_width))
+            (-half_width - left <= lateral) & (lateral <= half_width))
       if ok.any():
         j = int(np.argmin(np.where(ok, along, np.inf)))
         ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]), bool(self.clear[idx][j]))
@@ -179,14 +188,18 @@ class MapSignals:
 
 class MapAhead:
   """The map lookup: MapSignals.lookup on the fused GPS fix and the model's path, its result kept until the next update (WaitForGreen
-  updates it only while moving, so the result is kept while the car is slow or stopped). The start-on-red guard (wait_for_green.py),
-  the cruise gain and map hold (cruise_gain.py) and the stop cue's map half (stop_cue.py) read the light or stop sign ahead from it."""
+  updates it only while moving, so the result is kept while the car is slow or stopped); an invalid lookup within HOLD_S of a valid one
+  gives the valid one, its distance less the distance driven since. The start-on-red guard (wait_for_green.py), the cruise gain and map
+  hold (cruise_gain.py) and the stop cue's map half (stop_cue.py) read the light or stop sign ahead from it."""
 
   def __init__(self, signals: MapSignals):
     self.signals = signals
     self.valid = False
     self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
     self.ahead_clear = True
+    self.held: Lookup | None = None  # the last valid lookup
+    self.held_t = self.last_t = 0.0  # s: its time, the last update's
+    self.driven = 0.0  # m since it
 
   def update(self, sm, stop_dist: float | None) -> Lookup:
     gps = sm['gpsLocationSP']
@@ -195,6 +208,15 @@ class MapAhead:
     fix = Fix(gps.latitude, gps.longitude, gps.bearingDeg, gps.horizontalAccuracy, gps.bearingAccuracyDeg,
               gps.fused and gps.hasFix and sm.alive['gpsLocationSP'])
     r = self.signals.lookup(fix, model.position.x, model.position.y, model.orientation.z, stop_dist)
+    t = sm.logMonoTime['modelV2'] * 1e-9
+    if r.valid:
+      self.held, self.held_t, self.driven = r, t, 0.0
+    elif self.held is not None and t - self.held_t <= HOLD_S:
+      self.driven += sm['carState'].vEgo * (t - self.last_t)
+      a = self.held.ahead
+      ahead = None if a is None or a.distance - self.driven < AHEAD_MIN_M else SignalAhead(a.kind, a.distance - self.driven, a.clear)
+      r = Lookup(True, self.held.near_stop if stop_dist is not None else None, ahead)
+    self.last_t = t
     self.valid = r.valid
     self.near_stop_kind = -1 if r.near_stop is None else r.near_stop
     self.ahead_kind, self.ahead_distance = (-1, 0.0) if r.ahead is None else (r.ahead.kind, r.ahead.distance)
