@@ -20,9 +20,9 @@ it as they release the guard.
 The cross-traffic alarm (logged as wouldAlarm): the car moves off or creeps (below ALARM_MAX_SPEED, wheel near straight, in drive) while a
 car is crossing toward or across its path ahead, its track seen with the wheel near straight throughout. It sounds (crossTrafficAlert, with
 openpilot longitudinal on or off) below ALERT_MAX_SPEED, once per move-off: again only after the car stops or passes ALARM_MAX_SPEED, and
-not on a move-off at a mapped light's green. Near a mapped stop sign it takes only a crossing within SIGN_CROSS_M; behind a close lead, only
-one within CROSS_PAST_LEAD_M past it (cross_reach); behind a car ahead, only a near one not beside it, and none at a stop sign
-(alarm_crossing).
+not on a move-off at a mapped light's green. Behind a close lead the alarm takes only a crossing within CROSS_PAST_LEAD_M past it
+(cross_reach). The alert takes fewer (alarm_crossing): near a mapped stop sign only one within SIGN_CROSS_M; behind a car ahead none beside
+it, and past it only a near one away from a stop sign.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -93,14 +93,14 @@ ALARM_MAX_STEER_DEG = 20.0
 ALARM_MIN_ACCEL = 0.1  # m/s^2: moving off or creeping forward, not braking toward a stop
 ALARM_TIME_TO_PATH = 2.0  # s for a crossing car to reach the car's line
 ALARM_PATH_Y = 3.0  # m: already in the car's line
-# m: behind a car ahead (car_ahead) the move-off is a creep in the queue: the alarm takes only a crossing in the cross lanes right ahead,
-# this close. Farther, what the radar took as crossing was cars parked or stopped at the side and ghosts (drives 13c-141: those tracks at
-# 24-31 m behind a lead 4-13 m ahead, the true ones behind a lead at 7-20 m). First at the line the whole intersection counts (CROSS_D):
-# a car crossing 29 m out on a creep on red (relaunch_f6_0721)
+# m: behind a car ahead (car_ahead) the move-off is a creep in the queue: the alert takes a crossing past the lead only in the cross lanes
+# right ahead, this close. Farther, what the radar took as crossing was cars parked or stopped at the side and ghosts (drives 13c-141: those
+# tracks 23.8-30.8 m out behind a lead 4-13 m ahead; the true crossings past a lead 17.5-20.2 m out). First at the line the whole
+# intersection counts (CROSS_D): a car crossing 29 m out on a creep on red (relaunch_f6_0721)
 ALARM_LEAD_CROSS_M = 22.0
-# m: behind a car ahead a crossing this close to its range is beside it (dRel is to its rear: about a car's length), a car in the next lane
-# (140 21:36: 0.6 m past it), not one crossing ahead of it
-ALARM_LEAD_GAP_M = 4.0
+# m from a car ahead's dRel (its rear): a crossing track in this band is beside it, a car in the next lane (140 21:36: 0.6 m past it), not
+# one crossing between the car and it (a car's width short of it) or ahead of it (a car's length past it)
+ALARM_BESIDE_LEAD = (-2.0, 4.0)
 NEVER = 1e3  # s
 # RESUME_BUTTONS' bits in selfdriveStateSP.buttonsPressed / buttonsReleaseToggle, latched at 100 Hz: a press shorter than a 20 Hz planner
 # frame counts
@@ -180,11 +180,14 @@ def cross_reach(lead) -> float:
 
 
 def alarm_crossing(c: Crossing, lead, car_ahead: bool, at_sign: bool) -> bool:
-  """A crossing toward the path within cross_reach that the alarm takes. Near a mapped stop sign only one within SIGN_CROSS_M. Behind a car
-  ahead only one within ALARM_LEAD_CROSS_M and not beside it (ALARM_LEAD_GAP_M), and none at a stop sign: the lead takes the sign first,
-  and the car stops at the line itself. A car crossing close ahead is often taken as the lead itself: its track counts as with no car ahead."""
+  """A crossing toward the path within cross_reach that the alert takes. Near a mapped stop sign only one within SIGN_CROSS_M. Behind a car
+  ahead none beside it (ALARM_BESIDE_LEAD); past it only one within ALARM_LEAD_CROSS_M, and none at a stop sign: the lead takes the sign
+  first, and the car stops at the line itself. A car crossing close ahead is often taken as the lead itself: its track counts as with no car
+  ahead."""
   if car_ahead and c.track_id != lead.radarTrackId:
-    return not at_sign and c.d_rel <= ALARM_LEAD_CROSS_M and abs(c.d_rel - lead.dRel) >= ALARM_LEAD_GAP_M
+    past = c.d_rel - lead.dRel
+    if past > ALARM_BESIDE_LEAD[0]:
+      return past >= ALARM_BESIDE_LEAD[1] and not at_sign and c.d_rel <= ALARM_LEAD_CROSS_M
   return not at_sign or c.d_rel <= SIGN_CROSS_M
 
 
@@ -206,6 +209,7 @@ class WaitForGreen:
     self.last_crossing_t = -NEVER
     self.last_toward_t = -NEVER
     self.last_near_toward_t = -NEVER  # the last crossing toward the path within SIGN_CROSS_M
+    self.last_alert_toward_t = -NEVER  # the last crossing the alert takes (alarm_crossing)
     self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
     self.crossing_age = NEVER
@@ -221,7 +225,7 @@ class WaitForGreen:
     self.would_alarm = False
     self.cross_alert = False  # this frame: the alarm sounds (below ALERT_MAX_SPEED, the first time since the car stopped or passed ALARM_MAX_SPEED)
     self._alerted = False
-    self._green_go = False  # this move-off is from a stop at a mapped light on its green: no alarm until the car stops again
+    self._green_go = False  # this move-off is from a stop at a mapped light on its green: no alert until the car stops again
     self.yellow_state = TrafficLightState.none
     self.yellow_would_brake = False
     self.yellow_accel = 0.0
@@ -291,8 +295,10 @@ class WaitForGreen:
         self.last_crossing_t = t
       reach = cross_reach(lead)
       toward = [c for c in crossings if toward_path(c) and c.d_rel <= reach]
-      if any(alarm_crossing(c, lead, car_ahead, at_sign) for c in toward):
+      if toward:
         self.last_toward_t = t
+      if any(alarm_crossing(c, lead, car_ahead, at_sign) for c in toward):
+        self.last_alert_toward_t = t
       if any(c.d_rel <= SIGN_CROSS_M for c in toward):
         self.last_near_toward_t = t
     elif v >= ALARM_MAX_SPEED:
@@ -312,10 +318,14 @@ class WaitForGreen:
     self.would_alarm = moving_off and self._crossing_now(t, self.last_toward_t)
     if v < STOPPED_SPEED or v >= ALARM_MAX_SPEED:
       self._alerted = self._green_go = False
-    # kept past MOVING_SPEED, where mapped_light ends (145 4:21: the alarm on a launch at a green, at 1.0 m/s)
-    self._green_go = self._green_go or (self.mapped_light and green_confirmed)
+    # a green while the stop is mapped (a red read after it ends it), kept past MOVING_SPEED where mapped_light ends (145 4:21: the alert on a
+    # launch at a green, at 1.0 m/s; green_f5_3129: the read lost 0.1 s before)
+    if self.mapped_light and green_confirmed:
+      self._green_go = True
+    elif self.mapped_light and self.light_state == TrafficLightState.red:
+      self._green_go = False
     self.cross_alert = (moving_off and v < ALERT_MAX_SPEED and not self._alerted and not self._green_go and
-                        self._crossing_now(t, self.last_toward_t))
+                        self._crossing_now(t, self.last_alert_toward_t))
     self._alerted = self._alerted or self.cross_alert
     ss_sp = sm['selfdriveStateSP']
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \

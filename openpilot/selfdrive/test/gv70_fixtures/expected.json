@@ -188,7 +188,10 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "8:14.44 cross alarm on v 1.54 a 1.29",
+   "8:15.09 cross alarm off v 2.09 a 0.66"
+  ],
   "yellow": [
    "7:55.99 yellow brake on red 130 m accel -0.87 v 14.85",
    "8:02.14 yellow brake off v 4.46"
@@ -199,7 +202,20 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "16:48.59 cross alarm on v 0.49 a 0.11",
+   "16:49.04 cross alarm off v 0.59 a 0.31",
+   "16:50.19 cross alarm on v 1.05 a 0.37",
+   "16:50.89 cross alarm off v 1.27 a 0.24",
+   "16:50.94 cross alarm on v 1.28 a 0.24",
+   "16:51.25 cross alarm off v 1.32 a 0.10",
+   "16:56.70 cross alarm on v 0.33 a 0.82",
+   "16:58.59 cross alarm off v 1.09 a 0.05",
+   "16:59.69 cross alarm on v 0.80 a 0.22",
+   "16:59.99 cross alarm off v 0.93 a 0.41",
+   "17:00.04 cross alarm on v 0.95 a 0.38",
+   "17:00.39 cross alarm off v 1.08 a 0.36"
+  ],
   "yellow": []
  },
  "cross_13c_1738": {
@@ -207,7 +223,10 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "17:38.84 cross alarm on v 0.82 a 1.40",
+   "17:39.59 cross alarm off v 1.28 a 0.51"
+  ],
   "yellow": []
  },
  "cross_13c_2729": {
@@ -218,7 +237,10 @@
    "27:15.75 green lift off v 6.05"
   ],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "27:29.14 cross alarm on v 2.37 a 1.74",
+   "27:29.74 cross alarm off v 3.30 a 1.53"
+  ],
   "yellow": []
  },
  "cross_13d_0851": {
@@ -301,7 +323,10 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "21:36.03 cross alarm on v 2.38 a 0.13",
+   "21:36.23 cross alarm off v 2.44 a 0.29"
+  ],
   "yellow": [
    "21:19.38 yellow brake on red 194 m accel -0.91 v 18.59",
    "21:33.63 yellow brake off v 4.48"
@@ -324,7 +349,12 @@
   "guard": [],
   "map_hold": [],
   "stop_cue": [],
-  "wfg": [],
+  "wfg": [
+   "11:30.43 cross alarm on v 2.73 a 0.42",
+   "11:31.08 cross alarm off v 2.96 a 0.29",
+   "11:45.32 cross alarm on v 1.21 a 1.72",
+   "11:45.87 cross alarm off v 2.14 a 1.78"
+  ],
   "yellow": [
    "11:21.78 yellow brake on red 74 m accel -0.25 v 5.92",
    "11:25.53 yellow brake off v 4.46"
@@ -340,7 +370,14 @@
   "stop_cue": [
    "1:45.50 stop sign cue 13 mph"
   ],
-  "wfg": [],
+  "wfg": [
+   "1:52.69 cross alarm on v 1.91 a 0.11",
+   "1:52.74 cross alarm off v 1.91 a 0.08",
+   "1:52.84 cross alarm on v 1.92 a 0.11",
+   "1:53.04 cross alarm off v 1.94 a 0.07",
+   "1:53.09 cross alarm on v 1.95 a 0.11",
+   "1:53.14 cross alarm off v 1.96 a 0.13"
+  ],
   "yellow": []
  },
  "cross_145_0421": {
@@ -3330,7 +3367,9 @@
    "1:20.64 cross alarm on v 3.02 a 0.19",
    "1:20.69 cross alarm off v 3.01 a 0.03",
    "1:20.74 cross alarm on v 3.03 a 0.19",
-   "1:20.84 cross alarm off v 3.03 a 0.00"
+   "1:20.84 cross alarm off v 3.03 a 0.00",
+   "1:22.94 cross alarm on v 3.00 a 0.14",
+   "1:23.54 cross alarm off v 3.09 a 0.18"
   ],
   "yellow": []
  },
@@ -6460,7 +6499,10 @@
   "stop_cue": [
    "1:02.20 stop sign cue 17 mph"
   ],
-  "wfg": [],
+  "wfg": [
+   "1:14.30 cross alarm on v 0.84 a 0.72",
+   "1:14.80 cross alarm off v 1.20 a 0.66"
+  ],
   "yellow": [
    "1:19.15 yellow brake on red 65 m accel -0.25 v 5.58",
    "1:19.95 yellow brake on amber 71 m accel -0.35 v 6.86"
