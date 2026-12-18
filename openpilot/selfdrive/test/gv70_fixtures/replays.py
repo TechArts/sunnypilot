@@ -13,7 +13,8 @@ One pass per fixture (simulate) drives, like the device does:
   signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
   helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
   resolver), early_stop, wfg (the cross alarm and its crossTrafficAlert), guard (the start-on-red guard's hold and the stop-sign hold; on a
-  drive openpilot long never drove, a second pass as if engaged), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop
+  drive openpilot long never drove, a second pass as if engaged), banner (the hold's waitForGreenHold / crossTrafficHold and the
+  waitForGreenPrompt it adds; wfg_ fixtures), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop
   (CruiseGain.even_stop, shadow) and planner (its aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
@@ -136,6 +137,7 @@ class Output:
   early_stop: list = dataclasses.field(default_factory=list)
   wfg: list = dataclasses.field(default_factory=list)
   guard: list = dataclasses.field(default_factory=list)
+  banner: list = dataclasses.field(default_factory=list)
   map_hold: list = dataclasses.field(default_factory=list)
   yellow: list = dataclasses.field(default_factory=list)
   even_stop: list = dataclasses.field(default_factory=list)
@@ -148,7 +150,8 @@ class Output:
 
 
 SIGNALS_ENV = "GV70_SIGNALS"
-MAP_CHANNELS = ("wfg", "guard", "map_hold", "yellow", "even_stop", "light", "map_sign")  # empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+# empty or skipped without $GV70_SIGNALS (light: its approach half reads the map)
+MAP_CHANNELS = ("wfg", "guard", "banner", "map_hold", "yellow", "even_stop", "light", "map_sign")
 PLAN_CHANNELS = ("stop_cue", "planner", "plannerd", "early_stop")  # on a fixture with gpsLocationSP the map lookup acts on them: skipped without it
 
 
@@ -301,7 +304,7 @@ class _PlannerLines:
     """p: the planner after its update; in_force: the limit in force its alerts saw (the resolver's of the frame before)."""
     cs, model, lead = sm["carState"], sm["modelV2"], sm["radarState"].leadOne
     w, boost, v = p.wait_for_green, p.cruise_gain, cs.vEgo
-    cross_alert = False
+    cross_alert, banner = False, "none"
     for n in (_event_name(e) for e in p.events_sp.names):
       if n == "e2eChime":
         kind = "green" if p.e2e_alerts_helper.green_light_alert else "lead_depart"
@@ -321,6 +324,10 @@ class _PlannerLines:
         pending_alerts.append("follow")
       elif n == "crossTrafficAlert":
         cross_alert = True
+      elif n in ("waitForGreenHold", "crossTrafficHold"):
+        banner = n
+      elif n == "waitForGreenPrompt":
+        out.banner.append(f"{fmt(t)} prompt v {v:.2f}")
 
     yellow = (w.yellow_would_brake, _tl_state(w.yellow_state) if w.yellow_would_brake else "none")
     if self._changed("wfg", w.would_alarm, False):
@@ -336,6 +343,8 @@ class _PlannerLines:
                         else f"{fmt(t)} yellow brake off v {v:.2f}")
     if self._changed("guard", w.guard_hold, False):
       out.guard.append(f"{fmt(t)} guard hold {'on' if w.guard_hold else 'off'} v {v:.2f}")
+    if self._changed("banner", banner, "none"):
+      out.banner.append(f"{fmt(t)} banner {banner} v {v:.2f}")
     if self._changed("sign_hold", w.sign_hold, False):
       out.guard.append(f"{fmt(t)} sign hold {'on' if w.sign_hold else 'off'} v {v:.2f}")
     even_on = boost.even_stop.accel < 0.0
@@ -489,6 +498,12 @@ def guard(name: str) -> list[str]:
   return list(_sim(name, manual(name)).guard)
 
 
+def banner(name: str) -> list[str]:
+  """The hold's banner, "m:ss.ss banner <waitForGreenHold|crossTrafficHold|none> v <vEgo>", and its prompt: as engaged on a manual drive, like
+  guard."""
+  return list(_sim(name, manual(name)).banner)
+
+
 def plan(name: str) -> list[tuple[float, float, float]]:
   """The replayed planner's (t, vEgo, aTarget) per frame (open loop, simulate)."""
   return _sim(name, False).plan
@@ -610,7 +625,7 @@ def _channel(channel: str):
 # a channel per Output field; planner: a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop:
 # "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
 REPLAYS = {f.name: _channel(f.name) for f in dataclasses.fields(Output) if f.name != "plan"}
-REPLAYS |= {"guard": guard, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads}
+REPLAYS |= {"guard": guard, "banner": banner, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads}
 
 VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "overspeed_", "curve_b2_")
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
@@ -643,7 +658,9 @@ def applicable(name: str) -> list[str]:
   # by the services the fixture logged, not its name (map_sign only on the mapss_ fixtures); env-dependent: the map channels (and the stop
   # cue's map half) need $GV70_SIGNALS
   if map_replayed(name):
-    out += [r for r in ("stop_cue",) + MAP_CHANNELS if r not in ("light", "map_sign") and r not in out]
+    out += [r for r in ("stop_cue",) + MAP_CHANNELS if r not in ("light", "banner", "map_sign") and r not in out]
+    if name.startswith("wfg_"):
+      out.append("banner")
     if fixtures.has_clip(name):
       out.append("light")
     if name.startswith("mapss_"):
