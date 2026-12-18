@@ -3275,14 +3275,17 @@
   "e2e": [],
   "even_stop": [],
   "guard": [],
+  "light": [
+   "1:47.59 stopped collecting red heads 0",
+   "1:49.69 stopped red red heads 2",
+   "1:56.44 stopped none red heads 0",
+   "1:56.69 approach red 14 m",
+   "1:57.69 approach green 13 m"
+  ],
   "map_hold": [],
   "stop_cue": [],
   "wfg": [],
-  "yellow": [
-   "1:25.19 yellow brake on red 68 m accel -0.54 v 8.35",
-   "1:25.74 yellow brake on amber 63 m accel -0.59 v 8.40",
-   "1:31.34 yellow brake off v 4.45"
-  ]
+  "yellow": []
  },
  "leaddep_true_84_7849": {
   "e2e": [

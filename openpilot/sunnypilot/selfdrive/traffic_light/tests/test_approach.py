@@ -139,12 +139,12 @@ class TestStopRead(OpenpilotTestCase):
   UNDER_ROOF = pixel(40.0, 0.0, 3.2)  # its green lamp
   MAST = pixel(30.0, -4.0, 5.5)  # a mast-arm head above the lead
 
-  def read(self, frames, lead=LEAD):
+  def read(self, frames, lead=LEAD, leads=None):
+    """leads: the radar lead of each frame (lead for all of them without it)."""
     pm, client = FakePM(), FakeClient(frames)
     d = tld.TrafficLightD(client, pm, (W // 2) / lc.SCALE_REF_W, tld.intrinsics_for(W))
-    view = tld.View(LEVEL, ap.CAM_H, lead)
-    for k in range(len(frames)):
-      d.step(0.0, k * 0.25, None, view)
+    for k, ld in enumerate(leads or [lead] * len(frames)):
+      d.step(0.0, k * 0.25, None, tld.View(LEVEL, ap.CAM_H, ld))
     return pm.sent[-1].trafficLightSP
 
   def test_a_leads_lamps_are_not_a_red_light(self):
@@ -158,6 +158,20 @@ class TestStopRead(OpenpilotTestCase):
     lamp = frame([(pixel(7.0, -2.0, 1.8), RED)])  # a high brake lamp 2 m left
     assert self.read([lamp] * 12, lead=(5.5, 2.0)).state == lc.NO_RED  # radar yRel + left: the lead is there
     assert self.read([lamp] * 12, lead=(5.5, -2.0)).state == lc.RED  # the lead on the right: this lamp is not its
+
+  def test_a_head_the_lead_uncovers_makes_the_stop_red(self):
+    # second in the queue at a red: the head 42 m out, 5 m up, inside the box of a lead 4 m ahead for the first 2 s; the lead moves up
+    # to 8 m and turns off while the head stays lit (115 1:50: the lead turns right on red)
+    head = frame([(pixel(42.0, 0.0, 5.0), RED)])
+    near, up, gone = [(4.0, 0.0)] * 10, [(8.0, 0.0)] * 2, [None] * 3
+    tl = self.read([head] * 15, leads=near + up + gone)
+    assert tl.state == lc.RED and tl.redHeads == 1
+    assert self.read([head] * 12, leads=near + up).state == lc.NO_RED  # two frames are not enough: the radar can drop a stopped lead
+
+  def test_the_leads_lamp_driving_off_does_not_make_the_stop_red(self):
+    lamp, empty = frame([(self.CAB, RED)]), frame([])
+    tl = self.read([lamp] * 10 + [empty] * 5, leads=[self.LEAD] * 10 + [None] * 5)
+    assert tl.state == lc.NO_RED and tl.redHeads == 1  # its heads were behind the lead: red_hold at a mapped light still counts them
 
   def test_a_head_over_the_leads_roof_still_turns_green(self):
     red = frame([(self.OVER_ROOF, RED), (self.MAST, RED)])

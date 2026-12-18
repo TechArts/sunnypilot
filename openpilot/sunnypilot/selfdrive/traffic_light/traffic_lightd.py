@@ -112,7 +112,8 @@ class TrafficLightD:
 
   def step(self, v_ego: float, now: float, approach: Approach | None = None, view: View | None = None) -> float:
     """One loop step; returns how long to sleep. view: the calibration and radar lead; with it the stop read drops the reds below the horizon
-    line (approach.head_reds) and takes no red inside the lead's box as a red light (approach.lead_box)."""
+    line (approach.head_reds), takes no red inside the lead's box as a red light (approach.lead_box), and a red the lead uncovers only as
+    high as a signal head (approach.signal_reds)."""
     if v_ego >= lc.STOPPED_SPEED:
       self.tracker.reset()
       if approach is None or self.intrinsics is None:
@@ -132,11 +133,12 @@ class TrafficLightD:
     t0 = time.monotonic()
     if approach is None:
       blobs = lc.blobs_in(lc.nv12_top_rgb(buf.data, buf.width, buf.height, buf.stride, buf.uv_offset), self.scale)
-      box = None
+      box = signal = None
       if view is not None and self.intrinsics is not None:
         blobs = None if blobs is None else ap.head_reds(blobs, view.rpy, self.intrinsics, 0.5)
         box = None if view.lead is None else ap.lead_box(view.lead, view.rpy, view.cam_h, self.intrinsics, 0.5)
-      self.tracker.update(now, blobs, box)
+        signal = None if blobs is None else ap.signal_reds(blobs, view.rpy, view.cam_h, self.intrinsics, 0.5)
+      self.tracker.update(now, blobs, box, signal)
       self.send(self.client.frame_id, blobs, time.monotonic() - t0, blobs is not None)
       return 0.0
     intrinsics = self.intrinsics
