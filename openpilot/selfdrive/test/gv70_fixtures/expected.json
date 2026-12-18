@@ -3335,6 +3335,103 @@
   ],
   "main_alert": []
  },
+ "mapss_13d_0841": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "map_sign": [],
+  "stop_cue": [],
+  "wfg": [
+   "8:51.21 cross alarm on v 1.81 a 0.15",
+   "8:51.21 cross traffic alert 4 mph",
+   "8:51.41 cross alarm off v 1.90 a 0.46"
+  ],
+  "yellow": []
+ },
+ "mapss_141_0221": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "2:27.39 map hold on 30 m v 8.44",
+   "2:30.54 map hold off v 6.24"
+  ],
+  "map_sign": [
+   "2:21.80 map stop sign 73 m v 6.31",
+   "2:30.54 map stop sign off v 6.24"
+  ],
+  "stop_cue": [
+   "2:26.49 stop sign cue 19 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "mapss_141_0936": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "map_sign": [
+   "9:32.77 map stop sign 85 m v 2.43",
+   "9:59.56 map stop sign off v 1.27",
+   "10:00.06 map stop sign 5 m v 1.98",
+   "10:00.11 map stop sign off v 2.05"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "mapss_143_0746": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "map_sign": [
+   "7:37.21 map stop sign 52 m v 1.24",
+   "7:37.31 map stop sign off v 1.44",
+   "7:37.46 map stop sign 53 m v 1.71",
+   "7:37.62 map stop sign off v 1.98",
+   "7:38.01 map stop sign 51 m v 2.63",
+   "7:38.06 map stop sign off v 2.74",
+   "7:40.01 map stop sign 39 m v 5.12",
+   "7:40.11 map stop sign off v 5.22",
+   "7:40.26 map stop sign 40 m v 5.40",
+   "7:40.31 map stop sign off v 5.45",
+   "7:40.36 map stop sign 40 m v 5.49",
+   "7:46.96 map stop sign off v 4.66",
+   "7:49.96 map stop sign 9 m v 3.55",
+   "7:51.36 map stop sign off v 4.00",
+   "7:51.41 map stop sign 13 m v 3.99",
+   "7:55.01 map stop sign off v 4.07"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "mapss_bf_4732": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "47:32.54 map hold on 181 m v 27.44",
+   "47:34.83 map hold off v 26.85"
+  ],
+  "map_sign": [
+   "47:32.54 map stop sign 181 m v 27.44",
+   "47:32.64 map stop sign off v 27.41",
+   "47:32.69 map stop sign 177 m v 27.40",
+   "47:32.79 map stop sign off v 27.35",
+   "47:32.93 map stop sign 170 m v 27.33",
+   "47:32.98 map stop sign off v 27.32",
+   "47:33.08 map stop sign 166 m v 27.29",
+   "47:33.14 map stop sign off v 27.28",
+   "47:33.29 map stop sign 161 m v 27.24",
+   "47:33.39 map stop sign off v 27.21",
+   "47:33.64 map stop sign 151 m v 27.16",
+   "47:33.69 map stop sign off v 27.15",
+   "47:33.84 map stop sign 145 m v 27.11",
+   "47:33.89 map stop sign off v 27.09"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
  "navdrop_84_4751": {
   "over_speed": [],
   "vote": [
@@ -6314,10 +6411,10 @@
   "map_hold": [
    "54:15.56 map hold on 143 m v 21.03",
    "54:15.61 map hold off v 20.97",
-   "54:15.76 map hold on 139 m v 20.63",
-   "54:16.11 map hold off v 19.81",
-   "54:16.31 map hold on 128 m v 19.34",
-   "54:16.51 map hold off v 18.75",
+   "54:15.71 map hold on 140 m v 20.75",
+   "54:16.21 map hold off v 19.58",
+   "54:16.26 map hold on 125 m v 19.50",
+   "54:16.56 map hold off v 18.60",
    "54:19.46 map hold on 93 m v 16.15",
    "54:26.96 map hold off v 4.49"
   ],
@@ -6351,11 +6448,7 @@
    "19:16.44 map hold on 80 m v 14.22",
    "19:17.34 map hold off v 13.09",
    "19:17.39 map hold on 67 m v 13.03",
-   "19:20.39 map hold off v 9.94",
-   "19:20.44 map hold on 33 m v 9.84",
-   "19:20.59 map hold off v 9.67",
-   "19:20.64 map hold on 32 m v 9.62",
-   "19:22.69 map hold off v 6.95"
+   "19:23.04 map hold off v 6.52"
   ],
   "red_cue": [],
   "stop_cue": [
