@@ -258,11 +258,11 @@ class _Light:
 
   def step(self, t: float, v_ego: float, sm, out: list) -> list:
     """The trafficLightSP messages sent at t, with the light channel's lines for their state changes."""
-    from openpilot.sunnypilot.selfdrive.traffic_light.traffic_lightd import approach_of
+    from openpilot.sunnypilot.selfdrive.traffic_light.traffic_lightd import approach_of, view_of
     if not self.cam.covers(t):
       return []
     self.cam.now = t
-    self.d.step(v_ego, t, approach_of(sm))
+    self.d.step(v_ego, t, approach_of(sm), view_of(sm))
     sent, self.pm.sent = self.pm.sent, []
     for m in sent:
       tl = m.trafficLightSP
@@ -447,7 +447,7 @@ def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
           wfg = SimpleNamespace()
           planner.wait_for_green.fill(wfg)
           tl_sm = {"longitudinalPlanSP": SimpleNamespace(waitForGreen=wfg), "modelV2": msg, "extrinsicsCalibration": latest["extrinsicsCalibration"]
-                   if "extrinsicsCalibration" in latest else _default("extrinsicsCalibration")}
+                   if "extrinsicsCalibration" in latest else _default("extrinsicsCalibration"), "radarState": latest["radarState"]}
           for m in light.step(t, cs.vEgo, tl_sm, out.light):
             latest["trafficLightSP"], t_of["trafficLightSP"], valid_of["trafficLightSP"] = m.trafficLightSP, t, m.valid
             updated.add("trafficLightSP")

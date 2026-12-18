@@ -46,6 +46,7 @@ class Blob:
 
 
 Lamp = tuple[float, float, int, float]  # x, y, area, peak
+Box = tuple[float, float, float, float]  # x0, y0, x1, y1
 
 
 def components(mask: np.ndarray, value: np.ndarray | None = None) -> list[Lamp]:
@@ -136,6 +137,10 @@ def _near(p: tuple[float, float], pts: list[tuple[float, float]], dist: float) -
   return any(abs(p[0] - q[0]) <= dist and abs(p[1] - q[1]) <= dist for q in pts)
 
 
+def _inside(b: Blob, box: Box | None) -> bool:
+  return box is not None and box[0] <= b.x <= box[2] and box[1] <= b.y <= box[3]
+
+
 class LightTracker:
   """One stop at a time: update() with every frame read while stopped, reset() when the car moves."""
 
@@ -147,13 +152,12 @@ class LightTracker:
     self.state = NONE
     self.red_heads: list[tuple[float, float]] = []
     self._t0: float | None = None
-    self._ref: list[list[Blob]] = []
+    self._ref: list[tuple[list[Blob], Box | None]] = []
     self._seen_green: list[tuple[float, float]] = []
     self._run = 0
 
-  def _persistent(self, colour: str) -> list[tuple[float, float]]:
+  def _persistent(self, frames: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
     same = SAME_PX * self.scale
-    frames = [[(b.x, b.y) for b in f if b.colour == colour] for f in self._ref]
     keep: list[tuple[float, float]] = []
     for f in frames:
       for p in f:
@@ -161,19 +165,22 @@ class LightTracker:
           keep.append(p)
     return keep
 
-  def update(self, t: float, frame: list[Blob] | None) -> int:
-    """frame: blobs_in() of one frame, None for an unreadable frame (skipped)."""
+  def update(self, t: float, frame: list[Blob] | None, lead_box: Box | None = None) -> int:
+    """frame: blobs_in() of one frame, None for an unreadable frame (skipped). lead_box: the lead's (x0, y0, x1, y1) in the frame, None
+    without one: the stop reads red only with a red head outside the lead's box in its frames (its lamps are not a red light), else no red
+    for the whole stop; once red, a green under any red head, inside the box too, is the green."""
     if self._t0 is None:
       self._t0, self.state = t, COLLECTING
     if frame is None:
       return self.state
     if self.state == COLLECTING:
       if t - self._t0 <= RED_REF_S:
-        self._ref.append(frame)
+        self._ref.append((frame, lead_box))
         return self.state
-      self.red_heads = self._persistent('red')
-      self._seen_green = [(b.x, b.y) for f in self._ref for b in f if b.colour == 'green']
-      self.state = RED if self.red_heads else NO_RED
+      self.red_heads = self._persistent([[(b.x, b.y) for b in f if b.colour == 'red'] for f, _ in self._ref])
+      outside = self._persistent([[(b.x, b.y) for b in f if b.colour == 'red' and not _inside(b, box)] for f, box in self._ref])
+      self._seen_green = [(b.x, b.y) for f, _ in self._ref for b in f if b.colour == 'green']
+      self.state = RED if outside else NO_RED
     if self.state != RED:
       return self.state
     same, off = SAME_PX * self.scale, RED_OFF_PX * self.scale

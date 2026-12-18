@@ -7,13 +7,17 @@ See the LICENSE.md file in the root directory for more details.
 Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
 the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
 tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
-light is not a yellow), else amber (a lit lamp: sunlit yellow signs, leaves and decorations are not), else red; a change needs APPROACH_FRAMES frames
-in a row, and a state is held HOLD_S through frames with nothing in the window.
+light is not a yellow), else amber with at least as many amber lamps as red ones (a lit lamp: sunlit yellow signs, leaves and decorations
+are not), else red; a change needs APPROACH_FRAMES frames in a row, and a state is held HOLD_S through frames with nothing in the window. A
+red read at this light never changes to amber (a red light turns green, then amber): at night in the last 15-30 m to the line the window
+takes in streetlights, which read amber beside the heads still lit red (route 140, 13f). A new light (the distance jumps up NEW_LIGHT_M)
+starts with no red read: a red held over from the last one does not keep its amber from reading.
 """
 import numpy as np
 
 from openpilot.common.transformations.camera import view_frame_from_device_frame
 from openpilot.common.transformations.orientation import rot_from_euler
+from openpilot.selfdrive.controls.radard import RADAR_TO_CAMERA
 from openpilot.sunnypilot.selfdrive.traffic_light import light_colour as lc
 
 NONE, RED, GREEN, AMBER = lc.NONE, lc.RED, lc.GREEN, lc.AMBER
@@ -23,6 +27,7 @@ HALF_W_M = 9.0  # m either side of the path
 HEAD_H = (3.5, 7.5)  # m above the road
 CAM_H = 1.25  # m, the camera above the road when the calibration has none
 MIN_X_M = 3.0
+NEW_LIGHT_M = 10.0  # m
 APPROACH_FRAMES = 2
 HOLD_S = 1.0
 TEAL_HUE_MAX = 190.0  # deg: green lamps run into teal, where blue sky is never this saturated
@@ -31,6 +36,13 @@ MIN_S_TEAL = 0.6
 # fixtures; sunlit gold street decorations read 0.95-1.4 m and autumn leaves 1.5-2 m. The heads sit at the line or past it, so a lamp
 # looks no bigger than its size at the line's distance.
 AMBER_MAX_M = 1.0
+# at a stop, a red lamp that can be a signal's is above the horizon line: a signal's red lamp is 3 m or more above the road, the camera ~1.4 m,
+# and the tail lamps of every car ahead are below it. The lead's box, LEAD_HALF_W either side of it up to LEAD_H above the road, holds its
+# high brake lamp, a pickup's cab lamp, a van's roof lamps and STOP decal (drives 13c-141 finding 7), and also the far heads seen over its roof
+# (lead_de_1724): a red there is no evidence of a red light, but can still be the head a green comes on under.
+LEAD_H = 2.0  # m
+LEAD_HALF_W = 1.2  # m
+HORIZON_M = 1e4  # m: any distance ahead at the camera's height is on the horizon line
 
 
 def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
@@ -45,6 +57,25 @@ def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarra
           return None
         pts.append((intrinsics @ (p / p[2]))[:2] * scale)
   a = np.array(pts)
+  return float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())
+
+
+def _project(rpy, intrinsics: np.ndarray, scale: float, pts) -> np.ndarray:
+  """Pixels of calibrated-frame points (x ahead, y right, z down from the camera) in a frame scaled by scale from the camera's full resolution."""
+  p = np.asarray(pts, dtype=float) @ (view_frame_from_device_frame @ rot_from_euler(rpy)).T
+  return (p / p[:, 2:]) @ intrinsics.T[:, :2] * scale
+
+
+def head_reds(blobs: list[lc.Blob], rpy, intrinsics: np.ndarray, scale: float) -> list[lc.Blob]:
+  """blobs (lc.blobs_in() of a frame scaled by scale from the camera's full resolution) without the reds at or below the horizon line."""
+  (u0, v0), (u1, v1) = _project(rpy, intrinsics, scale, [(HORIZON_M, -HORIZON_M, 0.0), (HORIZON_M, HORIZON_M, 0.0)])
+  return [b for b in blobs if b.colour != 'red' or b.y < v0 + (v1 - v0) * (b.x - u0) / (u1 - u0)]
+
+
+def lead_box(lead: tuple[float, float], rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> lc.Box:
+  """The bbox (x0, y0, x1, y1) of lead = (dRel, yRel), the radar lead, in a frame scaled by scale from the camera's full resolution."""
+  x, y = lead[0] + RADAR_TO_CAMERA, -lead[1]  # radar y is + left, the device frame's + right
+  a = _project(rpy, intrinsics, scale, [(x, y + dy, cam_h - h) for dy in (-LEAD_HALF_W, LEAD_HALF_W) for h in (0.0, LEAD_H)])
   return float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())
 
 
@@ -78,7 +109,7 @@ def window_counts(rgb: np.ndarray, scale: float, px_m: float) -> dict[str, int] 
 def frame_state(counts: dict[str, int]) -> int:
   if counts['green']:
     return GREEN
-  if counts['amber']:
+  if counts['amber'] and counts['amber'] >= counts['red']:
     return AMBER
   return RED if counts['red'] else NONE
 
@@ -90,9 +121,17 @@ class ApproachTracker:
   def reset(self) -> None:
     self.state = NONE
     self._candidate, self._run, self._last_seen = NONE, 0, -1e9
+    self._d: float | None = None
+    self._red_here = False  # read red at this light
 
-  def update(self, t: float, counts: dict[str, int] | None) -> int:
+  def update(self, t: float, counts: dict[str, int] | None, d: float | None = None) -> int:
+    """d: m to the mapped light's line (None: no change of light)."""
+    if d is not None and self._d is not None and d > self._d + NEW_LIGHT_M:
+      self._red_here = False
+    self._d = d if d is not None else self._d
     s = NONE if counts is None else frame_state(counts)
+    if s == AMBER and self.state == RED and self._red_here:
+      s = RED
     if s == NONE:
       self._run = 0
       if t - self._last_seen > HOLD_S:
@@ -102,5 +141,6 @@ class ApproachTracker:
     self._run = self._run + 1 if s == self._candidate else 1
     self._candidate = s
     if self._run >= APPROACH_FRAMES:
+      self._red_here = self._red_here or s == RED
       self.state = s
     return self.state

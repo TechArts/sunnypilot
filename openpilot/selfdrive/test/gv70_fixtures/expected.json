@@ -38,6 +38,239 @@
    "17:07.68 limit 30 car at 48 mph"
   ]
  },
+ "colour_13c_1730": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "17:29.49 stopped collecting red heads 0",
+   "17:31.64 stopped noRed red heads 2"
+  ],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [
+   "17:38.84 cross alarm on v 0.82 a 1.40",
+   "17:38.84 cross traffic alert 2 mph",
+   "17:39.59 cross alarm off v 1.28 a 0.51"
+  ],
+  "yellow": []
+ },
+ "colour_13c_1748": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "17:47.74 stopped collecting red heads 0",
+   "17:49.84 stopped red red heads 1"
+  ],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [
+   "17:38.84 cross alarm on v 0.82 a 1.40",
+   "17:38.84 cross traffic alert 2 mph",
+   "17:39.59 cross alarm off v 1.28 a 0.51"
+  ],
+  "yellow": []
+ },
+ "colour_13c_2450": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "24:49.29 approach amber 76 m",
+   "24:49.50 stopped collecting red heads 0",
+   "24:49.50 approach none",
+   "24:51.70 stopped noRed red heads 1"
+  ],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "colour_13c_2720": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "27:20.14 stopped collecting red heads 0",
+   "27:22.30 stopped noRed red heads 3"
+  ],
+  "map_hold": [
+   "27:12.79 map hold on 34 m v 8.97",
+   "27:15.75 map hold off v 6.05"
+  ],
+  "stop_cue": [],
+  "wfg": [
+   "27:29.14 cross alarm on v 2.37 a 1.74",
+   "27:29.14 cross traffic alert 5 mph",
+   "27:29.74 cross alarm off v 3.30 a 1.53"
+  ],
+  "yellow": []
+ },
+ "colour_13e_0745": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "7:45.04 stopped collecting red heads 0",
+   "7:47.29 stopped red red heads 13"
+  ],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "colour_13f_0420": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "4:16.31 approach amber 82 m",
+   "4:18.31 approach red 58 m"
+  ],
+  "map_hold": [
+   "4:06.16 map hold on 44 m v 10.39",
+   "4:08.46 map hold off v 10.33",
+   "4:09.96 map hold on 27 m v 10.31",
+   "4:10.61 map hold off v 10.32",
+   "4:18.76 map hold on 52 m v 11.30",
+   "4:18.81 map hold off v 11.28",
+   "4:18.86 map hold on 51 m v 11.23",
+   "4:22.51 map hold off v 8.72",
+   "4:23.71 map hold on 22 m v 8.30",
+   "4:25.16 map hold off v 6.78"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "4:16.31 yellow brake on amber 81 m accel -0.84 v 11.46",
+   "4:18.31 yellow brake on red 58 m accel -1.22 v 11.55",
+   "4:22.51 yellow brake off v 8.72",
+   "4:23.71 yellow brake on red 22 m accel -1.86 v 8.30",
+   "4:25.06 yellow brake off v 6.86"
+  ]
+ },
+ "colour_140_0047": {
+  "even_stop": [],
+  "guard": [
+   "0:52.49 guard hold on v 0.22"
+  ],
+  "light": [
+   "0:46.44 approach red 22 m",
+   "0:47.44 approach none 15 m"
+  ],
+  "map_hold": [
+   "0:27.59 map hold on 24 m v 7.50",
+   "0:30.39 map hold off v 5.52"
+  ],
+  "stop_cue": [
+   "0:26.59 stop sign cue 17 mph"
+  ],
+  "wfg": [
+   "0:33.54 cross alarm on v 1.64 a 0.18",
+   "0:33.74 cross alarm off v 1.76 a 0.54"
+  ],
+  "yellow": [
+   "0:46.44 yellow brake on red 21 m accel -1.28 v 6.84",
+   "0:47.09 yellow brake off v 6.82",
+   "0:47.39 yellow brake on red 15 m accel -1.84 v 6.65",
+   "0:47.44 yellow brake off v 6.61"
+  ]
+ },
+ "colour_140_0225": {
+  "even_stop": [
+   "2:15.04 even stop on 142 m accel -1.00 v 16.68",
+   "2:26.44 even stop off v 4.44"
+  ],
+  "guard": [
+   "2:30.69 guard hold on v 0.26",
+   "2:33.64 guard hold off v 0.01"
+  ],
+  "light": [
+   "2:20.29 approach red 63 m",
+   "2:29.14 approach none"
+  ],
+  "map_hold": [
+   "2:20.24 map hold on 63 m v 12.53",
+   "2:22.24 map hold off v 9.90",
+   "2:22.29 map hold on 40 m v 9.84",
+   "2:22.34 map hold off v 9.76",
+   "2:23.44 map hold on 30 m v 8.35",
+   "2:23.99 map hold off v 7.60",
+   "2:24.04 map hold on 25 m v 7.55",
+   "2:24.09 map hold off v 7.44",
+   "2:24.29 map hold on 23 m v 7.23",
+   "2:24.39 map hold off v 7.08",
+   "2:24.44 map hold on 22 m v 7.04",
+   "2:26.44 map hold off v 4.44"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "2:20.29 yellow brake on red 63 m accel -1.31 v 12.47",
+   "2:26.44 yellow brake off v 4.44"
+  ]
+ },
+ "colour_140_0328": {
+  "even_stop": [
+   "3:19.64 even stop on 142 m accel -1.27 v 18.76",
+   "3:30.44 even stop off v 4.51"
+  ],
+  "guard": [
+   "3:36.64 guard hold on v 0.01"
+  ],
+  "light": [
+   "3:23.54 approach red 75 m",
+   "3:31.14 approach none"
+  ],
+  "map_hold": [
+   "3:19.99 map hold on 135 m v 18.60",
+   "3:29.39 map hold off v 6.34"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "3:23.54 yellow brake on red 74 m accel -1.61 v 15.17",
+   "3:29.39 yellow brake off v 6.34"
+  ]
+ },
+ "colour_140_0748": {
+  "even_stop": [],
+  "guard": [
+   "7:54.38 guard hold on v 0.06"
+  ],
+  "light": [
+   "7:43.28 approach red 64 m"
+  ],
+  "map_hold": [
+   "7:42.93 map hold on 68 m v 12.99",
+   "7:49.53 map hold off v 4.50"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "7:43.28 yellow brake on red 63 m accel -1.32 v 12.61",
+   "7:49.53 yellow brake off v 4.50"
+  ]
+ },
+ "colour_140_2006": {
+  "even_stop": [],
+  "guard": [
+   "20:14.13 guard hold on v 0.30"
+  ],
+  "light": [
+   "19:59.78 approach green 149 m",
+   "20:01.63 approach amber 116 m",
+   "20:06.38 approach red 42 m"
+  ],
+  "map_hold": [
+   "20:01.23 green lifts map hold 122 m v 17.69",
+   "20:01.63 map hold on 115 m v 17.61",
+   "20:01.63 green lift off v 17.61",
+   "20:10.38 map hold off v 4.48"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "20:01.63 yellow brake on amber 115 m accel -1.38 v 17.61",
+   "20:06.38 yellow brake on red 41 m accel -1.80 v 11.72",
+   "20:10.38 yellow brake off v 4.48"
+  ]
+ },
  "crawl_29_0256": {
   "e2e": [],
   "early_stop": [
@@ -1701,8 +1934,8 @@
   ],
   "light": [
    "32:08.08 stopped collecting red heads 0",
-   "32:10.08 stopped red red heads 7",
-   "32:17.33 stopped green red heads 7",
+   "32:10.08 stopped red red heads 4",
+   "32:17.33 stopped green red heads 4",
    "32:18.88 stopped none red heads 0"
   ],
   "map_hold": [
@@ -1724,8 +1957,8 @@
   ],
   "light": [
    "2:35.05 stopped collecting red heads 0",
-   "2:37.20 stopped red red heads 4",
-   "2:41.95 stopped green red heads 4",
+   "2:37.20 stopped red red heads 3",
+   "2:41.95 stopped green red heads 3",
    "2:43.50 stopped none red heads 0"
   ],
   "map_hold": [
@@ -1853,8 +2086,8 @@
   "guard": [],
   "light": [
    "3:17.61 stopped collecting red heads 0",
-   "3:19.66 stopped red red heads 4",
-   "3:20.66 stopped green red heads 4",
+   "3:19.66 stopped red red heads 3",
+   "3:20.66 stopped green red heads 3",
    "3:22.71 stopped none red heads 0"
   ],
   "map_hold": [],
@@ -1873,8 +2106,8 @@
   ],
   "light": [
    "27:55.23 stopped collecting red heads 0",
-   "27:57.33 stopped red red heads 5",
-   "28:02.48 stopped green red heads 5",
+   "27:57.33 stopped red red heads 3",
+   "28:02.48 stopped green red heads 3",
    "28:04.48 stopped none red heads 0"
   ],
   "map_hold": [
@@ -2492,7 +2725,6 @@
   ],
   "light": [
    "6:13.76 approach red 114 m",
-   "6:18.01 approach amber 42 m",
    "6:19.66 approach none 19 m",
    "6:19.91 approach amber 16 m"
   ],
@@ -2938,8 +3170,8 @@
   "guard": [],
   "light": [
    "17:17.08 stopped collecting red heads 0",
-   "17:19.33 stopped red red heads 16",
-   "17:21.08 stopped green red heads 16",
+   "17:19.33 stopped red red heads 6",
+   "17:21.08 stopped green red heads 6",
    "17:24.08 stopped none red heads 0",
    "17:24.33 approach green 16 m"
   ],
@@ -4925,7 +5157,7 @@
   ],
   "light": [
    "11:48.54 stopped collecting red heads 0",
-   "11:50.54 stopped red red heads 4"
+   "11:50.54 stopped red red heads 2"
   ],
   "map_hold": [
    "11:38.39 map hold on 59 m v 12.11",
@@ -5264,7 +5496,7 @@
   ],
   "light": [
    "7:08.72 stopped collecting red heads 0",
-   "7:10.92 stopped red red heads 15"
+   "7:10.92 stopped red red heads 14"
   ],
   "map_hold": [
    "6:56.62 map hold on 99 m v 15.79",
@@ -6409,6 +6641,7 @@
   "light": [
    "3:32.01 approach green 150 m",
    "3:34.81 approach amber 93 m",
+   "3:39.46 approach red 17 m",
    "3:42.06 approach none"
   ],
   "map_hold": [

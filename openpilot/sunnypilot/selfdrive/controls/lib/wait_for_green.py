@@ -36,7 +36,7 @@ from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DEC
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE, WaitForGreenHold
 from openpilot.sunnypilot.selfdrive.controls.lib.stop_sign_stop import NEAR_M as SIGN_NEAR_M, NEW_SIGN_M
-from openpilot.sunnypilot.selfdrive.traffic_light.approach import HOLD_S as APPROACH_HOLD_S
+from openpilot.sunnypilot.selfdrive.traffic_light.approach import HOLD_S as APPROACH_HOLD_S, NEW_LIGHT_M
 from openpilot.sunnypilot.selfdrive.traffic_light.light_colour import STOPPED_SPEED
 
 TrafficLightState = custom.TrafficLightSP.State
@@ -109,7 +109,6 @@ YELLOW_MIN_SPEED = 4.5  # m/s
 # NEW_LIGHT_M) starts unread: the approach state carries the last light's red into it for up to approach.HOLD_S.
 AMBER_RED_S = 5.0  # s
 RED_CONFIRM_S = 1.5  # s
-NEW_LIGHT_M = 10.0  # m
 # a green at the mapped light ahead (green_ahead: the cruise gain's map gate and hold are off) counts only when the approach first read it
 # GREEN_MIN_M or more short of the line, and holds while it keeps reading green. Closer, the window reads red heads green (fixtures, picture
 # checked: red_112_0125 12 m, cue_112_1047 14 m, yellow_dd_0223 14 m, redcue_123_5716 24 m, overspeed_ff_4008 28 m; the nearest true
