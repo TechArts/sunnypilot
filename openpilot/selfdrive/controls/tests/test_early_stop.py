@@ -183,7 +183,8 @@ class TestEarlyStopPlanner(unittest.TestCase):
     class Guard:
       hold = guard_hold = hold_prompt = mapped_light = cross_alert = green_ahead = False
       light_state = custom.TrafficLightSP.State.none
-      map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None, light_ahead=lambda: False)
+      map_ahead = SimpleNamespace(stop_sign_ahead_m=lambda: None, cue_sign_ahead_m=lambda: None, signal_ahead_m=lambda: None,
+                                  light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
       def red_light_ahead_m(self): return None
 

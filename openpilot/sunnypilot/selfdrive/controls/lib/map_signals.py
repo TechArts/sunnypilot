@@ -73,6 +73,7 @@ class SignalAhead:
   kind: int
   distance: float  # m along the path to the stop line
   clear: bool = True  # a stop sign whose stopping approaches the map gives (osm_signals_build.stop_clear); True for lights
+  parking_lot: bool = False  # a parking lot's stop sign (osm_signals_build.parking_lot_stop)
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class MapSignals:
       self.lon = d['lon'] * 1e-7
       self.kind = d['kind']
       self.clear = d['stop_clear'] if 'stop_clear' in d.files else np.ones(len(self.kind), bool)  # files built before 2026-12-04
+      self.parking_lot = d['parking_lot'] if 'parking_lot' in d.files else np.zeros(len(self.kind), bool)  # files built before 2026-12-18
       bearing = d['app_bearing'].astype(np.float64) * 2.0
       self.app_bearing = np.where(d['app_bearing'] == 255, np.nan, bearing)
       lanes = d['app_lanes'].astype(np.float64)
@@ -182,7 +184,7 @@ class MapSignals:
             (-half_width - left <= lateral) & (lateral <= half_width))
       if ok.any():
         j = int(np.argmin(np.where(ok, along, np.inf)))
-        ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]), bool(self.clear[idx][j]))
+        ahead = SignalAhead(int(self.kind[idx][j]), float(to_line[j]), bool(self.clear[idx][j]), bool(self.parking_lot[idx][j]))
     return Lookup(True, near_stop, ahead)
 
 
@@ -197,6 +199,7 @@ class MapAhead:
     self.valid = False
     self.ahead_kind, self.ahead_distance, self.near_stop_kind = -1, 0.0, -1
     self.ahead_clear = True
+    self.ahead_parking_lot = False
     self.held: Lookup | None = None  # the last valid lookup
     self.held_t = self.last_t = 0.0  # s: its time, the last update's
     self.driven = 0.0  # m since it
@@ -214,13 +217,15 @@ class MapAhead:
     elif self.held is not None and t - self.held_t <= HOLD_S:
       self.driven += sm['carState'].vEgo * (t - self.last_t)
       a = self.held.ahead
-      ahead = None if a is None or a.distance - self.driven < AHEAD_MIN_M else SignalAhead(a.kind, a.distance - self.driven, a.clear)
+      ahead = (None if a is None or a.distance - self.driven < AHEAD_MIN_M else
+               SignalAhead(a.kind, a.distance - self.driven, a.clear, a.parking_lot))
       r = Lookup(True, self.held.near_stop if stop_dist is not None else None, ahead)
     self.last_t = t
     self.valid = r.valid
     self.near_stop_kind = -1 if r.near_stop is None else r.near_stop
     self.ahead_kind, self.ahead_distance = (-1, 0.0) if r.ahead is None else (r.ahead.kind, r.ahead.distance)
     self.ahead_clear = r.ahead is None or r.ahead.clear
+    self.ahead_parking_lot = r.ahead is not None and r.ahead.parking_lot
     return r
 
   def signal_ahead_m(self) -> float | None:
@@ -234,6 +239,10 @@ class MapAhead:
     return self.valid and self.ahead_kind in LIGHTS
 
   def stop_sign_ahead_m(self) -> float | None:
-    """m to the mapped stop sign ahead on the path (the late stop-sign cue, stop_cue.py); None without one, a valid lookup, or when the map
-    doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""
+    """m to the mapped stop sign ahead on the path (the stop-sign hold and stop, the cross-traffic rule); None without one, a valid lookup,
+    or when the map doesn't say which approaches stop (osm_signals_build.stop_clear: the through road of a two-way stop)."""
     return self.ahead_distance if self.valid and self.ahead_kind == STOP_SIGN and self.ahead_clear else None
+
+  def cue_sign_ahead_m(self) -> float | None:
+    """stop_sign_ahead_m without a parking lot's stop sign: the late stop-sign cue's (stop_cue.py; 13d 8:41, a parking aisle's sign cued)."""
+    return None if self.ahead_parking_lot else self.stop_sign_ahead_m()

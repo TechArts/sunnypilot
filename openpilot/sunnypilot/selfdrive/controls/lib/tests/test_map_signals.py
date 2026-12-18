@@ -20,9 +20,10 @@ def offset(north: float, east: float) -> tuple[float, float]:
           LON0 + math.degrees(east / (EARTH_RADIUS * math.cos(math.radians(LAT0)))))
 
 
-def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], int]], areas=(AREA,), clear: list[bool] | None = None) -> None:
+def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], int]], areas=(AREA,), clear: list[bool] | None = None,
+                  parking_lot: list[bool] | None = None) -> None:
   """nodes: (north m, east m, kind, approach bearings, lanes) relative to LAT0, LON0; clear: stop_clear per node (None: a file from before
-  2026-12-04, without it)."""
+  2026-12-04, without it); parking_lot: per node (None: a file from before 2026-12-18, without it)."""
   lat, lon, kind, app_b, app_l = [], [], [], [], []
   for north, east, k, bearings, lanes in nodes:
     la, lo = offset(north, east)
@@ -38,6 +39,8 @@ def write_signals(path: str, nodes: list[tuple[float, float, int, list[float], i
   order = np.argsort(cell, kind='stable')
   keys, starts = np.unique(cell[order], return_index=True)
   extra = {} if clear is None else {'stop_clear': np.asarray(clear, bool)[order]}
+  if parking_lot is not None:
+    extra['parking_lot'] = np.asarray(parking_lot, bool)[order]
   np.savez(path, lat=lat_a[order], lon=lon_a[order], kind=np.asarray(kind, np.uint8)[order], app_bearing=np.asarray(app_b)[order],
            app_lanes=np.asarray(app_l)[order], cell=keys.astype(np.int64), cell_start=np.append(starts, len(order)).astype(np.int32),
            areas=np.asarray(areas, np.float64), built=np.float64(0), **extra)
@@ -181,27 +184,48 @@ class TestMapSignals(OpenpilotTestCase):
     assert not s.loaded and not s.lookup(fix(), *straight(), None).valid
 
 
+class _SM(dict):
+  alive = {'gpsLocationSP': True}
+
+
+def planner_sm(t: float, fused: bool = True, v: float = 10.0) -> _SM:
+  """The planner's SubMaster for MapAhead.update: the car at LAT0, LON0 heading north on a straight path."""
+  la, lo = offset(0.0, 0.0)
+  gps = SimpleNamespace(latitude=la, longitude=lo, bearingDeg=0.0, horizontalAccuracy=1.0, bearingAccuracyDeg=1.0, fused=fused, hasFix=True)
+  model = SimpleNamespace(position=SimpleNamespace(x=X, y=np.zeros(N)), orientation=SimpleNamespace(z=np.zeros(N)))
+  sm = _SM(gpsLocationSP=gps, modelV2=model, carState=SimpleNamespace(vEgo=v))
+  sm.logMonoTime = {'modelV2': round(t * 1e9)}
+  return sm
+
+
+def map_ahead(nodes, **kw) -> MapAhead:
+  with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, 'signals.npz')
+    write_signals(path, nodes, **kw)
+    return MapAhead(MapSignals(path))
+
+
 class TestMapAhead(OpenpilotTestCase):
+  def test_parking_lot_stop_sign_skipped_by_the_cue_only(self):
+    # 13d 8:41: a parking aisle's stop sign cued; the late cue skips a flagged sign, the stop-sign hold / stop / cross-traffic rule
+    # (stop_sign_ahead_m) and the map hold (signal_ahead_m) keep it (144 1:52: a lot exit onto a street). A file without the flag: none
+    line = 60.0 - STOP_LINE_OFFSET[STOP_SIGN]
+    for parking_lot, cue in (([True], None), ([False], line), (None, line)):
+      m = map_ahead([(60.0, 0.0, STOP_SIGN, [0.0], 2)], parking_lot=parking_lot)
+      m.update(planner_sm(10.0), None)
+      assert abs(m.stop_sign_ahead_m() - line) < 0.1 and abs(m.signal_ahead_m() - line) < 0.1
+      assert (m.cue_sign_ahead_m() is None) if cue is None else abs(m.cue_sign_ahead_m() - line) < 0.1
+      m.update(planner_sm(10.05, fused=False), None)  # held through an unfused frame, the flag with it
+      assert (m.cue_sign_ahead_m() is None) == (cue is None) and m.stop_sign_ahead_m() is not None
+
   def test_valid_lookup_held_through_unfused_frames(self):
     # 141 2:21: the fused flag flipped every 0.1 s; the stop sign stays, counted down by the distance driven, for HOLD_S after the last
     # fused frame
-    with tempfile.TemporaryDirectory() as d:
-      path = os.path.join(d, 'signals.npz')
-      write_signals(path, [(100.0, 0.0, STOP_SIGN, [0.0], 2)])
-      m = MapAhead(MapSignals(path))
-    la, lo = offset(0.0, 0.0)
+    m = map_ahead([(100.0, 0.0, STOP_SIGN, [0.0], 2)])
     v = 10.0
 
-    class SM(dict):
-      alive = {'gpsLocationSP': True}
-
     def update(t: float, fused: bool) -> float:
-      gps = SimpleNamespace(latitude=la, longitude=lo, bearingDeg=0.0, horizontalAccuracy=1.0, bearingAccuracyDeg=1.0, fused=fused,
-                            hasFix=True)
-      model = SimpleNamespace(position=SimpleNamespace(x=X, y=np.zeros(N)), orientation=SimpleNamespace(z=np.zeros(N)))
-      sm = SM(gpsLocationSP=gps, modelV2=model, carState=SimpleNamespace(vEgo=v))
-      sm.logMonoTime = {'modelV2': round(t * 1e9)}
-      m.update(sm, None)
+      m.update(planner_sm(t, fused, v), None)
       sign = m.stop_sign_ahead_m()
       return -1.0 if sign is None else sign
 

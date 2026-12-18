@@ -483,9 +483,7 @@
    "8:42.41 map hold on 16 m v 5.85",
    "8:44.31 map hold off v 5.81"
   ],
-  "stop_cue": [
-   "8:42.01 stop sign cue 13 mph"
-  ],
+  "stop_cue": [],
   "wfg": [
    "8:51.21 cross alarm on v 1.81 a 0.15",
    "8:51.21 cross traffic alert 4 mph",
@@ -3609,8 +3607,14 @@
  "mapss_13d_0841": {
   "even_stop": [],
   "guard": [],
-  "map_hold": [],
-  "map_sign": [],
+  "map_hold": [
+   "8:42.41 map hold on 16 m v 5.85",
+   "8:44.31 map hold off v 5.81"
+  ],
+  "map_sign": [
+   "8:41.56 map stop sign 21 m parking lot v 5.32",
+   "8:44.31 map stop sign off v 5.81"
+  ],
   "stop_cue": [],
   "wfg": [
    "8:51.21 cross alarm on v 1.81 a 0.15",

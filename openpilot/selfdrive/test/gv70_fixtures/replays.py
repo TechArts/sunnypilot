@@ -312,7 +312,7 @@ class _PlannerLines:
       elif n == "redLightAlert":
         out.red_cue.append(f"{fmt(t)} red cue {_mph(v)} mph a {cs.aEgo:.2f}")
       elif n == "stopSignAlert":
-        sign_m = w.map_ahead.stop_sign_ahead_m()
+        sign_m = w.map_ahead.cue_sign_ahead_m()
         mapped = f" map {sign_m:.0f} m" if sign_m is not None and p.stop_cue_helper.camera_marked else ""
         out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(v)} mph{mapped}")
       elif n == "brakeNowAlert":
@@ -349,8 +349,10 @@ class _PlannerLines:
       out.guard.append(f"{fmt(t)} sign hold {'on' if w.sign_hold else 'off'} v {v:.2f}")
     even_on = boost.even_stop.accel < 0.0
     sign_m = w.map_ahead.stop_sign_ahead_m()
-    if self._changed("map_sign", sign_m is not None, False):
-      out.map_sign.append(f"{fmt(t)} map stop sign {sign_m:.0f} m v {v:.2f}" if sign_m is not None else f"{fmt(t)} map stop sign off v {v:.2f}")
+    lot = sign_m is not None and w.map_ahead.ahead_parking_lot
+    if self._changed("map_sign", (sign_m is not None, lot), (False, False)):
+      out.map_sign.append(f"{fmt(t)} map stop sign {sign_m:.0f} m{' parking lot' if lot else ''} v {v:.2f}" if sign_m is not None else
+                          f"{fmt(t)} map stop sign off v {v:.2f}")
     if self._changed("even_stop", even_on, False):
       out.even_stop.append(f"{fmt(t)} even stop on {boost.map_m:.0f} m accel {boost.even_stop.accel:.2f} v {v:.2f}" if even_on
                            else f"{fmt(t)} even stop off v {v:.2f}")

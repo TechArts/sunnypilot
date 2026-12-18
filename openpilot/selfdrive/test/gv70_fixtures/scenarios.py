@@ -1182,8 +1182,7 @@ SCENARIOS: list[dict] = [
              _t("1:52.7", "nothing crosses, cars parked across the junction (frames 1:50.5-1:53.4); (log) the radar's track 18 m " +
                           "ahead: holds, steps 2.5 m left in 0.15 s, holds (a parked car's points), past the lead")],
    "expect": [_e("wfg", "cross traffic alert", None, absent=True)],
-   "known_bad": "signals_la_v3 drops the parking lot's stop sign (osm_signals_build parking_lot_stop); with it (signals_la) the " +
-                "alert takes no crossing past the lead at a stop sign; without it the stepping track 8 m past the lead counts"},
+   "known_bad": None},  # the lot's exit stop sign stays in the map (signals_la_v4, not flagged): no crossing past the lead counts there
   {"name": "cross_145_0421", "kind": "cross_alert_false", "picture_checked": False,
    "truth": [_t("4:19.2", "(log) openpilot long, the hold at a mapped light releases at its green"),
              _t("4:21.2", "(log) launching at 2.4 mph; the radar's track 41 m ahead")],
@@ -1260,8 +1259,9 @@ SCENARIOS: list[dict] = [
              _t("57:44.8", "(log) the driver goes")],
    "expect": [_e("e2e", "lead_depart chime", "57:39.0", 1.0)],
    "known_bad": None},
-  # the map lookup's stop sign ahead (2026-12-18; map_sign: a line when map_signals.MapAhead.stop_sign_ahead_m appears, with its distance,
-  # or goes). Parking-lot stop signs are out of the signals file (osm_signals_build.parking_lot_stop): $GV70_SIGNALS = signals_la_v3.npz
+  # the map lookup's stop sign ahead (2026-12-18; map_sign: a line when map_signals.MapAhead.stop_sign_ahead_m appears, with its distance
+  # and "parking lot" for a flagged one, or goes). The late stop-sign cue skips a parking lot's stop sign (osm_signals_build.parking_lot_stop,
+  # MapAhead.cue_sign_ahead_m): $GV70_SIGNALS = signals_la_v4.npz
   {"name": "mapss_141_0221", "kind": "stop_sign_cue", "picture_checked": False,
    "truth": [_t("2:21.8", "(log) manual 14 mph on the gas, mapped stop sign 73 m ahead; the GPS fused flag flips every 0.1 s"),
              _t("2:27.6", "(log) 19 mph on the gas 28 m from the line, no cue on the car"), _t("2:29.3", "(log) driver brakes 14 m out")],
@@ -1275,7 +1275,8 @@ SCENARIOS: list[dict] = [
    "known_bad": None},
   {"name": "mapss_13d_0841", "kind": "stop_sign_false_cue", "picture_checked": False,
    "truth": [_t("8:41.0", "(log) 11-13 mph through a parking lot, a stop sign mapped on a parking aisle (on an island, drive report)")],
-   "expect": [_e("stop_cue", "stop sign cue", absent=True), _e("map_sign", "map stop sign", absent=True)],
+   "expect": [_e("stop_cue", "stop sign cue", absent=True), _e("map_sign", r"map stop sign \d+ m parking lot", "8:41.6", 1.0),
+              _e("map_sign", r"map stop sign \d+ m v", absent=True)],
    "known_bad": None},
   {"name": "mapss_143_0746", "kind": "map_sign_found", "picture_checked": True,
    "truth": [_t("7:40.4", "(log) manual 12-15 mph on a service road (not a parking lot), mapped stop sign 40 m ahead"),
