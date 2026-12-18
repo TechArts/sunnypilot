@@ -584,7 +584,49 @@ struct CustomReserved16 @0xfc6241ed8877b611 {
 struct CustomReserved17 @0xa30662f84033036c {
 }
 
-struct CustomReserved18 @0xc86a3d38d13eb3ef {
+# GV70 fork: shadow pedestrian alarm (pedestriand): person boxes on the road camera and the lane rule's verdict; logged only, no alert
+struct PedestrianSP @0xc86a3d38d13eb3ef {
+  state @0 :State;
+  frameId @1 :UInt32;
+  processingTime @2 :Float32;  # s: frame conversion and the detector
+  night @3 :Bool;  # the frame was brightened before the detector
+  boxes @4 :UInt8;  # person boxes in this frame
+  people @5 :List(Person);  # confirmed people (tracked over CONFIRM_N frames), car frame
+  danger @6 :Danger;  # valid when hasDanger
+  hasDanger @7 :Bool;
+  wouldChime @8 :Bool;  # the lane rule's chime this frame (re-armed after REARM_S without danger)
+  modelFrameDropPerc @9 :Float32;  # modelV2.frameDropPerc when this frame was read: the back-off guard's input
+  modelExecutionTime @10 :Float32;  # s, modelV2.modelExecutionTime
+
+  struct Person {
+    trackId @0 :UInt16;
+    d @1 :Float32;  # m ahead
+    y @2 :Float32;  # m, + left
+    lat @3 :Float32;  # m from openpilot's planned path, + left
+  }
+
+  struct Danger {
+    kind @0 :Kind;
+    trackId @1 :UInt16;
+    d @2 :Float32;  # m ahead
+    lat @3 :Float32;  # m from the planned path
+    arriveS @4 :Float32;  # s until the car's front reaches them
+    stopM @5 :Float32;  # m ahead the car stops at its current braking, -1 when not braking
+    closing @6 :Float32;  # m/s toward the path
+  }
+
+  enum Kind {
+    none @0;
+    inLane @1;  # inside the planned path's corridor
+    entering @2;  # closing on it, inside it when the car gets there
+  }
+
+  enum State {
+    off @0;  # no frame, or a step failed
+    compiling @1;  # building the detector's GPU cache (first drive after an install)
+    running @2;
+    backedOff @3;  # the driving model dropped frames or ran slow: detector paused
+  }
 }
 
 # GV70 fork: traffic light colour at a stop from the road camera (traffic_lightd); takes the last reserved slot

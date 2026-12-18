@@ -15,3 +15,6 @@ openpilot/sunnypilot/modeld_v2/models/*.pkl filter=lfs diff=lfs merge=lfs -text
 
 openpilot/selfdrive/car/tests/test_models_segs.txt filter=lfs diff=lfs merge=lfs -text
 openpilot/common/hardware/comma/updater filter=lfs diff=lfs merge=lfs -text
+
+# YOLOX-tiny (Megvii, Apache-2.0) for pedestriand: a plain file, the flat release fetches LFS objects only from upstream
+openpilot/sunnypilot/selfdrive/pedestrian/models/*.onnx -filter -diff -merge -text

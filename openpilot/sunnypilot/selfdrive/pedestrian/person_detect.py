@@ -42,6 +42,41 @@ class Box:
     return self.y1 - self.y0
 
 
+def _bilinear(n_src: int, n_dst: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+  """(lower index, upper index, upper weight) sampling n_src at n_dst points, pixel centres aligned (as ffmpeg's scale)."""
+  pos = np.clip((np.arange(n_dst) + 0.5) * n_src / n_dst - 0.5, 0.0, n_src - 1.0)
+  lo = pos.astype(np.int32)
+  return lo, np.minimum(lo + 1, n_src - 1), (pos - lo).astype(np.float32)
+
+
+class Nv12Scaler:
+  """A camerad NV12 frame (BT.601 limited range, common/yuv.cc) to the detector's BGR frame: scaled by SCALE, bilinear, as ffmpeg made
+  the frames the replay was scored on."""
+  def __init__(self, width: int, height: int, scale: float = SCALE):
+    self.width, self.height = width, height
+    self.out_w, self.out_h = round(width * scale), round(height * scale)
+    self._y = _bilinear(height, self.out_h), _bilinear(width, self.out_w)
+    self._c = _bilinear(height // 2, self.out_h), _bilinear(width // 2, self.out_w)
+
+  @staticmethod
+  def _sample(plane: np.ndarray, rows, cols) -> np.ndarray:
+    (r0, r1, wr), (c0, c1, wc) = rows, cols
+    top, bot = plane[r0], plane[r1]
+    top = top[:, c0] * (1.0 - wc) + top[:, c1] * wc
+    bot = bot[:, c0] * (1.0 - wc) + bot[:, c1] * wc
+    return top * (1.0 - wr[:, None]) + bot * wr[:, None]
+
+  def __call__(self, data, stride: int, uv_offset: int) -> np.ndarray:
+    data = np.asarray(data)
+    w, h = self.width, self.height
+    y = data[:h * stride].reshape(h, stride)[:, :w].astype(np.float32)
+    uv = data[uv_offset:uv_offset + (h // 2) * stride].reshape(h // 2, stride)[:, :w].astype(np.float32)
+    c = 1.164 * (self._sample(y, *self._y) - 16.0)
+    u = self._sample(uv[:, 0::2], *self._c) - 128.0
+    v = self._sample(uv[:, 1::2], *self._c) - 128.0
+    return np.stack((c + 2.018 * u, c - 0.391 * u - 0.813 * v, c + 1.596 * v), axis=-1).clip(0, 255).astype(np.uint8)
+
+
 def _grid() -> tuple[np.ndarray, np.ndarray]:
   grids, strides = [], []
   for s in STRIDES:
