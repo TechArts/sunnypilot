@@ -1286,4 +1286,27 @@ SCENARIOS: list[dict] = [
                            "5.5 m right of the path from 182 m")],
    "expect": [_e("map_sign", r"map stop sign \d+ m", "47:37.0", 3.0, absent=True, held=True), _e("stop_cue", "stop sign cue", absent=True)],
    "known_bad": None},
+  # speed-limit vote (drives 13c-141 finding 5): a fresh camera / nav read beats OSM's lower limit starting just past it; the car's limit from
+  # the road before a turn gives way to OSM's for the new road
+  {"name": "limit_13e_1713", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("17:02.5", "night, Nordhoff St after the left turn from Winnetka: SPEED LIMIT 40 sign on the right to 17:04"),
+             _t("17:05.1", "(log) the car's dash and nav 40; OSM 40 with a 30 starting 21 m on, OSM 30 from 17:09.2"),
+             _t("17:14.2", "(log) the logged build: over-speed chime at 42 mph in the map's 30")],
+   "expect": [_e("over_speed", "over-speed chime", absent=True)],
+   "known_bad": None},
+  {"name": "limit_13e_1713", "kind": "speed_limit_vote", "picture_checked": True,
+   "truth": [_t("17:02.5", "SPEED LIMIT 40 sign on Nordhoff St"), _t("17:07.5", "(log) the logged build took OSM's 30 ahead until 17:31.6")],
+   "expect": [_e("vote", "limit 40 car", "17:06.0", 0.5), _e("vote", r"limit 30 ", absent=True)],
+   "known_bad": None},
+  {"name": "limit_141_1206", "kind": "speed_limit_vote", "picture_checked": True,
+   "truth": [_t("9:34.4", "(log) Hiawatha St: the car's dash and nav 25, OSM 25"),
+             _t("10:02.0", "(log) right turn onto Lindley Ave, OSM 30 from 10:08.3; the car keeps 25 until 12:45 (no new read)"),
+             _t("11:48.0", "Lindley Ave, parking signs only, no speed-limit sign in view to 12:12 (posted limit not confirmed)")],
+   "expect": [_e("vote", "limit 30 map", "10:11.0", 3.0), _e("vote", r"limit 25 ", "11:30.0", 75.0, absent=True, held=True)],
+   "known_bad": None},
+  {"name": "limit_141_1206", "kind": "over_speed_false", "picture_checked": False,
+   "truth": [_t("12:06.9", "(log) the logged build: over-speed chime at 37 mph in Hiawatha's 25 on Lindley Ave (OSM 30); posted limit not "
+                           "confirmed (no sign in view 10:10-12:45; the nav read 25 entering this stretch from Devonshire on ce 5:00.8)")],
+   "expect": [_e("over_speed", "in 25", absent=True)],
+   "known_bad": None},
 ]
