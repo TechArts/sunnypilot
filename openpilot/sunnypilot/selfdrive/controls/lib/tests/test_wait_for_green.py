@@ -32,7 +32,7 @@ class FakeSM:
     self.buttons = ButtonStateTracker()  # selfdrived's, at the carState rate
     self.long_active = True
     self.lead = SimpleNamespace(present=False, dRel=0.0, radarTrackId=-1)
-    self.light = SimpleNamespace(state=State.none, approachState=State.none)
+    self.light = SimpleNamespace(state=State.none, approachState=State.none, redHeads=0)
     self.light_valid = True
     self.gps_alive = True
     self.points: list = []
@@ -172,6 +172,15 @@ class TestWaitForGreen(WaitForGreenCase):
     self.sm.light.state = State.noRed
     self.frames(1)
     assert not self.w.guard_hold
+
+  def test_red_heads_only_behind_the_lead_are_not_the_guards_red(self):
+    self.approach_and_stop()
+    self.sm.light.state, self.sm.light.redHeads = State.noRed, 2  # the stop's red heads were all inside the lead's box
+    self.frames(2)
+    assert self.w.light_red_behind_lead and not self.w.guard_hold
+    self.sm.light.redHeads = 0
+    self.frames(1)
+    assert not self.w.light_red_behind_lead
 
   def test_a_creep_on_red_keeps_the_light_for_the_re_stop(self):
     self.approach_and_stop()

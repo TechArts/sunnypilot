@@ -43,6 +43,10 @@ AMBER_MAX_M = 1.0
 LEAD_H = 2.0  # m
 LEAD_HALF_W = 1.2  # m
 HORIZON_M = 1e4  # m: any distance ahead at the camera's height is on the horizon line
+# a red the lead uncovers is a signal's head only as high in the frame as a head HEAD_H[0] above the road UNCOVER_M ahead: the next lane's
+# SUV high brake lamp, just above the horizon line, slides out of the box as the lead moves up (13c 17:35); a head over the lead's roof
+# 40 m out is ~40 px above it (115 1:50)
+UNCOVER_M = 60.0  # m
 
 
 def window_box(d: float, y_path: float, rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> tuple[float, float, float, float] | None:
@@ -66,10 +70,20 @@ def _project(rpy, intrinsics: np.ndarray, scale: float, pts) -> np.ndarray:
   return (p / p[:, 2:]) @ intrinsics.T[:, :2] * scale
 
 
+def _reds_above(blobs: list[lc.Blob], line: np.ndarray) -> list[lc.Blob]:
+  (u0, v0), (u1, v1) = line
+  return [b for b in blobs if b.colour != 'red' or b.y < v0 + (v1 - v0) * (b.x - u0) / (u1 - u0)]
+
+
 def head_reds(blobs: list[lc.Blob], rpy, intrinsics: np.ndarray, scale: float) -> list[lc.Blob]:
   """blobs (lc.blobs_in() of a frame scaled by scale from the camera's full resolution) without the reds at or below the horizon line."""
-  (u0, v0), (u1, v1) = _project(rpy, intrinsics, scale, [(HORIZON_M, -HORIZON_M, 0.0), (HORIZON_M, HORIZON_M, 0.0)])
-  return [b for b in blobs if b.colour != 'red' or b.y < v0 + (v1 - v0) * (b.x - u0) / (u1 - u0)]
+  return _reds_above(blobs, _project(rpy, intrinsics, scale, [(HORIZON_M, -HORIZON_M, 0.0), (HORIZON_M, HORIZON_M, 0.0)]))
+
+
+def signal_reds(blobs: list[lc.Blob], rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> list[lc.Blob]:
+  """The red blobs as high in the frame as a signal head UNCOVER_M ahead (head_reds' frame and scale)."""
+  line = _project(rpy, intrinsics, scale, [(UNCOVER_M, -HALF_W_M, cam_h - HEAD_H[0]), (UNCOVER_M, HALF_W_M, cam_h - HEAD_H[0])])
+  return [b for b in _reds_above(blobs, line) if b.colour == 'red']
 
 
 def lead_box(lead: tuple[float, float], rpy, cam_h: float, intrinsics: np.ndarray, scale: float) -> lc.Box:

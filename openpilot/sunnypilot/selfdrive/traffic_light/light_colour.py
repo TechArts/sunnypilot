@@ -30,6 +30,7 @@ SAME_PX = 6.0  # px at SCALE_REF_W: the same blob in another frame
 HEAD_DX, HEAD_DY = 12.0, 30.0  # px at SCALE_REF_W: a green lamp sits under its red lamp
 RED_OFF_PX = 4.0  # px at SCALE_REF_W: a red head counts as off with no red blob this close
 GREEN_FRAMES = 2
+BOXED_RED_FRAMES = 3  # frames in a row a red head seen only inside the lead's box must be lit outside it to make the stop red
 STOPPED_SPEED = 0.3  # m/s: below this the car is stopped for traffic light detection
 
 # the published state (custom.TrafficLightSP.State)
@@ -165,10 +166,12 @@ class LightTracker:
           keep.append(p)
     return keep
 
-  def update(self, t: float, frame: list[Blob] | None, lead_box: Box | None = None) -> int:
+  def update(self, t: float, frame: list[Blob] | None, lead_box: Box | None = None, signal: list[Blob] | None = None) -> int:
     """frame: blobs_in() of one frame, None for an unreadable frame (skipped). lead_box: the lead's (x0, y0, x1, y1) in the frame, None
-    without one: the stop reads red only with a red head outside the lead's box in its frames (its lamps are not a red light), else no red
-    for the whole stop; once red, a green under any red head, inside the box too, is the green."""
+    without one: the stop reads red only with a red head outside the lead's box in its frames (its lamps are not a red light). A stop whose
+    red heads were all inside it reads no red (red_heads kept) until one of them is lit outside the lead's box of the frame, or with no lead,
+    for BOXED_RED_FRAMES in a row: the lead moved up or turned off and uncovered a signal's head (115 1:50). signal: the frame's reds that
+    can be a signal's head there (all of its reds when None). Once red, a green under any red head is the green."""
     if self._t0 is None:
       self._t0, self.state = t, COLLECTING
     if frame is None:
@@ -181,9 +184,15 @@ class LightTracker:
       outside = self._persistent([[(b.x, b.y) for b in f if b.colour == 'red' and not _inside(b, box)] for f, box in self._ref])
       self._seen_green = [(b.x, b.y) for f, _ in self._ref for b in f if b.colour == 'green']
       self.state = RED if outside else NO_RED
+    same, off = SAME_PX * self.scale, RED_OFF_PX * self.scale
+    if self.state == NO_RED and self.red_heads:
+      uncovered = [(b.x, b.y) for b in (frame if signal is None else signal) if b.colour == 'red' and not _inside(b, lead_box)]
+      self._run = self._run + 1 if any(_near(r, uncovered, same) for r in self.red_heads) else 0
+      if self._run >= BOXED_RED_FRAMES:
+        self.state, self._run = RED, 0
+      return self.state
     if self.state != RED:
       return self.state
-    same, off = SAME_PX * self.scale, RED_OFF_PX * self.scale
     dx, dy = HEAD_DX * self.scale, HEAD_DY * self.scale
     new = [(b.x, b.y) for b in frame if b.colour == 'green' and not _near((b.x, b.y), self._seen_green, same)]
     red_now = [(b.x, b.y) for b in frame if b.colour == 'red']

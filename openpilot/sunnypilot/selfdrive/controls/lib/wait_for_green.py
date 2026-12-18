@@ -222,6 +222,7 @@ class WaitForGreen:
     self._sign_t = 0.0  # s, the frame _sign_left was last counted at
     self._sign_floor = -SIGN_PAST_M  # m: _sign_left below this leaves the sign
     self.light_state = TrafficLightState.none
+    self.light_red_behind_lead = False
     self.would_alarm = False
     self.cross_alert = False  # this frame: the alarm sounds (below ALERT_MAX_SPEED, the first time since the car stopped or passed ALARM_MAX_SPEED)
     self._alerted = False
@@ -311,6 +312,8 @@ class WaitForGreen:
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
     self.light_state = sm['trafficLightSP'].state if light_fresh else TrafficLightState.none
+    # noRed with red heads: the stop's red heads were all inside the lead's box (its lamps, or a signal behind it)
+    self.light_red_behind_lead = self.light_state == TrafficLightState.noRed and sm['trafficLightSP'].redHeads > 0
     self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
     # a live red is the guard's evidence; a live or map-confirmed green clears it even with no fresh live read (occluded by a lead at a queue)
     green_confirmed = self.light_state == TrafficLightState.green or self.green_ahead
