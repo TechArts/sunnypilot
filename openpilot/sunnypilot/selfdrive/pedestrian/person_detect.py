@@ -77,46 +77,54 @@ class Nv12Scaler:
     return np.stack((c + 2.018 * u, c - 0.391 * u - 0.813 * v, c + 1.596 * v), axis=-1).clip(0, 255).astype(np.uint8)
 
 
-def _grid() -> tuple[np.ndarray, np.ndarray]:
-  grids, strides = [], []
-  for s in STRIDES:
-    n = INPUT // s
-    xv, yv = np.meshgrid(np.arange(n), np.arange(n))
-    grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
-    strides.append(np.full((n * n, 1), s))
-  return np.concatenate(grids).astype(np.float32), np.concatenate(strides).astype(np.float32)
+SIZE = (INPUT, INPUT)  # the model's (h, w) input: any multiple of 32 (its Resize and Reshape ops take any size)
+_GRIDS: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
 
 
-GRID, GRID_STRIDE = _grid()
+def grid(size: tuple[int, int] = SIZE) -> tuple[np.ndarray, np.ndarray]:
+  """(cell x, y) and stride of each output row for an (h, w) input, in the model's output order."""
+  if size not in _GRIDS:
+    grids, strides = [], []
+    for s in STRIDES:
+      nh, nw = size[0] // s, size[1] // s
+      xv, yv = np.meshgrid(np.arange(nw), np.arange(nh))
+      grids.append(np.stack((xv, yv), 2).reshape(-1, 2))
+      strides.append(np.full((nh * nw, 1), s))
+    _GRIDS[size] = np.concatenate(grids).astype(np.float32), np.concatenate(strides).astype(np.float32)
+  return _GRIDS[size]
 
 
-def tile_origins(width: int, height: int, horizon: float, n_tiles: int) -> list[tuple[int, int]]:
-  """(x, y) top-left of each INPUT-px tile in a scaled frame: n_tiles evenly across the width, rows centred on the horizon row."""
-  y = int(np.clip(round(horizon - INPUT / 2), 0, max(height - INPUT, 0)))
+def tile_origins(width: int, height: int, horizon: float, n_tiles: int, size: tuple[int, int] = SIZE) -> list[tuple[int, int]]:
+  """(x, y) top-left of each (h, w) tile in a scaled frame: n_tiles evenly across the width, rows centred on the horizon row."""
+  th, tw = size
+  y = int(np.clip(round(horizon - th / 2), 0, max(height - th, 0)))
   if n_tiles == 1:
-    return [(max((width - INPUT) // 2, 0), y)]
-  step = (width - INPUT) / (n_tiles - 1)
+    return [(max((width - tw) // 2, 0), y)]
+  step = (width - tw) / (n_tiles - 1)
   return [(int(round(i * step)), y) for i in range(n_tiles)]
 
 
-def tile_input(bgr: np.ndarray, origin: tuple[int, int]) -> np.ndarray:
-  """(1, 3, INPUT, INPUT) float32 for the model; past the frame's edge is the YOLOX pad grey."""
+def tile_input(bgr: np.ndarray, origin: tuple[int, int], size: tuple[int, int] = SIZE) -> np.ndarray:
+  """(1, 3, h, w) float32 for the model; past the frame's edge is the YOLOX pad grey."""
   x, y = origin
-  crop = bgr[y:y + INPUT, x:x + INPUT]
-  out = np.full((INPUT, INPUT, 3), PAD, np.float32)
+  th, tw = size
+  crop = bgr[y:y + th, x:x + tw]
+  out = np.full((th, tw, 3), PAD, np.float32)
   out[:crop.shape[0], :crop.shape[1]] = crop
   return np.ascontiguousarray(out.transpose(2, 0, 1)[None])
 
 
-def decode(raw: np.ndarray, origin: tuple[int, int], full_scale: float = 1.0 / SCALE, score_min: float = SCORE_MIN) -> list[Box]:
-  """Person boxes in full-res px from one tile's (1, 3549, 85) output; full_scale: full-res px per scaled-frame px."""
+def decode(raw: np.ndarray, origin: tuple[int, int], full_scale: float = 1.0 / SCALE, score_min: float = SCORE_MIN,
+           size: tuple[int, int] = SIZE) -> list[Box]:
+  """Person boxes in full-res px from one tile's (1, n, 85) output; full_scale: full-res px per scaled-frame px."""
   p = raw.reshape(-1, raw.shape[-1])
   score = p[:, 4] * p[:, 5 + PERSON]
   keep = score >= score_min
   if not keep.any():
     return []
-  xy = (p[keep, :2] + GRID[keep]) * GRID_STRIDE[keep]
-  wh = np.exp(p[keep, 2:4]) * GRID_STRIDE[keep]
+  g, gs = grid(size)
+  xy = (p[keep, :2] + g[keep]) * gs[keep]
+  wh = np.exp(p[keep, 2:4]) * gs[keep]
   ox, oy = origin
   x0 = (xy[:, 0] - wh[:, 0] / 2 + ox) * full_scale
   y0 = (xy[:, 1] - wh[:, 1] / 2 + oy) * full_scale
@@ -158,13 +166,13 @@ def night_lut(bgr: np.ndarray) -> np.ndarray | None:
 
 
 def detect(bgr: np.ndarray, run, horizon: float, n_tiles: int = 3, score_min: float = SCORE_MIN, lut: np.ndarray | None = None,
-           full_scale: float = 1.0 / SCALE) -> list[Box]:
-  """Person boxes (full-res px) in a scaled BGR frame; horizon: its row in that frame; run(x) -> the model's (1, 3549, 85) output for
-  one tile; lut brightens a night frame first (gamma_lut); full_scale: full-res px per frame px."""
+           full_scale: float = 1.0 / SCALE, size: tuple[int, int] = SIZE) -> list[Box]:
+  """Person boxes (full-res px) in a scaled BGR frame; horizon: its row in that frame; run(x) -> the model's (1, n, 85) output for
+  one (h, w) tile; lut brightens a night frame first (gamma_lut); full_scale: full-res px per frame px."""
   if lut is not None:
     bgr = lut[bgr]
   h, w = bgr.shape[:2]
   boxes: list[Box] = []
-  for origin in tile_origins(w, h, horizon, n_tiles):
-    boxes += decode(run(tile_input(bgr, origin)), origin, full_scale, score_min)
+  for origin in tile_origins(w, h, horizon, n_tiles, size):
+    boxes += decode(run(tile_input(bgr, origin, size)), origin, full_scale, score_min, size)
   return nms(boxes)

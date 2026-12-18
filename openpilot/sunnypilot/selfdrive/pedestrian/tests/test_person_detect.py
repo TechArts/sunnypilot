@@ -4,7 +4,7 @@ from openpilot.sunnypilot.selfdrive.pedestrian import person_detect as pdet
 
 
 def raw_with(cell: int, tx: float, ty: float, tw: float, th: float, obj: float, person: float) -> np.ndarray:
-  raw = np.zeros((1, len(pdet.GRID), 85), np.float32)
+  raw = np.zeros((1, len(pdet.grid()[0]), 85), np.float32)
   raw[0, cell, :6] = (tx, ty, tw, th, obj, person)
   return raw
 
