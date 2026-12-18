@@ -1177,10 +1177,13 @@ SCENARIOS: list[dict] = [
                            "5 m right")],
    "expect": [_e("wfg", "cross traffic alert", None, absent=True)],
    "known_bad": None},
-  {"name": "cross_144_0152", "kind": "cross_alert_false", "picture_checked": False,
-   "truth": [_t("1:52.7", "(log) 4.3 mph at a mapped stop sign behind a lead 10 m ahead; the radar's track 18 m ahead, past the lead")],
+  {"name": "cross_144_0152", "kind": "cross_alert_false", "picture_checked": True,
+   "truth": [_t("1:52.0", "night, 4 mph at a parking lot's stop sign onto a street; the white Prius ahead turns right, gone 1:52.6"),
+             _t("1:52.7", "nothing crosses, cars parked across the junction (frames 1:50.5-1:53.4); (log) the radar's track 18 m " +
+                          "ahead: holds, steps 2.5 m left in 0.15 s, holds (a parked car's points), past the lead")],
    "expect": [_e("wfg", "cross traffic alert", None, absent=True)],
-   "known_bad": None},
+   "known_bad": "signals_la_v3 drops the parking lot's stop sign (osm_signals_build parking_lot_stop); with it (signals_la) the " +
+                "alert takes no crossing past the lead at a stop sign; without it the stepping track 8 m past the lead counts"},
   {"name": "cross_145_0421", "kind": "cross_alert_false", "picture_checked": False,
    "truth": [_t("4:19.2", "(log) openpilot long, the hold at a mapped light releases at its green"),
              _t("4:21.2", "(log) launching at 2.4 mph; the radar's track 41 m ahead")],
