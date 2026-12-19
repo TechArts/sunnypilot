@@ -3963,6 +3963,39 @@
   "wfg": [],
   "yellow": []
  },
+ "overspeed_14e_2028": {
+  "even_stop": [
+   "20:36.27 even stop on 103 m accel -1.12 v 14.98",
+   "20:36.57 even stop off v 14.83",
+   "20:39.72 even stop on 52 m accel -2.05 v 14.18",
+   "20:40.42 even stop off v 13.37"
+  ],
+  "follow": [
+   "19:57.04 follow +18 set 83 limit 65",
+   "20:22.88 follow +4 set 34 limit 30"
+  ],
+  "follow_alert": [
+   "20:22.93 Following the speed limit +4 mph"
+  ],
+  "guard": [],
+  "map_hold": [
+   "20:39.27 map hold on 60 m v 14.57"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "19:57.87 limit 65 car at 56 mph",
+   "20:22.87 limit 30 car at 49 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "20:35.27 yellow brake on red 121 m accel -0.99 v 15.28",
+   "20:36.02 yellow brake off v 15.05",
+   "20:36.62 yellow brake on red 98 m accel -1.16 v 14.82",
+   "20:36.67 yellow brake off v 14.81",
+   "20:40.12 yellow brake on red 48 m accel -2.09 v 13.78"
+  ]
+ },
  "overspeed_b2_2846": {
   "follow": [
    "28:27.03 follow +13 set 78 limit 65"
