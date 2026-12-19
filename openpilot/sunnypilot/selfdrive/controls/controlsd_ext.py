@@ -20,6 +20,11 @@ from openpilot.sunnypilot.selfdrive.controls.lib.cluster_cue import fired_e2e_al
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 
 
+def lane_changing(model_v2) -> bool:
+  """openpilot's lane change is running. Not preLaneChange: that waits without a time limit (blind spot, a blinker held through a curve)."""
+  return model_v2.meta.laneChangeState in (log.LaneChangeState.laneChangeStarting, log.LaneChangeState.laneChangeFinishing)
+
+
 class ControlsExt(ModelStateBase):
   def __init__(self, CP: structs.CarParams, params: Params):
     ModelStateBase.__init__(self)
@@ -111,7 +116,8 @@ class ControlsExt(ModelStateBase):
     }
 
     return custom.CarControlSP.new_message(leadOne=self._leads[0], leadTwo=self._leads[1], mads=mads,
-                                           intelligentCruiseButtonManagement=icbm, clusterAlert=fired_e2e_alert(sm))
+                                           intelligentCruiseButtonManagement=icbm, clusterAlert=fired_e2e_alert(sm),
+                                           laneChanging=lane_changing(sm['modelV2']))
 
   @staticmethod
   def publish_ext(CC_SP: custom.CarControlSP, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
