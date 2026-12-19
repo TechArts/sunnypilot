@@ -634,7 +634,7 @@ FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloff
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")
 CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
-E2E = ("leaddep_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
+E2E = ("leaddep_", "lead_depart_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
 
 
 def applicable(name: str) -> list[str]:
