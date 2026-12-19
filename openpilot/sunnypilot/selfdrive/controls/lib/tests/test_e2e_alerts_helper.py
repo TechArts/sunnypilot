@@ -274,6 +274,15 @@ class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
     stop(helper, events, lead_d=1.6)
     assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0)) == 1
 
+  def test_queue_creep_does_not_chime_until_the_lead_drives_off(self, helper):
+    """14e 7:05.9: the stopped lead creeps ~2 m at <= 0.77 m/s and stops again: no chime; it drives off later: one chime."""
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.5)
+    assert run(helper, events, frames(2.0), lead_d=6.6, lead_v=0.75) == []
+    assert run(helper, events, frames(5.0), lead_d=6.7) == []
+    chimed = run(helper, events, frames(5.0), lead_d=7.9, lead_v=1.1)
+    assert len(chimed) == 1 and chimed[0] >= frames(helper.cfg.go_wait_s) - 1  # a full wait once the lead goes
+
   def test_trigger_waits_for_the_lead_to_move(self, helper):
     """Distance grown first (radar noise), the lead pulls away later: the trigger counts from its speed."""
     events = FakeEvents()

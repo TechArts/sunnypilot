@@ -1259,6 +1259,18 @@ SCENARIOS: list[dict] = [
              _t("57:44.8", "(log) the driver goes")],
    "expect": [_e("e2e", "lead_depart chime", "57:39.0", 1.0)],
    "known_bad": None},
+  # a stopped lead that creeps a car length and stops again is not leaving; one that drives off chimes (14e, build 18a)
+  {"name": "lead_depart_14e_0628", "kind": "lead_depart_chime", "picture_checked": True,
+   "truth": [_t("6:19.5", "(log) stopped in a queue 3.7 m behind a lead, cruise off"),
+             _t("6:28.8", "the lead pulls away (log: vLead 1.3, 6 m), 18a chimed"), _t("6:31.0", "the driver follows")],
+   "expect": [_e("e2e", "lead_depart chime", "6:28.8", 1.0)],
+   "known_bad": None},
+  {"name": "lead_depart_14e_0705", "kind": "lead_depart_chime", "picture_checked": True,
+   "truth": [_t("6:57.0", "(log) stopped 4.5 m behind the lead"),
+             _t("7:03.5", "the lead creeps ~2 m at 2 mph (log: <= 0.77 m/s) and stops at 6.7 m; 18a chimed 7:05.9"),
+             _t("7:18.0", "(log) the lead drives off (vLead 0.9 at 7:20.4)"), _t("7:25.0", "the driver goes")],
+   "expect": [_e("e2e", "lead_depart chime", "7:11.0", 8.0, absent=True), _e("e2e", "lead_depart chime", "7:21.4", 1.5)],
+   "known_bad": None},
   # the map lookup's stop sign ahead (2026-12-18; map_sign: a line when map_signals.MapAhead.stop_sign_ahead_m appears, with its distance
   # and "parking lot" for a flagged one, or goes). The late stop-sign cue skips a parking lot's stop sign (osm_signals_build.parking_lot_stop,
   # MapAhead.cue_sign_ahead_m): $GV70_SIGNALS = signals_la_v4.npz

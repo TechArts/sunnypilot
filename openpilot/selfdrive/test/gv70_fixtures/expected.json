@@ -3398,6 +3398,31 @@
   "wfg": [],
   "yellow": []
  },
+ "lead_depart_14e_0628": {
+  "e2e": [
+   "6:28.81 lead_depart chime vLead 1.33 dRel 6.3"
+  ],
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "lead_depart_14e_0705": {
+  "e2e": [
+   "7:21.66 lead_depart chime vLead 1.10 dRel 9.6"
+  ],
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "6:45.06 yellow brake on red 190 m accel -0.10 v 6.09",
+   "6:47.46 yellow brake off v 4.45"
+  ]
+ },
  "leaddep_126_5739": {
   "e2e": [
    "57:38.99 lead_depart chime vLead 1.21 dRel 6.4"

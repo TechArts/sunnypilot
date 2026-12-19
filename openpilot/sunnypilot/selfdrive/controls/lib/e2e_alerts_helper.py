@@ -19,6 +19,9 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 GREEN_LIGHT_X_THRESHOLD = 30
 LEAD_DEPART_DIST_THRESHOLD = 1.0
 LEAD_DEPART_MIN_SPEED = 0.5  # m/s the lead's own speed (radar vLead) while its distance grows: a stopped lead's radar distance jumps ~1 m (b4)
+# m/s the lead must be going at the end of the wait: a queue lead that creeps a car length and stops is slower (14e 7:05.9, 0.77; the
+# chime waits on), a lead that drives off is past it (slowest true one, 92 8:47.1: 1.02)
+LEAD_DEPART_GO_SPEED = 0.9
 TRIGGER_TIMER_THRESHOLD = 0.3
 OP_GO_ACCEL = 0.1  # m/s^2: openpilot driving the speed commands at least this: it is pulling away (the car moves ~0.5 s later, 113 28:03)
 
@@ -56,6 +59,7 @@ class E2EAlertsHelper:
     self.allowed = False
     self.last_allowed = False
     self.has_lead = False
+    self.lead_v = 0.0
 
     self.lead_depart_arm_timer = 0
     self.lead_depart_confirmed_lead = False
@@ -65,6 +69,7 @@ class E2EAlertsHelper:
     self.long_active = False
     self.op_going = False
     self.pending_frame: int | None = None  # frame of a trigger that waits go_wait_s before it chimes
+    self.lead_held = False  # the pending lead departure reached its deadline with the lead too slow: its wait restarts while it stays slow
     self.pending_green = False
     self.stop_chimed = False  # one chime per stop (green and lead-depart share it), cleared when the car moves
     self.brake_pressed = False
@@ -87,7 +92,7 @@ class E2EAlertsHelper:
     max_idx = len(model_x) - 1
     self.has_lead = sm['radarState'].leadOne.present
     lead_dRel = sm['radarState'].leadOne.dRel
-    lead_vLead = sm['radarState'].leadOne.vLead
+    lead_vLead = self.lead_v = sm['radarState'].leadOne.vLead
 
     standstill = CS.standstill
     moving = not standstill and CS.vEgo > 0.1
@@ -215,7 +220,7 @@ class E2EAlertsHelper:
     if not self.allowed:
       self.pending_frame = None
     elif triggered and self.pending_frame is None and not self.stop_chimed:
-      self.pending_frame, self.pending_green = self.frame, self.green_light_alert
+      self.pending_frame, self.pending_green, self.lead_held = self.frame, self.green_light_alert, False
     if self.op_going and self.pending_frame is not None:
       self.pending_frame = self.frame  # openpilot is pulling away by itself: restart the wait (a stop it keeps holding still chimes)
     # a red ahead: the wait restarts until it goes. The model's go with no car ahead is not a green while a red is read (a parked car's brake
@@ -228,6 +233,10 @@ class E2EAlertsHelper:
     if self.pending_frame is not None and not alert_on:
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
     due = self.pending_frame is not None and not red_hold and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
+    # a lead departure chimes only while that lead is still going: one that crept and slowed restarts the wait until it really drives off
+    if ((due or self.lead_held) and self.pending_frame is not None and not self.pending_green and self.has_lead and
+        self.lead_v <= LEAD_DEPART_GO_SPEED):
+      self.pending_frame, self.lead_held, due = self.frame, True, False
     if due and self._driver_released_brake(self.pending_frame):
       self.pending_frame = None  # decided at the deadline: the driver let go of the brake and has not pressed it again, already going
     chime = due and self.pending_frame is not None
