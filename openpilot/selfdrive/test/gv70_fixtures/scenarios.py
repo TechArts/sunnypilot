@@ -1371,4 +1371,12 @@ SCENARIOS: list[dict] = [
    "truth": [_t("7:45.2", "(log) dusk, stopped 4.5 m behind a bus"), _t("7:50.0", "no signal head in view: the bus's tail, brake and roof marker lamps")],
    "expect": [_e("light", "stopped red", absent=True)],
    "known_bad": "the bus's roof marker lamps are ~2.9 m up, above the 2 m lead box; a taller box would take far heads over a car's roof for the lead's"},
+  # daytime red read amber (drives 14d-14e, lights): low sun on the yellow trim and signs of the corner building fills the window with
+  # amber blobs, more of them than the red heads lit beside them
+  {"name": "colour_14d_1121", "kind": "red_stop", "picture_checked": True,
+   "truth": [_t("11:19.3", "(log) low sun, manual 19 mph slowing, the mapped light 38 m on, no lead"),
+             _t("11:20.2", "red heads lit on the near-side post and the far mast, the corner building's yellow trim in the sun"),
+             _t("11:24.0", "heads red at 10 m"), _t("11:25.0", "(log) left turn at 8 mph, no arrow visible")],
+   "expect": [_e("light", "approach red", "11:22.5", 1.5, held=True), _e("light", "approach amber", absent=True)],
+   "known_bad": None},
 ]

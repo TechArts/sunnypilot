@@ -7,11 +7,11 @@ See the LICENSE.md file in the root directory for more details.
 Traffic light colour while approaching a mapped light (GV70 fork, shadow): the road camera only inside a window projected around the signal
 the map says is ahead (the map lookup's distance to the stop line, the model's path there, the camera's calibration), so streetlights and
 tail lights outside it don't count. State per frame: a green in the window wins (a red or flashing-yellow turn arrow beside a green through
-light is not a yellow), else amber with at least as many amber lamps as red ones (a lit lamp: sunlit yellow signs, leaves and decorations
-are not), else red; a change needs APPROACH_FRAMES frames in a row, and a state is held HOLD_S through frames with nothing in the window. A
-red read at this light never changes to amber (a red light turns green, then amber): at night in the last 15-30 m to the line the window
-takes in streetlights, which read amber beside the heads still lit red (route 140, 13f). A new light (the distance jumps up NEW_LIGHT_M)
-starts with no red read: a red held over from the last one does not keep its amber from reading.
+light is not a yellow), else amber with at least as many amber lamps as red ones (a lit lamp: sunlit yellow signs, leaves, decorations and
+building trim are not), else red; a change needs APPROACH_FRAMES frames in a row, and a state is held HOLD_S through frames with nothing in
+the window. A red read at this light never changes to amber (a red light turns green, then amber): at night in the last 15-30 m to the
+line the window takes in streetlights, which read amber beside the heads still lit red (route 140, 13f). A new light (the distance jumps
+up NEW_LIGHT_M) starts with no red read: a red held over from the last one does not keep its amber from reading.
 """
 import numpy as np
 
@@ -106,18 +106,23 @@ def px_per_m(d: float, intrinsics: np.ndarray, scale: float) -> float:
 
 def window_counts(rgb: np.ndarray, scale: float, px_m: float) -> dict[str, int] | None:
   """Lamp-sized red, amber and green blobs in the window's RGB; scale = the frame's chroma width / lc.SCALE_REF_W, px_m = px_per_m() at the
-  stop line. An amber blob counts only with a pixel at lc.AMBER_MIN_PEAK_V and no wider than AMBER_MAX_M (the area of a disc that wide);
-  green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade filling the
-  window near the light: no read, and no slow flood fill)."""
+  stop line. An amber blob counts only as a lit lamp: a pixel at lc.AMBER_MIN_PEAK_V, one at lc.AMBER_MIN_PEAK_S, a median hue of at most
+  lc.AMBER_LAMP_HUE_MAX (blobs of lc.AMBER_HUE_MIN_AREA x scale^2 px or more) and no wider than AMBER_MAX_M (the area of a disc that
+  wide); green takes the teal of a green lamp too. None when a colour lights more than lc.MAX_MASK_PX (a sunset sky or a lit facade
+  filling the window near the light: no read, and no slow flood fill)."""
   hue, s, mx = lc.hsv(rgb)
   red, green, amber = lc.hsv_masks(hue, s, mx, amber=True)
   green |= (hue > lc.GREEN_HUE[1]) & (hue <= TEAL_HUE_MAX) & (s >= MIN_S_TEAL) & (mx >= lc.MIN_V)
-  found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale, mx)
+  found = lc.lamps({'red': red, 'green': green, 'amber': amber}, scale)
   if found is None:
     return None
   amber_max_px = np.pi / 4 * (AMBER_MAX_M * px_m) ** 2
-  lit = sum(c[3] >= lc.AMBER_MIN_PEAK_V and c[2] <= amber_max_px for c in found['amber'])
-  return {'red': len(found['red']), 'green': len(found['green']), 'amber': lit}
+  hue_min_px = lc.AMBER_HUE_MIN_AREA * scale * scale
+
+  def lit(ys: np.ndarray, xs: np.ndarray) -> bool:
+    return bool(len(ys) <= amber_max_px and mx[ys, xs].max() >= lc.AMBER_MIN_PEAK_V and s[ys, xs].max() >= lc.AMBER_MIN_PEAK_S and
+                (len(ys) < hue_min_px or np.median(hue[ys, xs]) <= lc.AMBER_LAMP_HUE_MAX))
+  return {'red': len(found['red']), 'green': len(found['green']), 'amber': sum(lit(ys, xs) for ys, xs in found['amber'])}
 
 
 def frame_state(counts: dict[str, int]) -> int:

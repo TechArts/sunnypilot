@@ -21,6 +21,14 @@ GREEN_HUE = (130.0, 175.0)  # deg; 175-200 is blue sky in daylight
 AMBER_HUE = (25.0, 55.0)  # deg
 MIN_S_AMBER = 0.5
 AMBER_MIN_PEAK_V = 0.85  # an amber blob's brightest pixel: lit lamps peak above it, sunlit yellow signs and leaves below
+# a lit amber lamp's most saturated pixel reaches AMBER_MIN_PEAK_S (0.82-1.0 in the fixtures, day and night); a building's cream and
+# yellow trim in a low sun is as bright but paler (0.5-0.79, 14d 11:19-11:25)
+AMBER_MIN_PEAK_S = 0.8
+# and its median hue is amber, AMBER_LAMP_HUE_MAX or less (29-45); yellow paint and signs in the sun are lemon (48-52). A blob smaller than
+# AMBER_HUE_MIN_AREA px at SCALE_REF_W (x scale^2) is not tested: its few chroma pixels take in its surroundings' hue (a far amber at
+# 100-120 m: 4-6 px at the os04c10's 672 px chroma width, below its 8 px; hue 45-49)
+AMBER_LAMP_HUE_MAX = 47.0  # deg
+AMBER_HUE_MIN_AREA = 5  # px at SCALE_REF_W
 MIN_S_RED, MIN_S_GREEN, MIN_V = 0.45, 0.35, 0.55
 BLOB_AREA = (2, 400)  # px at SCALE_REF_W
 MAX_MASK_PX = 20000  # px at SCALE_REF_W; more lit pixels than this is not a frame to read lights in
@@ -46,31 +54,31 @@ class Blob:
   area: int
 
 
-Lamp = tuple[float, float, int, float]  # x, y, area, peak
+Component = tuple[np.ndarray, np.ndarray]  # ys, xs: its pixels
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1
 
 
-def components(mask: np.ndarray, value: np.ndarray | None = None) -> list[Lamp]:
-  """(x, y, area, peak) of the 8-connected components of a sparse boolean mask; peak: the component's highest value (0 without value)."""
+def components(mask: np.ndarray, a_min: float = 0.0, a_max: float = np.inf) -> list[Component]:
+  """The pixels (ys, xs) of each 8-connected component of a sparse boolean mask with a_min to a_max pixels."""
   ys, xs = np.nonzero(mask)
   todo = set(zip(ys.tolist(), xs.tolist(), strict=True))
   out = []
   while todo:
     stack = [todo.pop()]
-    sy = sx = n = 0
-    peak = 0.0
+    py: list[int] = []
+    px: list[int] = []
     while stack:
       y, x = stack.pop()
-      sy, sx, n = sy + y, sx + x, n + 1
-      if value is not None:
-        peak = max(peak, float(value[y, x]))
+      py.append(y)
+      px.append(x)
       for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
           q = (y + dy, x + dx)
           if q in todo:
             todo.remove(q)
             stack.append(q)
-    out.append((sx / n, sy / n, n, peak))
+    if a_min <= len(py) <= a_max:
+      out.append((np.array(py), np.array(px)))
   return out
 
 
@@ -100,20 +108,19 @@ def hsv_masks(hue: np.ndarray, s: np.ndarray, mx: np.ndarray, amber: bool = Fals
   return red, green, (hue >= AMBER_HUE[0]) & (hue <= AMBER_HUE[1]) & (s >= MIN_S_AMBER) & bright
 
 
-def lamps(masks: dict[str, np.ndarray], scale: float, value: np.ndarray | None = None) -> dict[str, list[Lamp]] | None:
-  """Lamp-sized components of each colour's mask (components(), peak of value); None when a colour lights more than MAX_MASK_PX (not a
-  frame to read lights in)."""
+def lamps(masks: dict[str, np.ndarray], scale: float) -> dict[str, list[Component]] | None:
+  """Lamp-sized components of each colour's mask; None when a colour lights more than MAX_MASK_PX (not a frame to read lights in)."""
   if any(int(m.sum()) > MAX_MASK_PX * scale * scale for m in masks.values()):
     return None
   a_min, a_max = BLOB_AREA[0] * scale * scale, BLOB_AREA[1] * scale * scale
-  return {n: [c for c in components(m, value) if a_min <= c[2] <= a_max] for n, m in masks.items()}
+  return {n: components(m, a_min, a_max) for n, m in masks.items()}
 
 
 def blobs_in(top: np.ndarray, scale: float = 1.0) -> list[Blob] | None:
   """The red and green blobs of an image already cut to the part above the horizon line (nv12_top_rgb's output); scale = W / SCALE_REF_W.
   None when too much of the image is lit to read lights in."""
   found = lamps(dict(zip(('red', 'green'), colour_masks(top), strict=True)), scale)
-  return None if found is None else [Blob(n, x, y, a) for n, cs in found.items() for x, y, a, _ in cs]
+  return None if found is None else [Blob(n, float(xs.mean()), float(ys.mean()), len(xs)) for n, cs in found.items() for ys, xs in cs]
 
 
 def nv12_box_rgb(data: np.ndarray, stride: int, uv_offset: int, box: tuple[int, int, int, int]) -> np.ndarray:
