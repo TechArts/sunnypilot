@@ -7051,7 +7051,7 @@
   "even_stop": [],
   "guard": [
    "22:01.69 sign hold on v 0.09",
-   "22:03.64 sign hold off v 0.67"
+   "22:03.74 sign hold off v 0.69"
   ],
   "map_hold": [
    "21:29.49 map hold on 91 m v 15.17",
