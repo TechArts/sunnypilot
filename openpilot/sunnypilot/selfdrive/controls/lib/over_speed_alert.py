@@ -61,7 +61,8 @@ class OverSpeedAlert:
 
   def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool, a_ego: float = 0., long_slowing: bool = False) -> bool:
     """Advance one frame (margin 0 = off). Returns True on the frame the alert fires. long_slowing: openpilot long is bringing the car
-    down to a set speed within limit + margin (openpilot_slowing): the hold restarts, the planner is already acting on the limit."""
+    down to a set speed within limit + margin (openpilot_slowing): within the ramp grace after a big drop the hold restarts, the planner
+    is already acting on the limit; past the grace a car still over limit + margin chimes."""
     if margin <= 0:
       self.reset()
       return False
@@ -78,10 +79,11 @@ class OverSpeedAlert:
         self.clear_timer = 0
 
     over = over_speed(v_ego, speed_limit, over_speed_margin_ms(margin, is_metric))
-    slowing_after_drop = self.since_drop < self.grace_frames and a_ego < RAMP_SLOWING_ACCEL
+    in_grace = self.since_drop < self.grace_frames
+    slowing_after_drop = in_grace and a_ego < RAMP_SLOWING_ACCEL
     self.since_drop += 1
     if not self.fired:
-      if not over or long_slowing:
+      if not over or (long_slowing and in_grace):
         self.hold_timer = 0
       elif not slowing_after_drop:  # paused, not reset: still over once the driver stops slowing -> chimes then
         self.hold_timer += 1

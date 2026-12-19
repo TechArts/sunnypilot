@@ -101,6 +101,22 @@ class TestOpenpilotSlowing(OpenpilotTestCase):
   def test_no_chime_while_openpilot_slows_to_its_set_speed(self):
     self.assertFalse(self.chimes(set_mph=34, long=True))
 
+  def test_still_over_after_the_ramp_grace_chimes(self):
+    # review R1: a 65 -> 30 exit at -0.5 with set 34 is still over limit + margin when the 15 s grace ends: the chime is bounded, not off
+    h = helper_with(5)
+    events = mock.Mock()
+    for _ in range(10):
+      h.update(sm_of(65, True, 15, set_mph=80, long=True), self.LIM65, events, self.LIM65)
+    grace = round(15. / DT_MDL)
+    fired_at = None
+    for i in range(grace + 2 * HOLD):
+      mph = 65 - 0.5 * CV.MS_TO_MPH * i * DT_MDL
+      h.update(sm_of(mph, True, 4, set_mph=34, long=True, a_ego=-0.5), self.LIM30, events, self.LIM30)
+      if fired_at is None and events.add.called:
+        fired_at = i
+    self.assertIsNotNone(fired_at)
+    self.assertGreaterEqual(fired_at, grace)
+
   def test_a_set_speed_over_the_limit_chimes(self):
     self.assertTrue(self.chimes(set_mph=45, long=True))
 
