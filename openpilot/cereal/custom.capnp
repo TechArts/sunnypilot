@@ -432,6 +432,7 @@ struct CarControlSP @0xa5cd762cd951a455 {
   leadTwo @3 :LeadData;
   intelligentCruiseButtonManagement @4 :IntelligentCruiseButtonManagement;
   clusterAlert @5 :ClusterAlert;  # one-shot red/green-light cue for the car's instrument cluster
+  laneChanging @6 :Bool;  # openpilot's lane change is running (laneChangeStarting/Finishing), not waiting in preLaneChange
 
   enum ClusterAlert {
     none @0;

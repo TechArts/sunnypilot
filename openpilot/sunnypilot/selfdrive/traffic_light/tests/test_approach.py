@@ -88,6 +88,26 @@ class TestWindow(OpenpilotTestCase):
     assert c is not None and (c['amber'], c['red'], c['green']) == (0, 0, 1)
     assert ap.frame_state(c) == ap.GREEN
 
+  def test_sunlit_trim_and_yellow_paint_do_not_outvote_a_red(self):
+    # 14d 11:19-11:25, low sun: the corner building's pale trim and lemon-yellow sign are as bright as a lamp and outnumbered the red head
+    scale = (W // 2) / lc.SCALE_REF_W
+    rgb = np.full((60, 80, 3), 20, np.uint8)
+    rgb[5:8, 5:8] = RED
+    rgb[20:24, 5:15], rgb[20:24, 30:40] = (230, 190, 51), (240, 215, 110)  # trim: s 0.78 hue 46.6 (pale, amber hue); s 0.54 hue 48.5
+    rgb[40:50, 30:34] = (250, 220, 0)  # yellow paint, s 1, hue 53
+    c = ap.window_counts(rgb, scale, PX_M)
+    assert c is not None and (c['amber'], c['red']) == (0, 1)
+    assert ap.frame_state(c) == ap.RED
+
+  def test_a_lit_amber_lamp_still_counts(self):
+    scale = (W // 2) / lc.SCALE_REF_W
+    rgb = np.full((60, 80, 3), 20, np.uint8)
+    rgb[5:8, 5:8], rgb[20:23, 20:23] = AMBER, RED
+    rgb[40:44, 40:43] = (250, 200, 40)  # a daytime amber lamp, hue 46, s 0.84
+    rgb[50:52, 60:62] = (240, 215, 40)  # a far amber lamp, 2 x 2 chroma px: too few to read its hue (here 52)
+    c = ap.window_counts(rgb, scale, PX_M)
+    assert c is not None and (c['amber'], c['red']) == (3, 1)
+
   def test_a_lit_window_is_not_read(self):
     # a sunset sky filling the window near the light: no read (and no flood fill over it)
     scale = (W // 2) / lc.SCALE_REF_W

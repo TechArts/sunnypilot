@@ -9,7 +9,8 @@ computed and logged as guardHold either way): at a stop with no car ahead at a m
 and kept while stopped), with openpilot longitudinal active, a red from traffic_lightd latches until its green; while latched, or before
 any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
 (LongitudinalPlannerSP.start_on_red_guard). A hold on while traffic_lightd is still collecting is kept until its first read of the stop.
-Driver gas, RES+ or a car ahead release it until the car next moves (long off does not).
+Driver gas, RES+ or a car ahead in the queue release it until the car next moves (long off does not). A car ahead is the lead since before
+the stop (a car crossing through the lane is not: one first seen after the stop, or with a crossing at or short of it as it became steady).
 No timeout: after prompt_s one prompt chime, the hold stays.
 
 The stop-sign hold (the same switch and plan hold, logged as signHold): stopped at a mapped stop sign (SIGN_NEAR_M short of its mapped line
@@ -217,8 +218,11 @@ class WaitForGreen:
     self.last_alert_toward_t = -NEVER  # the last crossing the alert takes (alarm_crossing)
     self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
+    self._lead_crossed = False  # a crossing at or short of the lead seen within CROSSING_HOLD_S while it was not yet steady
+    self._near_cross_t, self._near_cross_d = -NEVER, NEVER  # s, m: the nearest crossing of the last CROSSING_HOLD_S or so
     self.crossing_age = NEVER
     self.stopped = False
+    self.stop_t = 0.0  # s, the frame the car stopped
     self.creep_m: float | None = None  # m driven since the last stop at a mapped light, until past CREEP_M
     self.creep_t = 0.0  # s, the frame creep_m was last counted at
     self.mapped_light = False
@@ -284,7 +288,7 @@ class WaitForGreen:
       self.stopped = self.mapped_light = self.stop_sign = False
       self.red_latch = self.green_seen = self.released = False
     elif v < STOPPED_SPEED and not self.stopped:
-      self.stopped = True
+      self.stopped, self.stop_t = True, t
       self.mapped_light = t - self.last_light_t <= APPROACH_S or self.creep_m is not None
       self.creep_m, self.creep_t = (0.0 if self.mapped_light else None), t
       left = self._sign_left
@@ -296,7 +300,8 @@ class WaitForGreen:
     if lead.present and lead.dRel <= BOXED_LEAD_M:
       self._boxed_lead_t = t
     if lead.present and lead.dRel < LEAD_AHEAD_M:
-      self.lead_since = t if self.lead_since is None else self.lead_since
+      if self.lead_since is None:
+        self.lead_since, self._lead_crossed = t, False
     else:
       self.lead_since = None
     car_ahead = self.lead_since is not None and t - self.lead_since >= LEAD_STEADY_S
@@ -305,6 +310,9 @@ class WaitForGreen:
       crossings = self.crossing.update(sm.logMonoTime['radarTracks'] * 1e-9, sm['radarTracks'].points)
       if crossings:
         self.last_crossing_t = t
+        d = min(c.d_rel for c in crossings)
+        if t - self._near_cross_t > CROSSING_HOLD_S or d <= self._near_cross_d:
+          self._near_cross_t, self._near_cross_d = t, d
       reach = cross_reach(lead)
       toward = [c for c in crossings if toward_path(c) and c.d_rel <= reach]
       if toward:
@@ -316,6 +324,16 @@ class WaitForGreen:
     elif v >= ALARM_MAX_SPEED:
       self.crossing.reset()
     self.crossing_age = min(t - self.last_crossing_t, NEVER)
+    since = self.lead_since
+    if since is not None and t - since <= LEAD_STEADY_S and t - self._near_cross_t <= CROSSING_HOLD_S and \
+       self._near_cross_d <= lead.dRel + ALARM_BESIDE_LEAD[1]:
+      self._lead_crossed = True
+    # the queue: a lead since before the car stopped, with no crossing at or short of it while it became steady (that lead is a car crossing
+    # through the lane: below 4 m/s radard takes a radar point near the path as the lead). Only it releases the guard: 151 7:50.7, cars
+    # crossing just ahead were the lead 15-19 m out for 2.0 s at a red, released it, and openpilot launched on the red. Cross traffic beyond
+    # the lead keeps the queue (141 11:42, fe 82:40). Not restarted on another radarTrackId: at a standstill the radar renumbers a queue's lead
+    # (that lost 7 of the fixtures' 16 queue releases at mapped lights)
+    queue_lead = since is not None and car_ahead and since <= self.stop_t and not self._lead_crossed
 
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
@@ -352,19 +370,20 @@ class WaitForGreen:
     resume = bool(ss_sp.buttonsPressed & RESUME_MASK) or \
       (self._release_toggle is not None and bool((ss_sp.buttonsReleaseToggle ^ self._release_toggle) & RESUME_MASK))
     self._release_toggle = ss_sp.buttonsReleaseToggle
-    self._update_guard(t, CS, op_long_active(sm['carControl']), car_ahead, resume, green_confirmed)
+    self._update_guard(t, CS, op_long_active(sm['carControl']), queue_lead, resume, green_confirmed)
 
   def _crossing_now(self, t: float, toward_t: float) -> bool:
     """A crossing toward the path seen within CROSS_WINDOW_S (at toward_t), its track taken with the wheel near straight throughout."""
     return t - toward_t <= CROSS_WINDOW_S and toward_t - CROSS_WINDOW_S > self.turn_t
 
-  def _update_guard(self, t: float, CS, long_active: bool, car_ahead: bool, resume: bool, green_confirmed: bool) -> None:
+  def _update_guard(self, t: float, CS, long_active: bool, queue_lead: bool, resume: bool, green_confirmed: bool) -> None:
     if green_confirmed:
       self.red_latch, self.green_seen = False, True
-    # long off does not release: the hold needs long active anyway, and engaging with SET at the red arms it again
-    if self.stopped and (CS.gasPressed or car_ahead or resume):
+    # long off does not release: the hold needs long active anyway, and engaging with SET at the red arms it again. Not re-armed when the
+    # queue's lead leaves on the red: the release hands the stop to following the lead, and a lead lost to a radar dropout would hold for good
+    if self.stopped and (CS.gasPressed or queue_lead or resume):
       self.released = True
-    armed = self.stopped and self.mapped_light and long_active and not self.released  # a car ahead already released it
+    armed = self.stopped and self.mapped_light and long_active and not self.released  # a car ahead in the queue already released it
     if armed and self.light_state == TrafficLightState.red:
       self.red_latch = True
     crossing = not self.green_seen and self.crossing_age <= CROSSING_HOLD_S

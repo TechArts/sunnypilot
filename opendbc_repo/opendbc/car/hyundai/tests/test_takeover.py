@@ -27,10 +27,10 @@ def make(enter=150, release=100, hold_ms=500, rate=10):
   return TakeoverFilter(enter, release, hold_ms, rate)
 
 
-def run(f, frames, torque=0.0, pressed=False, fault=False, v=15.0, angle=10.0, desired=10.0, active=True):
+def run(f, frames, torque=0.0, pressed=False, fault=False, v=15.0, angle=10.0, desired=10.0, active=True, lane_change=False):
   paused = []
   for _ in range(frames):
-    paused.append(f.update(torque, pressed, fault, v, angle, desired, active))
+    paused.append(f.update(torque, pressed, fault, v, angle, desired, active, lane_change=lane_change))
   return paused
 
 
@@ -330,7 +330,7 @@ def _carcontroller(takeover_torque, curve_hold=False):
 
 
 class TestControllerTakeover(unittest.TestCase):
-  def _update(self, cc, cs, torque, angle_cmd=30.0, angle=5.0):
+  def _update(self, cc, cs, torque, angle_cmd=30.0, angle=5.0, blinker=False, lane_changing=False):
     cs.out = structs.CarState(vEgo=10.0, vEgoRaw=10.0, steeringTorque=torque, steeringAngleDeg=angle)
     cs.mdps = {"MDPS_ADASAciActvSta_Lv2": 1}
     cs.lfa_alt = {"COUNTER": 100, "ADAS_ActvACILvl2Sta": 2}
@@ -338,9 +338,9 @@ class TestControllerTakeover(unittest.TestCase):
     cs.main_cruise_enabled = True
     cs.cruise_info = {"COUNTER": 50, "ACC_ObjDist": 0, "ACC_ObjRelSpd": 0}
     cc.tuning = SimpleNamespace(stopping=False, actual_accel=0.0, jerk_lower=0.5, jerk_upper=0.5)
-    CC = structs.CarControl(latActive=True)
+    CC = structs.CarControl(latActive=True, leftBlinker=blinker)
     CC.actuators.steeringAngleDeg = angle_cmd
-    act, _ = cc.update(CC.as_reader(), structs.CarControlSP(), cs, 0)
+    act, _ = cc.update(CC.as_reader(), structs.CarControlSP(laneChanging=lane_changing), cs, 0)
     return act
 
   def test_pause_sends_measured_angle_and_zero_gain(self):
@@ -372,6 +372,19 @@ class TestControllerTakeover(unittest.TestCase):
     self.assertEqual(outputs[False], (True, 0))
     self.assertFalse(outputs[True][0])
     self.assertGreater(outputs[True][1], 0)
+
+  def test_lane_change_push_along_the_turn_pauses_in_controller(self):
+    # the same along-turn hand as above with curve hold on. preLaneChange (controlsd's CC blinker on, no laneChanging) in a curve keeps curve hold:
+    # it waits without a time limit. Once the lane change runs (carControlSP.laneChanging) the hand is a takeover.
+    outputs = {}
+    for lane_changing in (False, True):
+      cc, cs = _carcontroller(150, curve_hold=True)
+      for _ in range(400):
+        act = self._update(cc, cs, 250.0, angle_cmd=30.0, angle=30.0, blinker=True, lane_changing=lane_changing)
+      outputs[lane_changing] = (cc.takeover.paused, act.torqueOutputCan)
+    self.assertFalse(outputs[False][0])
+    self.assertGreater(outputs[False][1], 0)
+    self.assertEqual(outputs[True], (True, 0))
 
   def test_far_beyond_push_holds_one_pause_in_controller(self):
     # 10 m/s: the paused controller resets its angle filter to the wheel, so only the unfiltered model angle shows the wheel 12 deg past it.
@@ -413,6 +426,18 @@ class TestCurveTakeover(unittest.TestCase):
       f = make_curve()
       self.assertFalse(any(self.curve(f, 100, 250 * sign, angle=17.0 * sign, desired=17.0 * sign)))
       self.assertFalse(any(self.curve(f, 100, 250 * sign, pressed=True, angle=17.0 * sign, desired=17.0 * sign)))
+
+  def test_lane_change_hand_along_the_turn_is_a_takeover(self):
+    """A lane change at 15 m/s: the model asks 5 deg (a = 0.45 m/s^2, a curve for the curve rules), the hand pushes 250 the same way."""
+    for sign in (1, -1):
+      kw = dict(angle=5.0 * sign, desired=5.0 * sign)
+      self.assertFalse(any(self.curve(make_curve(), 100, 250 * sign, **kw)))  # outside a lane change: holding the curve
+      f = make_curve()
+      self.assertEqual(self.curve(f, ENTER_FRAMES, 250 * sign, lane_change=True, **kw), [False, False, True])
+      self.assertEqual(f.hold_state[0], 0.0)  # no curve-hold gain floor in a lane change
+      self.assertTrue(all(self.curve(f, 200, 250 * sign, lane_change=True, **kw)))  # the pushing hand keeps it paused
+      self.assertTrue(all(self.curve(f, 49, 0, lane_change=True, **kw)))  # released only after the hold time with the hand off
+      self.assertFalse(self.curve(f, 1, 0, lane_change=True, **kw)[-1])
 
   def test_opposing_grab_pauses_by_frame_three(self):
     for sign in (1, -1):

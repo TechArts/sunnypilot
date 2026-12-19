@@ -28,9 +28,11 @@ def run(alert, frames, v_mph, limit=LIMIT, margin=10, metric=False, a_ego=0.):
   return [alert.step(v_mph * CV.MPH_TO_MS, limit, margin, metric, a_ego) for _ in range(frames)]
 
 
-def sm_of(mph, follow=False, offset=0):
-  return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS, aEgo=0.),
-                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset))})
+def sm_of(mph, follow=False, offset=0, set_mph=None, long=False, gas=False, a_ego=0.):
+  v_cruise = 255. if set_mph is None else set_mph * CV.MPH_TO_KPH
+  return cast(messaging.SubMaster, {'carState': SimpleNamespace(vEgo=mph * CV.MPH_TO_MS, aEgo=a_ego, vCruise=v_cruise, gasPressed=gas),
+                                    'carStateSP': SimpleNamespace(speedLimitFollow=follow, speedLimitFollowOffset=float(offset)),
+                                    'carControl': SimpleNamespace(enabled=long, longActive=long)})
 
 
 def helper_with(margin: int, cfg: OverSpeed | None = None, metric: bool = False) -> OverSpeedAlertHelper:
@@ -79,6 +81,48 @@ class TestRampDrop(OpenpilotTestCase):
     run(a, 10, 50, limit=LIMIT + 5 * CV.MPH_TO_MS)
     self.assertEqual(run(a, HOLD, 50, a_ego=-1.0).index(True), HOLD - 1)
     self.assertEqual(run(OverSpeedAlert(), HOLD, 50, a_ego=-1.0).index(True), HOLD - 1)
+
+
+class TestOpenpilotSlowing(OpenpilotTestCase):
+  """14e 20:28.1: a 65 -> 30 ramp drop, follow set 34, openpilot long slowing at about -0.5 m/s^2 (back and forth across the ramp
+  grace's -0.5): no chime while openpilot brings the car down to its set speed; a set speed over the limit, or the gas, still chimes."""
+  LIM65, LIM30 = 65 * CV.MPH_TO_MS, 30 * CV.MPH_TO_MS
+
+  def chimes(self, **kw):
+    h = helper_with(5)
+    events = mock.Mock()
+    for _ in range(10):
+      h.update(sm_of(49, True, 15, set_mph=80, long=True), self.LIM65, events, self.LIM65)
+    for i in range(6 * HOLD):
+      mph = max(34., 49 - 15 * i / (6 * HOLD))
+      h.update(sm_of(mph, True, 4, a_ego=-0.6 if i % 3 else -0.4, **kw), self.LIM30, events, self.LIM30)
+    return events.add.called
+
+  def test_no_chime_while_openpilot_slows_to_its_set_speed(self):
+    self.assertFalse(self.chimes(set_mph=34, long=True))
+
+  def test_still_over_after_the_ramp_grace_chimes(self):
+    # review R1: a 65 -> 30 exit at -0.5 with set 34 is still over limit + margin when the 15 s grace ends: the chime is bounded, not off
+    h = helper_with(5)
+    events = mock.Mock()
+    for _ in range(10):
+      h.update(sm_of(65, True, 15, set_mph=80, long=True), self.LIM65, events, self.LIM65)
+    grace = round(15. / DT_MDL)
+    fired_at = None
+    for i in range(grace + 2 * HOLD):
+      mph = 65 - 0.5 * CV.MS_TO_MPH * i * DT_MDL
+      h.update(sm_of(mph, True, 4, set_mph=34, long=True, a_ego=-0.5), self.LIM30, events, self.LIM30)
+      if fired_at is None and events.add.called:
+        fired_at = i
+    self.assertIsNotNone(fired_at)
+    self.assertGreaterEqual(fired_at, grace)
+
+  def test_a_set_speed_over_the_limit_chimes(self):
+    self.assertTrue(self.chimes(set_mph=45, long=True))
+
+  def test_the_gas_or_no_openpilot_long_chimes(self):
+    self.assertTrue(self.chimes(set_mph=34, long=True, gas=True))
+    self.assertTrue(self.chimes(set_mph=34, long=False))
 
 
 class TestOverSpeedAlert(OpenpilotTestCase):

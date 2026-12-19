@@ -74,6 +74,15 @@ BEYOND_FAR_DEG = 8.0
 # until the hand has been off for the hold time (across lateral-inactive frames too), so there is no fixed-time retry under a holding hand, even if
 # the wheel unwinds out of the region or latActive drops with the fault.
 
+# The curve rules are off while openpilot's own lane change runs (lane_change: carControlSP.laneChanging, laneChangeState laneChangeStarting or
+# laneChangeFinishing; not preLaneChange, which waits without a time limit, so a blinker held through a curve keeps curve hold). Its desired angle is
+# the lane change, not a curve, yet at speed it reads as one (15 m/s, 5 deg: a = 0.45 m/s^2), so a hand pushing the car across the way the lane
+# change goes counted as holding the curve: openpilot kept steering under it (stock-curve gain 0.07-0.25) and resumed after each hold time however
+# hard the hand pushed. Routes 13c-144 (14d) and 145-14e (17a/18a): 54 % and 85 % of the lane changes were nudged by hand, and per steered minute
+# 0.37 and 0.40 s of a hand above 150 in a lane change were ACTIVE (this filter replayed on them: 0.47 and 0.49 s; with this rule 0.06 and 0.05 s,
+# what is left in preLaneChange).
+# In a lane change a hand at the takeover torque is a grab and a release needs the hand off, as on a straight road; the gain floor is off too.
+
 
 class TakeoverFilter:
   def __init__(self, enter_torque: int, release_torque: int, hold_ms: int, resume_rate_x10: int,
@@ -128,9 +137,10 @@ class TakeoverFilter:
     return v_ego < GUARD_SPEED and abs(angle) > GUARD_ANGLE
 
   def update(self, torque: float, pressed: bool, fault: bool, v_ego: float, angle: float, desired: float, lat_active: bool,
-             model: float | None = None) -> bool:
+             model: float | None = None, lane_change: bool = False) -> bool:
     """Once per frame, with the model's (filtered) desired angle. model is the unfiltered one: how far the wheel is past it decides a push beyond
-    the model (the controller resets its filter to the wheel while paused, so the filtered angle reads the wheel there). Returns True while paused."""
+    the model (the controller resets its filter to the wheel while paused, so the filtered angle reads the wheel there). lane_change: openpilot
+    is changing lanes, the curve rules are off (see the note above the class). Returns True while paused."""
     if not self.enabled:
       return False
 
@@ -183,7 +193,7 @@ class TakeoverFilter:
 
     turn, load, beyond = 0, 0.0, False
     self.hold_load, self.opposing = 0.0, False
-    if self.curve_hold:
+    if self.curve_hold and not lane_change:
       self.hold_load = v_ego * v_ego * abs(desired) * self.k
       load = v_ego * v_ego * max(abs(desired), abs(angle)) * self.k
       if abs(desired) >= CURVE_DES_MIN and load >= CURVE_A_MIN:

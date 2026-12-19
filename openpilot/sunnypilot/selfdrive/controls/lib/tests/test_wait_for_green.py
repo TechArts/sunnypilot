@@ -222,11 +222,11 @@ class TestWaitForGreen(WaitForGreenCase):
     assert not self.w.mapped_light
 
   def test_no_hold_behind_a_car_without_a_mapped_light_or_with_a_stale_light(self):
+    self.sm.lead.present, self.sm.lead.dRel = True, 8.0  # stopping behind a car in the queue
     self.approach_and_stop()
     self.sm.light.state = State.red
-    self.sm.lead.present, self.sm.lead.dRel = True, 8.0
-    self.frames(int(wfg.LEAD_STEADY_S / DT) - 5)
-    assert self.w.guard_hold  # a car crossing through the lane is the lead only briefly
+    self.frames(int(wfg.LEAD_STEADY_S / DT) - 25)
+    assert self.w.guard_hold  # the lead not steady yet
     self.frames(10)
     assert not self.w.guard_hold  # a car stopped ahead: it is followed
     self.sm.lead.present = False
@@ -239,6 +239,59 @@ class TestWaitForGreen(WaitForGreenCase):
     self.sm.light.state = State.red
     self.frames(2)
     assert not self.w.mapped_light and not self.w.guard_hold
+
+  def test_a_lead_that_comes_after_the_stop_does_not_release_it(self):
+    # 151 7:50.7: stopped first at a red, a car crossing just ahead was the radar's lead 15-19 m out for 2 s, released the guard, and openpilot
+    # launched on the red
+    self.approach_and_stop()
+    self.sm.light.state = State.red
+    self.frames(2)
+    self.sm.lead = SimpleNamespace(present=True, dRel=15.0, radarTrackId=3)
+    self.frames(int(2 * wfg.LEAD_STEADY_S / DT))
+    assert self.w.guard_hold and not self.w.released
+    self.sm.lead.present = False
+    self.frames(int(10.0 / DT))
+    assert self.w.guard_hold  # still red: held until the green
+    self.sm.light.state = State.green
+    self.frames(2)
+    assert not self.w.guard_hold
+
+  def crawl_to_stop(self, lead_s: float, lead_d: float, cross: bool, cross_first: bool = False):
+    """Crawls 2 m/s to a mapped light behind a lead lead_d out first seen lead_s before the stop, a car crossing 20 m out in the last 0.6 s
+    (cross_first: the lead's first 0.6 s) if cross."""
+    self.signals.result = Lookup(True, near_stop=LIGHT)
+    self.sm.cs.vEgo = 2.0
+    self.frames(5, stop_dist=10.0)
+    self.sm.lead = SimpleNamespace(present=True, dRel=lead_d, radarTrackId=2)
+    rest = max(int(lead_s / DT) - 12, 0)
+    if not cross_first:
+      self.frames(rest, stop_dist=10.0)
+    for n in range(12):
+      self.sm.points = [point(1, 20.0, -8.0 + 10.0 * n * DT)] if cross else []
+      self.frames(1, stop_dist=10.0)
+    self.sm.points = []
+    if cross_first:
+      self.frames(rest, stop_dist=10.0)
+    self.sm.cs.vEgo = 0.0
+    self.sm.light.state = State.red
+    self.frames(int(2 * wfg.LEAD_STEADY_S / DT))
+
+  def test_a_lead_taken_with_a_crossing_just_before_the_stop_does_not_release_it(self):
+    self.crawl_to_stop(0.6, 20.0, cross=True)  # the crossing car is the lead from 0.6 s before the stop
+    assert self.w.mapped_light and self.w.guard_hold and not self.w.released
+
+  def test_a_crossing_car_steady_as_the_lead_before_the_stop_does_not_release_it(self):
+    # below 4 m/s radard takes a crossing car near the path as the lead: steady before the stop, it still crossed at the lead's distance
+    self.crawl_to_stop(wfg.LEAD_STEADY_S + 1.0, 20.0, cross=True, cross_first=True)
+    assert self.w.mapped_light and self.w.guard_hold and not self.w.released
+
+  def test_a_queue_lead_releases_it(self):
+    self.crawl_to_stop(0.6, 6.0, cross=False)
+    assert not self.w.guard_hold and self.w.released
+    for lead_s, cross_first in ((0.6, False), (wfg.LEAD_STEADY_S + 1.0, True), (wfg.LEAD_STEADY_S + 1.0, False)):
+      self.setUp()
+      self.crawl_to_stop(lead_s, 6.0, cross=True, cross_first=cross_first)  # cross traffic beyond the lead does not matter
+      assert not self.w.guard_hold and self.w.released, (lead_s, cross_first)
 
   def test_a_light_seen_ahead_on_the_approach_counts(self):
     self.signals.result = Lookup(True, ahead=SignalAhead(LIGHT, 25.0))
@@ -361,7 +414,7 @@ class TestCrossTrafficAlert(WaitForGreenCase):
     # 5 m behind a car in a queue the far side of the intersection is past it; the lanes just ahead of it, or a lead farther out, are not
     for lead, d, want in ((5.0, 46.0, 0), (5.0, 20.0, 1), (7.0, 26.0, 1), (20.0, 46.0, 1)):
       self.setUp()
-      self.sm.lead = SimpleNamespace(present=True, dRel=lead)
+      self.sm.lead = SimpleNamespace(present=True, dRel=lead, radarTrackId=7)
       self.sm.cs.vEgo = 1.0
       assert self.alerts(d=d) == want, (lead, d)
 
@@ -474,8 +527,8 @@ class TestStopSignHold(WaitForGreenCase):
     self.cross()
     assert not self.w.sign_hold
     self.setUp()
-    self.stop_at_sign()
     self.sm.lead.present, self.sm.lead.dRel = True, 8.0  # stopped behind a car at the sign: it is followed
+    self.stop_at_sign()
     self.frames(int(wfg.LEAD_STEADY_S / DT) + 1)
     self.cross()
     assert not self.w.sign_hold

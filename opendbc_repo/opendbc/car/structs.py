@@ -149,6 +149,7 @@ class CarControlSP:
   leadTwo: 'LeadData' = field(default_factory=lambda: LeadData())
   intelligentCruiseButtonManagement: 'IntelligentCruiseButtonManagement' = field(default_factory=lambda: IntelligentCruiseButtonManagement())
   clusterAlert: 'CarControlSP.ClusterAlert' = field(default_factory=lambda: CarControlSP.ClusterAlert.none)
+  laneChanging: bool = auto_field()
 
   class ClusterAlert(StrEnum):
     none = auto()
