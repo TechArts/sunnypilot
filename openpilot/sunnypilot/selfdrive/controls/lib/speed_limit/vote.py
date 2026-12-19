@@ -161,6 +161,7 @@ class SpeedLimitVote:
     self.read_at = -FRESH_READ_M  # m, travel where read_car last changed: the car read its limit (its first value: no read)
     self.read_road = ""  # OSM's road name where it did (the first one known since)
     self.carried = ""  # OSM's road the car turned onto with the limit it read before the turn ("" = none)
+    self.turn_sign = False  # a School Crossing sign seen since the turn onto the carried road (the zone is on that road)
     self.turn_after = self.read_at  # m: a turn counts when its reference heading is past this (the read; or the change onto the carried road,
                                     # so a cross street mapd snaps to just after the turn is no second turn)
     self.travel = 0.  # m, the car's own
@@ -262,7 +263,7 @@ class SpeedLimitVote:
       if self.read_at >= turn_start:
         self.read_road = road  # read in the turn (before OSM named the new road): the new road's
       elif turn_start > self.turn_after and road != self.carried:
-        self.carried, self.turn_after = road, self.turn_from
+        self.carried, self.turn_after, self.turn_sign = road, self.turn_from, False
     dropped = car is not None and self.car_last is not None and self.car_last - car >= u.disagree
     if dropped:
       self.car_drop_age, self.drop_base = 0., (self.applied, self.applied_from_map)
@@ -280,7 +281,14 @@ class SpeedLimitVote:
     elif d != self.dash_last or d == o:
       self.reading = d
     self.dash_last = d
+    turned = bool(self.carried) and road != self.read_road
+    self.turn_sign = turned and (self.turn_sign or school_sign)
     cand, from_map, school = vote(d, n, o, self.school_sign_age <= SCHOOL_SIGN_MEMORY and sign_counts, v, u, self.reading, self.applied)
+    if school and turned and not self.turn_sign:
+      # the car's school-zone value is carried across a turn with no School Crossing sign since: the zone (and its street's limit) was the road
+      # left (14e 24:08 SFM Blvd's 40 kept on Monogram Ave's 25; 27:08 OSM's 40 taken on the turn): the plain vote and the carry decide
+      cand, from_map, _ = vote(d, n, o, False, v, u, self.reading, self.applied)
+      school = False
     carry = (bool(self.carried) and road == self.carried and not school and car is not None and o is not None and u.school_min <= o < car
              and o % LIMIT_STEP == 0)
     if carry:

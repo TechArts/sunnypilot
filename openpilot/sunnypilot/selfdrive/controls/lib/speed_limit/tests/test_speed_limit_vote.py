@@ -231,6 +231,33 @@ class TestTurn(unittest.TestCase):
       r = v.update(ms(40), ms(40), ms(20), True, ms(20), False, road="Mason Avenue", bearing=270.)
     assert round(r.limit * CV.MS_TO_MPH) >= 35
 
+  def test_a_school_zone_does_not_keep_its_streets_limit_across_a_turn(self):
+    # 14e 23:34-24:26: San Fernando Mission Blvd's school zone (OSM 40) kept 40, then a right turn onto Monogram Ave (no OSM, a 25 street)
+    # within the sign's memory: the car's 25
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 40, 40, 30, "San Fernando Mission Boulevard", 0.)
+    for _ in range(round(5 / DT_MDL)):
+      v.update(ms(25), ms(25), ms(40), True, ms(30), False, road="San Fernando Mission Boulevard", bearing=0.)
+    assert turn(v, 5, 25, 40, 25, "San Fernando Mission Boulevard", 0.)[0] == 40
+    assert turn(v, DROP_HOLD + 0.5, 25, None, 12, "Monogram Avenue", 90.) == (25, False)
+
+  def test_the_school_heuristic_does_not_raise_after_a_turn(self):
+    # 14e 27:08: the car's 25 from Monogram Ave, a turn onto San Fernando Mission Blvd (OSM 40) at 16 mph: no raise until a read after the turn
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 25, None, 15, "Monogram Avenue", 270.)
+    assert turn(v, 10, 25, 40, 16, "San Fernando Mission Boulevard", 0.) == (25, False)
+    assert turn(v, RAISE_HOLD + 0.5, 40, 40, 30, "San Fernando Mission Boulevard", 0.) == (40, False)
+
+  def test_a_school_sign_after_the_turn_keeps_the_new_streets_limit(self):
+    # 14e 29:43: the car's 25 carried onto Hayvenhurst Ave (OSM 40), its School Crossing sign at 29:45: the street's 40
+    v = SpeedLimitVote(DT_MDL)
+    turn(v, 5, 25, None, 15, "Monogram Avenue", 270.)
+    turn(v, 2, 25, 40, 20, "Hayvenhurst Avenue", 0.)
+    r = None
+    for _ in range(round((RAISE_HOLD + 0.5) / DT_MDL)):
+      r = v.update(ms(25), ms(25), ms(40), True, ms(29), False, road="Hayvenhurst Avenue", bearing=0.)
+    assert (round(r.limit * CV.MS_TO_MPH), r.from_map) == (40, True)
+
   def test_osms_school_zone_sized_limit_is_never_carried_to(self):
     v = self.variel()
     turn(v, DROP_HOLD + 0.5, 40, 35, 20, "Mason Avenue", 270.)
