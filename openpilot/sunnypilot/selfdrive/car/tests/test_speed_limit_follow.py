@@ -286,7 +286,8 @@ class TestSpeedLimitFollow(OpenpilotTestCase):
           c.step()
           cs_sp = SimpleNamespace()
           c.f.publish(cs_sp)
-          sm = {'carState': SimpleNamespace(vEgo=v_ms, aEgo=a_ego), 'carStateSP': cs_sp}
+          sm = {'carState': SimpleNamespace(vEgo=v_ms, aEgo=a_ego, vCruise=255., gasPressed=False), 'carStateSP': cs_sp,
+                'carControl': SimpleNamespace(enabled=False, longActive=False)}
           h.update(sm, in_force, events, c.limit_mph * CV.MPH_TO_MS)
         assert in_force == 25 * CV.MPH_TO_MS and c.set_mph() == 30
         assert not events.add.called

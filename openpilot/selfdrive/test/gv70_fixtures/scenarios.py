@@ -1247,6 +1247,13 @@ SCENARIOS: list[dict] = [
    "truth": [_t("8:05.5", "(log) freeway, resolved car 65; the driver speeds up 69 -> 82 mph on the gas"), _t("8:17.5", "(log) chime at 81.7 mph")],
    "expect": [_e("over_speed", r"chime \d+ mph in 65", "8:15.0", 3.0)],
    "known_bad": None},
+  # over_speed_false, openpilot long slowing (14e 20:28.1, 18a): follow set 34 on a 30 ramp advisory, openpilot slowing at about -0.5
+  # (across the ramp grace's line); no chime while openpilot long brings the car down to a set speed within limit + margin
+  {"name": "overspeed_14e_2028", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("20:16.0", "yellow 30 advisory on the Reagan Fwy off-ramp to Balboa Blvd"),
+             _t("20:22.9", "(log) 30 applied, follow set 34, openpilot long slowing from 49 mph"), _t("20:28.1", "(log) 18a chimed at 42 mph")],
+   "expect": [_e("over_speed", r"chime \d+ mph in 30", "20:28.1", 5.0, absent=True)],
+   "known_bad": None},
   {"name": "overspeed_126_5529", "kind": "over_speed_true", "picture_checked": True,
    "truth": [_t("55:17.5", "(log) resolved car 40; the driver speeds up 39 -> 52 mph on the gas"),
              _t("55:26.0", "4-lane industrial road by a rail line, no higher limit sign"), _t("55:29.5", "(log) chime at 52 mph")],
