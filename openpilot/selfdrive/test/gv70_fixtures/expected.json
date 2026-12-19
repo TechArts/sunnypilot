@@ -6147,7 +6147,12 @@
    "23:51.27 green lifts map hold 34 m v 9.03",
    "23:52.47 green lift off v 10.81"
   ],
+  "over_speed": [],
   "stop_cue": [],
+  "vote": [
+   "22:55.87 limit 40 car at 36 mph",
+   "24:09.82 limit 25 car at 12 mph"
+  ],
   "wfg": [
    "23:19.97 cross alarm on v 2.74 a 2.70",
    "23:20.57 cross alarm off v 4.20 a 2.28",
@@ -6171,7 +6176,13 @@
    "27:53.33 map hold on 34 m v 11.64",
    "27:54.28 map hold off v 10.98"
   ],
+  "over_speed": [],
   "stop_cue": [],
+  "vote": [
+   "26:05.87 limit 25 car at 0 mph",
+   "27:43.93 limit 40 car at 29 mph",
+   "28:03.83 limit 25 car at 20 mph"
+  ],
   "wfg": [],
   "yellow": [
    "27:06.32 yellow brake on red 72 m accel -0.20 v 5.30",
@@ -6193,7 +6204,12 @@
    "30:04.13 map hold on 57 m v 11.89",
    "30:09.08 map hold off v 4.44"
   ],
+  "over_speed": [],
   "stop_cue": [],
+  "vote": [
+   "28:45.88 limit 25 car at 20 mph",
+   "29:47.18 limit 40 map at 32 mph"
+  ],
   "wfg": [],
   "yellow": [
    "29:53.68 yellow brake on red 194 m accel -0.53 v 14.22",
