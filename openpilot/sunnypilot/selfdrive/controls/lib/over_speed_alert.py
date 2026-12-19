@@ -31,6 +31,13 @@ def over_speed(v_ego: float, speed_limit: float, margin_ms: float) -> bool:
   return speed_limit > 0. and v_ego > speed_limit + margin_ms
 
 
+def openpilot_slowing(v_ego: float, v_cruise_kph: float, limit_ms: float, margin_ms: float, engaged: bool, gas: bool) -> bool:
+  """openpilot long (no gas override) holds a set speed at or under limit + margin and the car is still above it (14e 20:28: follow set
+  34 on a 30 ramp, openpilot slowing from 49 at about -0.5 m/s^2). An unset cruise (255 km/h) is never under the limit."""
+  v_set = v_cruise_kph * CV.KPH_TO_MS
+  return engaged and not gas and limit_ms > 0. and 0. < v_set <= limit_ms + margin_ms and v_ego > v_set
+
+
 class OverSpeedAlert:
   """Fires once when over speed has held for hold_time, then stays silent until a clear stretch of rearm_time. A limit change restarts
   the hold. Only a limit below the one the chime was for re-arms it at once (a new, lower road); a raise, or a flap back to that limit
@@ -52,8 +59,9 @@ class OverSpeedAlert:
     self.since_drop = self.grace_frames  # frames since the last big limit drop (none yet)
     self.last_limit = 0.
 
-  def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool, a_ego: float = 0.) -> bool:
-    """Advance one frame (margin 0 = off). Returns True on the frame the alert fires."""
+  def step(self, v_ego: float, speed_limit: float, margin: int, is_metric: bool, a_ego: float = 0., long_slowing: bool = False) -> bool:
+    """Advance one frame (margin 0 = off). Returns True on the frame the alert fires. long_slowing: openpilot long is bringing the car
+    down to a set speed within limit + margin (openpilot_slowing): the hold restarts, the planner is already acting on the limit."""
     if margin <= 0:
       self.reset()
       return False
@@ -73,7 +81,7 @@ class OverSpeedAlert:
     slowing_after_drop = self.since_drop < self.grace_frames and a_ego < RAMP_SLOWING_ACCEL
     self.since_drop += 1
     if not self.fired:
-      if not over:
+      if not over or long_slowing:
         self.hold_timer = 0
       elif not slowing_after_drop:  # paused, not reset: still over once the driver stops slowing -> chimes then
         self.hold_timer += 1
@@ -139,6 +147,9 @@ class OverSpeedAlertHelper:
       self.follow_offset_in_force = follow_offset
     elif self.follow_offset_in_force is not None:
       follow_offset = self.follow_offset_in_force
-    if self.alert.step(sm['carState'].vEgo, speed_limit, self.margin_for(speed_limit, follow_offset), self.is_metric,
-                       sm['carState'].aEgo):
+    cs, cc = sm['carState'], sm['carControl']
+    margin = self.margin_for(speed_limit, follow_offset)
+    slowing = openpilot_slowing(cs.vEgo, cs.vCruise, speed_limit, over_speed_margin_ms(margin, self.is_metric),
+                                cc.enabled and cc.longActive, cs.gasPressed)
+    if self.alert.step(cs.vEgo, speed_limit, margin, self.is_metric, cs.aEgo, slowing):
       events_sp.add(custom.OnroadEventSP.EventName.overSpeedAlert)
