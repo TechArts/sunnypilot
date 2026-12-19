@@ -5572,6 +5572,89 @@
   "red_cue": [],
   "stop_cue": []
  },
+ "redstart_151_0745": {
+  "early_stop": [
+   "7:43.73 fires v 0.99",
+   "7:46.23 releases v 0.02",
+   "7:49.33 fires v 0.01",
+   "7:49.53 releases v 0.01",
+   "7:49.63 fires v 0.01",
+   "7:49.93 releases v -0.00",
+   "7:50.68 fires v -0.00",
+   "7:51.33 releases v 0.00"
+  ],
+  "even_stop": [
+   "7:33.63 even stop on 105 m accel -1.74 v 18.88",
+   "7:41.13 even stop off v 4.49"
+  ],
+  "guard": [
+   "7:44.83 guard hold on v 0.26",
+   "8:01.88 guard hold off v 1.01"
+  ],
+  "map_hold": [
+   "7:31.73 map hold on 141 m v 19.00",
+   "7:41.13 map hold off v 4.49"
+  ],
+  "planner": [
+   "7:20.18 a +0.0 e2e v 16.62",
+   "7:20.43 a +0.5 e2e v 16.70",
+   "7:21.98 a +0.0 e2e v 17.77",
+   "7:23.73 a +0.5 e2e v 18.04",
+   "7:26.08 a +0.0 e2e v 18.47",
+   "7:33.13 a -0.5 e2e v 18.95",
+   "7:33.88 a -1.0 e2e v 18.78",
+   "7:35.38 a -1.5 e2e v 17.31",
+   "7:36.48 a -2.0 e2e v 15.60",
+   "7:37.33 a -2.5 e2e v 13.79",
+   "7:40.68 a -2.0 e2e v 5.46",
+   "7:40.93 a -2.5 e2e v 4.92",
+   "7:41.68 a -2.0 e2e v 3.13",
+   "7:42.18 a -1.5 e2e v 2.08",
+   "7:42.63 a -1.0 e2e v 1.59",
+   "7:43.48 a -0.5 e2e v 1.09",
+   "7:43.73 a -0.5 stop e2e v 0.99",
+   "7:44.93 a +0.0 stop e2e v 0.20",
+   "8:01.93 a +0.0 e2e v 1.04",
+   "8:02.23 a +0.5 e2e v 1.17",
+   "8:02.58 a +0.0 e2e v 1.31",
+   "8:02.73 a +0.5 e2e v 1.37",
+   "8:03.73 a +0.0 e2e v 1.74",
+   "8:04.03 a -0.5 e2e v 1.91",
+   "8:04.43 a -1.5 lead0 v 2.09",
+   "8:04.73 a -2.0 cruise v 1.67",
+   "8:04.78 a -2.5 cruise v 1.52",
+   "8:04.83 a -3.0 cruise v 1.37",
+   "8:05.03 a -2.5 cruise v 0.87",
+   "8:05.13 a -2.0 cruise v 0.70",
+   "8:05.28 a -1.5 cruise v 0.48",
+   "8:05.43 a -1.5 stop cruise v 0.28",
+   "8:05.53 a -1.0 stop cruise v 0.18",
+   "8:05.68 a -0.5 stop cruise v 0.10",
+   "8:05.83 a +0.0 stop cruise v 0.07",
+   "8:10.78 a +0.0 lead0 v 0.60",
+   "8:11.08 a -0.5 lead0 v 1.49",
+   "8:11.23 a -1.0 lead0 v 1.94",
+   "8:11.33 a -1.5 lead0 v 2.31",
+   "8:11.48 a -2.0 lead0 v 2.68",
+   "8:11.53 a -2.5 lead0 v 2.83",
+   "8:11.58 a -3.0 lead0 v 2.97",
+   "8:11.63 a -3.5 lead0 v 3.11",
+   "8:12.03 a +2.0 cruise v 4.10",
+   "8:12.43 a +1.5 cruise v 4.91",
+   "8:12.58 a +2.0 cruise v 5.20",
+   "8:13.18 a +1.5 e2e v 6.41"
+  ],
+  "red_cue": [],
+  "stop_cue": [
+   "7:38.08 BRAKE! cue 27 mph accel -2.61"
+  ],
+  "wfg": [],
+  "yellow": [
+   "7:29.78 yellow brake on amber 178 m accel -1.03 v 19.05",
+   "7:33.38 yellow brake on red 110 m accel -1.67 v 18.91",
+   "7:41.13 yellow brake off v 4.49"
+  ]
+ },
  "relaunch_107_1148": {
   "e2e": [],
   "early_stop": [
@@ -7067,7 +7150,7 @@
   "even_stop": [],
   "guard": [
    "22:01.69 sign hold on v 0.09",
-   "22:03.64 sign hold off v 0.67"
+   "22:03.74 sign hold off v 0.69"
   ],
   "map_hold": [
    "21:29.49 map hold on 91 m v 15.17",

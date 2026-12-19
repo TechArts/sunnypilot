@@ -257,6 +257,15 @@ SCENARIOS: list[dict] = [
               _e("guard", "guard hold off", "12:03.5", 0.6, absent=True), _e("plannerd", GO, "12:03.5", 0.6, absent=True),
               _e("wfg", "cross traffic alert", "12:03.5", 0.6)],
    "known_bad": None},
+  # a car crossing through the lane, read as the lead for 2 s after the stop, released the guard at the red (18a)
+  {"name": "redstart_151_0745", "kind": "red_relaunch", "picture_checked": True,
+   "truth": [_t("7:45.5", "(log) openpilot long stops; night, first at the line, no car ahead, two red heads lit"),
+             _t("7:45.0", "cars cross in both directions until 7:55"), _t("7:47.0", "(log) traffic_lightd red"),
+             _t("7:50.7", "(log) a radar lead 15-19 m out to 7:52.9: the cars crossing just ahead (white car, truck, blue car 7:50-7:52)"),
+             _t("8:00.8", "openpilot pulls away, both heads still red, no car ahead (video to 8:04)")],
+   "expect": [_e("guard", "guard hold on", "7:52.75", 7.0, held=True), _e("guard", "guard hold off", "7:57.1", 4.6, absent=True),
+              _e("plannerd", GAIN, "7:57.1", 4.7, absent=True)],
+   "known_bad": None},
   # green_start controls for a red hold: the guard lets go at traffic_lightd's green and the plan launches with it
   {"name": "green_f5_0358", "kind": "green_start", "picture_checked": False,
    "truth": [_t("3:56.0", "(log) openpilot stopped first at a mapped red, no lead"), _t("4:01.65", "(log) traffic_lightd green (no video)")],
