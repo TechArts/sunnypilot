@@ -10,7 +10,7 @@ and kept while stopped), with openpilot longitudinal active, a red from traffic_
 any green within CROSSING_HOLD_S of a car crossing ahead on the radar, the planner keeps the plan a stop with no positive accel
 (LongitudinalPlannerSP.start_on_red_guard). A hold on while traffic_lightd is still collecting is kept until its first read of the stop.
 Driver gas, RES+ or a car ahead in the queue release it until the car next moves (long off does not). A car ahead is the lead since before
-the stop (a car crossing through the lane is not: one first seen after the stop, or seen with a crossing less than LEAD_STEADY_S before it).
+the stop (a car crossing through the lane is not: one first seen after the stop, or with a crossing at or short of it as it became steady).
 No timeout: after prompt_s one prompt chime, the hold stays.
 
 The stop-sign hold (the same switch and plan hold, logged as signHold): stopped at a mapped stop sign (SIGN_NEAR_M short of its mapped line
@@ -218,7 +218,8 @@ class WaitForGreen:
     self.last_alert_toward_t = -NEVER  # the last crossing the alert takes (alarm_crossing)
     self.turn_t = -NEVER  # the last frame moving with the wheel turned (ALARM_MAX_STEER_DEG)
     self.lead_since = None
-    self._lead_crossed = False  # the lead since lead_since was seen within CROSSING_HOLD_S of a radar crossing before it was steady
+    self._lead_crossed = False  # a crossing at or short of the lead seen within CROSSING_HOLD_S while it was not yet steady
+    self._near_cross_t, self._near_cross_d = -NEVER, NEVER  # s, m: the nearest crossing of the last CROSSING_HOLD_S or so
     self.crossing_age = NEVER
     self.stopped = False
     self.stop_t = 0.0  # s, the frame the car stopped
@@ -309,6 +310,9 @@ class WaitForGreen:
       crossings = self.crossing.update(sm.logMonoTime['radarTracks'] * 1e-9, sm['radarTracks'].points)
       if crossings:
         self.last_crossing_t = t
+        d = min(c.d_rel for c in crossings)
+        if t - self._near_cross_t > CROSSING_HOLD_S or d <= self._near_cross_d:
+          self._near_cross_t, self._near_cross_d = t, d
       reach = cross_reach(lead)
       toward = [c for c in crossings if toward_path(c) and c.d_rel <= reach]
       if toward:
@@ -321,14 +325,15 @@ class WaitForGreen:
       self.crossing.reset()
     self.crossing_age = min(t - self.last_crossing_t, NEVER)
     since = self.lead_since
-    if since is not None and t - since <= LEAD_STEADY_S and self.crossing_age <= CROSSING_HOLD_S:
+    if since is not None and t - since <= LEAD_STEADY_S and t - self._near_cross_t <= CROSSING_HOLD_S and \
+       self._near_cross_d <= lead.dRel + ALARM_BESIDE_LEAD[1]:
       self._lead_crossed = True
-    # the queue: a lead since before the car stopped, steady before it or not seen with a crossing (a car crossing through the lane). Only it
-    # releases the guard: 151 7:50.7, cars crossing just ahead were the lead 15-19 m out for 2.0 s at a red, released it, and openpilot
-    # launched on the red. A lead steady since before the stop is the queue even with cross traffic beyond it (141 11:42, fe 82:40). Not
-    # restarted on another radarTrackId: at a standstill the radar renumbers a queue's lead (that lost 7 of the fixtures' 16 queue releases
-    # at mapped lights)
-    queue_lead = since is not None and car_ahead and since <= self.stop_t and (since <= self.stop_t - LEAD_STEADY_S or not self._lead_crossed)
+    # the queue: a lead since before the car stopped, with no crossing at or short of it while it became steady (that lead is a car crossing
+    # through the lane: below 4 m/s radard takes a radar point near the path as the lead). Only it releases the guard: 151 7:50.7, cars
+    # crossing just ahead were the lead 15-19 m out for 2.0 s at a red, released it, and openpilot launched on the red. Cross traffic beyond
+    # the lead keeps the queue (141 11:42, fe 82:40). Not restarted on another radarTrackId: at a standstill the radar renumbers a queue's lead
+    # (that lost 7 of the fixtures' 16 queue releases at mapped lights)
+    queue_lead = since is not None and car_ahead and since <= self.stop_t and not self._lead_crossed
 
     light_fresh = sm.alive['trafficLightSP'] and sm.valid['trafficLightSP'] and \
       t - sm.logMonoTime['trafficLightSP'] * 1e-9 <= LIGHT_MSG_MAX_AGE
