@@ -72,7 +72,13 @@ class SmartCruiseControlVision:
 
   def get_v_target_from_control(self) -> float:
     if self.is_active:
-      return max(self.v_target, MIN_V) + self.a_target * _NO_OVERSHOOT_TIME_HORIZON
+      v_target = max(self.v_target, MIN_V)
+      # GV70 fork: entering a curve the car can already take at or under _A_LAT_REG_MAX, the target is that speed itself. The smooth
+      # decel margin (a_target over the horizon) is only for a car above it: on v_target (which scales with vEgo) it held the car at its
+      # current speed through every predicted 1.3-2.0 m/s^2 bend, up to 25 s at 63-65 mph on a clear freeway set 83 (163 34:00-34:24).
+      if self.state == VisionState.entering and self.v_ego <= v_target:
+        return v_target
+      return v_target + self.a_target * _NO_OVERSHOOT_TIME_HORIZON
 
     return V_CRUISE_UNSET
 
@@ -169,8 +175,11 @@ class SmartCruiseControlVision:
       a_target = self.a_ego
     # ENTERING
     elif self.state == VisionState.entering:
-      # when not overshooting, target a smooth deceleration in preparation for a sharp turn to come.
-      a_target = np.interp(self.max_pred_lat_acc, _ENTERING_SMOOTH_DECEL_BP, _ENTERING_SMOOTH_DECEL_V)
+      # over the curve's speed: a smooth deceleration in preparation for the turn; at or under it, no request (the car's own accel)
+      if self.v_ego > max(self.v_target, MIN_V):
+        a_target = np.interp(self.max_pred_lat_acc, _ENTERING_SMOOTH_DECEL_BP, _ENTERING_SMOOTH_DECEL_V)
+      else:
+        a_target = self.a_ego
     # TURNING
     elif self.state == VisionState.turning:
       # When turning, we provide a target acceleration that is comfortable for the lateral acceleration felt.

@@ -213,4 +213,29 @@ class TestSmartCruiseControlVision(OpenpilotTestCase):
     assert np.isfinite(self.scc_v.v_target) and self.scc_v.v_target > 0
     assert self.scc_v.state == VisionState.enabled
 
+  def _enter_curve(self, v_ego: float, pred_lat_acc: float):
+    """A straight now (curvature 0) with a steady predicted curve of pred_lat_acc ahead at v_ego: enabled, then entering."""
+    self.sm['modelV2'].velocity.x = [v_ego for _ in ModelConstants.T_IDXS]
+    self.sm['modelV2'].orientationRate.z = [pred_lat_acc / v_ego for _ in ModelConstants.T_IDXS]
+    self.sm['controlsState'].curvature = 0.0
+    for _ in range(2):
+      self.scc_v.update(self.sm, True, False, v_ego, 0.1, 37.0)
+    assert self.scc_v.state == VisionState.entering
+
+  def test_entering_a_curve_takeable_at_the_cap_targets_its_speed(self):
+    """Freeway 65 mph, a 1.6 m/s^2 bend predicted ahead: the bend's comfortable speed is above the car's, so the target is that speed (the
+    smooth decel margin held the car at its own speed through every such bend: 163 34:00-34:24)."""
+    v_ego = 29.0
+    self._enter_curve(v_ego, 1.6)
+    v_curve = v_ego * (2.0 / 1.6) ** 0.5
+    assert np.isclose(self.scc_v.output_v_target, v_curve, rtol=1e-3)
+    assert self.scc_v.output_a_target == 0.1  # the car's own accel: no slow-down request
+
+  def test_entering_a_curve_too_fast_slows_smoothly_under_its_speed(self):
+    v_ego = 29.0
+    self._enter_curve(v_ego, 2.6)
+    v_curve = v_ego * (2.0 / 2.6) ** 0.5
+    assert self.scc_v.output_a_target < 0.0
+    assert self.scc_v.output_v_target < v_curve < v_ego
+
   # TODO-SP: mock modelV2 data to test other states
