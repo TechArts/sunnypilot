@@ -214,10 +214,12 @@ class TestSmartCruiseControlVision(OpenpilotTestCase):
     assert np.isfinite(self.scc_v.v_target) and self.scc_v.v_target > 0
     assert self.scc_v.state == VisionState.enabled
 
-  def _enter_curve(self, v_ego: float, pred_lat_acc: float):
-    """A straight now (curvature 0) with a steady predicted curve of pred_lat_acc ahead at v_ego: enabled, then entering."""
-    self.sm['modelV2'].velocity.x = [v_ego for _ in ModelConstants.T_IDXS]
-    self.sm['modelV2'].orientationRate.z = [pred_lat_acc / v_ego for _ in ModelConstants.T_IDXS]
+  def _enter_curve(self, v_ego: float, pred_lat_acc: float, v_plan: float | None = None):
+    """A straight now (curvature 0) with a steady predicted curve of pred_lat_acc ahead at the model's planned speed v_plan (default
+    v_ego): enabled, then entering."""
+    v_plan = v_ego if v_plan is None else v_plan
+    self.sm['modelV2'].velocity.x = [v_plan for _ in ModelConstants.T_IDXS]
+    self.sm['modelV2'].orientationRate.z = [pred_lat_acc / v_plan for _ in ModelConstants.T_IDXS]
     self.sm['controlsState'].curvature = 0.0
     for _ in range(2):
       self.scc_v.update(self.sm, True, False, v_ego, 0.1, 37.0)
@@ -236,6 +238,26 @@ class TestSmartCruiseControlVision(OpenpilotTestCase):
     v_ego = 29.0
     self._enter_curve(v_ego, 2.6)
     v_curve = v_ego * (_A_LAT_REG_MAX / 2.6) ** 0.5
+    assert self.scc_v.output_a_target < 0.0
+    assert self.scc_v.output_v_target < v_curve < v_ego
+
+  def test_entering_targets_are_continuous_at_the_cap(self):
+    """Model noise around the cap must not step the targets (a 0.7 m/s^2 brake tap frame to frame)."""
+    v_ego = 29.0
+    out = []
+    for pred in (_A_LAT_REG_MAX - 0.01, _A_LAT_REG_MAX + 0.01):
+      self.scc_v = SmartCruiseControlVision()
+      self._enter_curve(v_ego, pred)
+      out.append((self.scc_v.output_v_target, self.scc_v.output_a_target))
+    assert abs(out[0][0] - out[1][0]) < 0.3  # the curve speed itself moves 0.13 m/s; the old step was 2.9
+    assert out[1][1] > -0.05
+
+  def test_entering_with_a_model_plan_already_slowing_uses_the_curve_at_the_current_speed(self):
+    """At 29 m/s, the model plans 26 m/s through a curve it predicts at 2.2 m/s^2: at 29 m/s that curve is 2.2 * (29/26)^2 = 2.74 m/s^2,
+    over the cap, so the car slows toward the curve's own speed."""
+    v_ego, v_plan = 29.0, 26.0
+    self._enter_curve(v_ego, 2.2, v_plan)
+    v_curve = v_plan * (_A_LAT_REG_MAX / 2.2) ** 0.5
     assert self.scc_v.output_a_target < 0.0
     assert self.scc_v.output_v_target < v_curve < v_ego
 

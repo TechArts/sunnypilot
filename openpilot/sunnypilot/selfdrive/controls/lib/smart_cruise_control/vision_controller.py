@@ -36,6 +36,9 @@ _NO_OVERSHOOT_TIME_HORIZON = 4.  # s. Time to use for velocity desired based on 
 # depending on the actual maximum absolute lateral acceleration predicted on the turn ahead.
 _ENTERING_SMOOTH_DECEL_V = [-0.2, -1.]  # min decel value allowed on ENTERING state
 _ENTERING_SMOOTH_DECEL_BP = [1.3, 3.]  # absolute value of lat acc ahead
+# GV70 fork: entering a curve too fast for _A_LAT_REG_MAX, the smooth decel by the lat accel at the current speed, zero at the cap
+_ENTERING_OVER_DECEL_V = [0., -1.]
+_ENTERING_OVER_DECEL_BP = [_A_LAT_REG_MAX, 3.]
 
 # Lookup table for the acceleration for the TURNING state
 # depending on the current lateral acceleration of the vehicle.
@@ -47,6 +50,8 @@ _LEAVING_ACC = 0.5  # Conformable acceleration to regain speed while leaving a t
 
 class SmartCruiseControlVision:
   v_target: float = 0
+  v_curve: float = 0.
+  entering_decel: float = 0.
   a_target: float = 0.
   v_ego: float = 0.
   a_ego: float = 0.
@@ -72,13 +77,12 @@ class SmartCruiseControlVision:
 
   def get_v_target_from_control(self) -> float:
     if self.is_active:
-      v_target = max(self.v_target, MIN_V)
-      # GV70 fork: entering a curve the car can already take at or under _A_LAT_REG_MAX, the target is that speed itself. The smooth
-      # decel margin (a_target over the horizon) is only for a car above it: on v_target (which scales with vEgo) it held the car at its
-      # current speed through every predicted 1.3-2.0 m/s^2 bend, up to 25 s at 63-65 mph on a clear freeway set 83 (163 34:00-34:24).
-      if self.state == VisionState.entering and self.v_ego <= v_target:
-        return v_target
-      return v_target + self.a_target * _NO_OVERSHOOT_TIME_HORIZON
+      # GV70 fork: entering, the target is the curve's own speed (v_curve, from the path's curvature) and the decel margin is zero at the cap.
+      # Upstream's v_target + a_target * 4 s scaled with vEgo, so it held the car at its current speed through every predicted 1.3-2.0
+      # m/s^2 bend, up to 25 s at 63-65 mph on a clear freeway set 83 (163 34:00-34:24).
+      if self.state == VisionState.entering:
+        return max(self.v_curve, MIN_V) + self.entering_decel * _NO_OVERSHOOT_TIME_HORIZON
+      return max(self.v_target, MIN_V) + self.a_target * _NO_OVERSHOOT_TIME_HORIZON
 
     return V_CRUISE_UNSET
 
@@ -105,6 +109,13 @@ class SmartCruiseControlVision:
 
       # Get the target velocity for the maximum curve
       self.v_target = (_A_LAT_REG_MAX / max_curve) ** 0.5
+
+      # GV70 fork: the path's curvature (yaw rate over the planned speed, floored at MIN_V), so a model plan that already slows for the
+      # curve does not read as a curve the car can take at its current speed
+      path_curve = max(float(np.percentile(rate_plan / np.maximum(vel_plan, MIN_V), 97)), _MIN_CURVE)
+      self.v_curve = (_A_LAT_REG_MAX / path_curve) ** 0.5
+      lat_acc_at_v_ego = self.v_ego ** 2 * path_curve
+      self.entering_decel = float(np.interp(lat_acc_at_v_ego, _ENTERING_OVER_DECEL_BP, _ENTERING_OVER_DECEL_V))
 
   def _update_state_machine(self) -> tuple[bool, bool]:
     # ENABLED, ENTERING, TURNING, LEAVING, OVERRIDING
@@ -175,9 +186,10 @@ class SmartCruiseControlVision:
       a_target = self.a_ego
     # ENTERING
     elif self.state == VisionState.entering:
-      # over the curve's speed: a smooth deceleration in preparation for the turn; at or under it, no request (the car's own accel)
-      if self.v_ego > max(self.v_target, MIN_V):
-        a_target = np.interp(self.max_pred_lat_acc, _ENTERING_SMOOTH_DECEL_BP, _ENTERING_SMOOTH_DECEL_V)
+      # GV70 fork: over the curve's speed, a smooth deceleration by the lat accel at the current speed (zero at the cap, so no step at
+      # v_curve); at or under it, the car's own accel toward v_curve
+      if self.v_ego > max(self.v_curve, MIN_V):
+        a_target = min(self.a_ego, self.entering_decel)
       else:
         a_target = self.a_ego
     # TURNING
