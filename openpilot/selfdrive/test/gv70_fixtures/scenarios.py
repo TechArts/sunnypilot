@@ -1423,4 +1423,16 @@ SCENARIOS: list[dict] = [
              _t("11:24.0", "heads red at 10 m"), _t("11:25.0", "(log) left turn at 8 mph, no arrow visible")],
    "expect": [_e("light", "approach red", "11:22.5", 1.5, held=True), _e("light", "approach amber", absent=True)],
    "known_bad": None},
+  # freeway bends, no lead (drives 153-16e, SCC-V on): Smart Cruise Control Vision's entering target sat at the car's own speed through
+  # bends it could take under the cap, so the plan never gained toward the set speed (18b: +0.5 / 0 / -0.5 chatter, cruise -0.5 for 5 s)
+  {"name": "sccv_163_3400", "kind": "open_road_gain",
+   "truth": [_t("33:58.0", "(log) freeway, openpilot long, set 83, no radar or model lead, 63-69 mph, 1.5-2.1 m/s^2 bends predicted"),
+             _t("34:24.0", "(log) the driver presses the gas")],
+   "expect": [_e("planner", GAIN, "34:06.0", 8.0, held=True)],
+   "known_bad": None},
+  {"name": "sccv_15b_2938", "kind": "open_road_gain",
+   "truth": [_t("29:36.6", "(log) freeway, the lead gone, openpilot long at 65 mph, set 83, gentle bends predicted"),
+             _t("29:43.0", "(log) 59 mph on 18b")],
+   "expect": [_e("planner", r"a -\d\.\d cruise", "29:40.0", 2.5, held=True, absent=True), _e("planner", GAIN, "29:42.0", 1.0)],
+   "known_bad": None},
 ]
