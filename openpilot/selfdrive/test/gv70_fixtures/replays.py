@@ -395,6 +395,8 @@ def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
     params = Params()
     for k, v in PARAMS.items():
       params.put(k, v, block=True)
+    if name.startswith(SCCV):  # the driver's Smart Cruise Control Vision (on since 2026-11-27); off for the older fixtures' pins
+      params.put_bool("SmartCruiseControlVision", True, block=True)
     card = Card(name, params, profile)
     main_check, main_alert_prev = MainNotAccepted(*car_params()), False
     signals = _signals(signals_path()) if map_replayed(name) else MapSignals("")
@@ -635,6 +637,7 @@ FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloff
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")
 CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
 E2E = ("leaddep_", "lead_depart_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
+SCCV = ("sccv_",)
 
 
 def applicable(name: str) -> list[str]:
@@ -655,6 +658,8 @@ def applicable(name: str) -> list[str]:
     out.append("e2e")
   if name.startswith(STOPS) and not name.startswith(("stopsign_",)):
     out += ["early_stop", "planner"]
+  if name.startswith(SCCV):
+    out.append("planner")
   if name.startswith(CUES):
     out += ["red_cue", "stop_cue"]
   # by the services the fixture logged, not its name (map_sign only on the mapss_ fixtures); env-dependent: the map channels (and the stop

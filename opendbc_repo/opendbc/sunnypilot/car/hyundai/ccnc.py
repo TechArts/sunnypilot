@@ -222,7 +222,7 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
                       hud_control, set_speed, v_ego, lead_visible, show_distance_bars, cue=None, passthrough_lat=False, camera_lfa_on=False,
                       *, out, cc, msg_1b5=None, break_chime_tail=False):
   """Upstream's frame, then fork_0x161. msg_161 must be camera_frame's (the lead-departure alert we hide already taken out)."""
-  values = msg_161.copy()
+  values = {k: v for k, v in msg_161.items() if k != "COUNTER"}  # the packer counts
 
   values.update({
     "LKA_ICON": 4 if lat_active else 3,
@@ -277,7 +277,7 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, paused, 
 
 def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_enabled, gas_override, lead_visible, lead_distance, cue=None):
   """cue: the red/green-light cue this frame's 0x161 shows (cluster_cue): the steering wheel vibrates with it."""
-  values = msg_162.copy()
+  values = {k: v for k, v in msg_162.items() if k != "COUNTER"}  # the packer counts
 
   if long_enabled:
     values.update({
@@ -292,11 +292,12 @@ def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_e
   return packer.make_can_msg("CCNC_0x162", CAN.ECAN, values)
 
 
-def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn):
+def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn, counter):
   """CRUISE_BUTTONS to the camera with ADAPTIVE_CRUISE_MAIN_BTN = main_btn. The car's long MAIN (NORMAL_CRUISE_MAIN_BTN) never reaches the camera."""
   values = cruise_buttons_msg.copy()
 
   values.update({
+    "COUNTER": counter,
     "ADAPTIVE_CRUISE_MAIN_BTN": 1 if main_btn else 0,
     "NORMAL_CRUISE_MAIN_BTN": 0,
   })
@@ -424,6 +425,7 @@ class CcncCarController:
     self.lead_distance_bars_last = None
     self.enabled_last = False
     self.distance_bar_frame = None
+    self.buttons_counter = 0
     self.main_button_engage = bool(CP_SP.safetyParam & HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE)
     self.long_main = LongMain()
     self.break_alert_frame = None  # the last frame the camera showed "Consider taking a break"
@@ -486,10 +488,11 @@ class CcncCarController:
         if self.main_button_engage:
           # the driver's own frame (the physical one is blocked by the panda), with a short MAIN in place of a long one (see LongMain)
           main_btn = bool(CS.cruise_buttons_msg.get("ADAPTIVE_CRUISE_MAIN_BTN")) or self.long_main.short_main
-          can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, main_btn))
+          can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, main_btn, self.buttons_counter))
         else:
           press_main = CS.cruise_info["MainMode_ACC"] and self.frame % (2 * MAIN_PRESS_FRAMES) < MAIN_PRESS_FRAMES
-          can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, press_main))
+          can_sends.append(create_ccnc_buttons(self.packer, self.CAN, CS.cruise_buttons_msg, press_main, self.buttons_counter))
+        self.buttons_counter = (self.buttons_counter + 1) % 15  # stock counts 0-14
 
       if self.frame % 5 == 0:
         if not self.lead_visible:

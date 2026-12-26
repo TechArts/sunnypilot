@@ -232,6 +232,14 @@ class CarInterface(CarInterfaceBase):
         stock_cp.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CAMERA_SCC.value
         stock_cp.radarUnavailable = False
 
+      # camera SCC disables no ECU under long, so CANFD_NO_RADAR_DISABLE does not apply
+      if stock_cp.flags & HyundaiFlags.CANFD_NO_RADAR_DISABLE:
+        stock_cp.alphaLongitudinalAvailable = True
+        if alpha_long:
+          stock_cp.openpilotLongitudinalControl = True
+          stock_cp.pcmCruise = False
+          stock_cp.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.LONG.value
+
     if lfa_alt_steering(stock_cp, ret, fingerprint, CAN.CAM):
       ret.flags |= HyundaiFlagsSP.CANFD_LFA_ALT_STEER.value
       ret.safetyParam |= HyundaiSafetyFlagsSP.CANFD_LFA_ALT_STEER
