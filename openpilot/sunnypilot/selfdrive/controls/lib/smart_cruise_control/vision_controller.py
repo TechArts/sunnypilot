@@ -32,10 +32,6 @@ _MIN_CURVE = 1e-6  # 1/m². Lower bound of the predicted curve: a slightly negat
 
 _NO_OVERSHOOT_TIME_HORIZON = 4.  # s. Time to use for velocity desired based on a_target when not overshooting.
 
-# Lookup table for the minimum smooth deceleration during the ENTERING state
-# depending on the actual maximum absolute lateral acceleration predicted on the turn ahead.
-_ENTERING_SMOOTH_DECEL_V = [-0.2, -1.]  # min decel value allowed on ENTERING state
-_ENTERING_SMOOTH_DECEL_BP = [1.3, 3.]  # absolute value of lat acc ahead
 # GV70 fork: entering a curve too fast for _A_LAT_REG_MAX, the smooth decel by the lat accel at the current speed, zero at the cap
 _ENTERING_OVER_DECEL_V = [0., -1.]
 _ENTERING_OVER_DECEL_BP = [_A_LAT_REG_MAX, 3.]
