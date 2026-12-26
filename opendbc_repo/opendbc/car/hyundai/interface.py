@@ -9,6 +9,7 @@ from opendbc.car.hyundai.carstate import CarState
 from opendbc.car.hyundai.radar_interface import RadarInterface
 
 from opendbc.sunnypilot.car.hyundai.escc import ESCC_MSG
+from opendbc.sunnypilot.car.hyundai.gv70_fingerprint import complete_gv70_fingerprint
 from opendbc.sunnypilot.car.hyundai.lfa_alt import LFA_ALT_MSG, gv70_lfa_alt, lfa_alt_steering
 from opendbc.sunnypilot.car.hyundai.longitudinal.helpers import get_longitudinal_tune
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP, ANGLE_STEERING_MODEL_BY_CAR, encode_angle_model_id
@@ -21,6 +22,15 @@ ENABLE_BUTTONS = (ButtonType.accelCruise, ButtonType.decelCruise, ButtonType.can
 
 
 class CarInterface(CarInterfaceBase):
+  @classmethod
+  def get_params(cls, candidate, fingerprint, car_fw, alpha_long, is_release, docs):
+    return super().get_params(candidate, complete_gv70_fingerprint(candidate, fingerprint), car_fw, alpha_long, is_release, docs)
+
+  @classmethod
+  def get_params_sp(cls, car_params, candidate, fingerprint, car_fw, alpha_long, is_release_sp, docs):
+    return super().get_params_sp(car_params, candidate, complete_gv70_fingerprint(candidate, fingerprint), car_fw, alpha_long,
+                                 is_release_sp, docs)
+
   CarState = CarState
   CarController = CarController
   RadarInterface = RadarInterface
