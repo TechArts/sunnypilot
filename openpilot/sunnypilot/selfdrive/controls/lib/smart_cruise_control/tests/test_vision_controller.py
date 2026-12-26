@@ -16,7 +16,8 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_UNSET
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control import MIN_V
-from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.vision_controller import SmartCruiseControlVision, _ENTERING_PRED_LAT_ACC_TH
+from openpilot.sunnypilot.selfdrive.controls.lib.smart_cruise_control.vision_controller import SmartCruiseControlVision, _A_LAT_REG_MAX, \
+  _ENTERING_PRED_LAT_ACC_TH
 from openpilot.common.test import OpenpilotTestCase
 
 VisionState = custom.LongitudinalPlanSP.SmartCruiseControl.VisionState
@@ -227,14 +228,14 @@ class TestSmartCruiseControlVision(OpenpilotTestCase):
     smooth decel margin held the car at its own speed through every such bend: 163 34:00-34:24)."""
     v_ego = 29.0
     self._enter_curve(v_ego, 1.6)
-    v_curve = v_ego * (2.0 / 1.6) ** 0.5
+    v_curve = v_ego * (_A_LAT_REG_MAX / 1.6) ** 0.5
     assert np.isclose(self.scc_v.output_v_target, v_curve, rtol=1e-3)
     assert self.scc_v.output_a_target == 0.1  # the car's own accel: no slow-down request
 
   def test_entering_a_curve_too_fast_slows_smoothly_under_its_speed(self):
     v_ego = 29.0
     self._enter_curve(v_ego, 2.6)
-    v_curve = v_ego * (2.0 / 2.6) ** 0.5
+    v_curve = v_ego * (_A_LAT_REG_MAX / 2.6) ** 0.5
     assert self.scc_v.output_a_target < 0.0
     assert self.scc_v.output_v_target < v_curve < v_ego
 

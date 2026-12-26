@@ -27,7 +27,7 @@ _TURNING_LAT_ACC_TH = 1.6  # Lat Acc threshold to trigger turning state.
 _LEAVING_LAT_ACC_TH = 1.3  # Lat Acc threshold to trigger leaving turn state.
 _FINISH_LAT_ACC_TH = 1.1  # Lat Acc threshold to trigger the end of the turn cycle.
 
-_A_LAT_REG_MAX = 2.  # Maximum lateral acceleration
+_A_LAT_REG_MAX = 2.3  # Maximum lateral acceleration. GV70 fork: 2.0 upstream; the driver's freeway curves run p50/75/90 1.66/2.03/2.28 (2026-12-25)
 _MIN_CURVE = 1e-6  # 1/m². Lower bound of the predicted curve: a slightly negative predicted speed (at a stop) gives a negative one
 
 _NO_OVERSHOOT_TIME_HORIZON = 4.  # s. Time to use for velocity desired based on a_target when not overshooting.
