@@ -49,6 +49,12 @@ class TestBlinkerPauseLateral(OpenpilotTestCase):
     }
     self._test_should_blinker_pause_lateral(expected_results)
 
+  def test_lane_change_in_progress_is_finished(self):
+    self.CS.vEgo = (20 * CV.MPH_TO_MS) - 0.5
+    self.CS.leftBlinker = True
+    assert not self.blinker_pause_lateral.update(self.CS, lane_changing=True)
+    assert self.blinker_pause_lateral.update(self.CS, lane_changing=False)
+
   def test_reengage_delay(self):
     self.blinker_pause_lateral.reengage_delay = 2 # seconds
     self.CS.vEgo = 4.5 # ~10 MPH
