@@ -19,6 +19,11 @@ from openpilot.sunnypilot.selfdrive.controls.lib.blinker_pause_lateral import Bl
 from openpilot.sunnypilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorque as LatControlTorqueV0
 
 
+def lane_changing(model_v2) -> bool:
+  """openpilot's lane change is running. Not preLaneChange: that waits without a time limit (blind spot, a blinker held through a curve)."""
+  return model_v2.meta.laneChangeState in (log.LaneChangeState.laneChangeStarting, log.LaneChangeState.laneChangeFinishing)
+
+
 class ControlsExt(ModelStateBase):
   def __init__(self, CP: structs.CarParams, params: Params):
     ModelStateBase.__init__(self)
@@ -56,7 +61,8 @@ class ControlsExt(ModelStateBase):
     return self.lat_active
 
   def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
-    if self.blinker_pause_lateral.update(sm['carState']):
+    lane_change_starting = sm['modelV2'].meta.laneChangeState == log.LaneChangeState.laneChangeStarting
+    if self.blinker_pause_lateral.update(sm['carState'], lane_change_starting):
       return False
 
     ss_sp = sm['selfdriveStateSP']
@@ -109,7 +115,7 @@ class ControlsExt(ModelStateBase):
     }
 
     return custom.CarControlSP.new_message(leadOne=self._leads[0], leadTwo=self._leads[1], mads=mads,
-                                           intelligentCruiseButtonManagement=icbm)
+                                           intelligentCruiseButtonManagement=icbm, laneChanging=lane_changing(sm['modelV2']))
 
   @staticmethod
   def publish_ext(CC_SP: custom.CarControlSP, sm: messaging.SubMaster, pm: messaging.PubMaster) -> None:
