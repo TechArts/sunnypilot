@@ -11,8 +11,10 @@ from openpilot.cereal import messaging, log, custom
 from opendbc.car.structs import car
 from opendbc.sunnypilot.car.interfaces import has_bsm
 from openpilot.common.params import Params
+from openpilot.selfdrive.ui.sunnypilot.alert_bookmark import publish_alert_bookmark
 from openpilot.selfdrive.ui.sunnypilot.layouts.settings.display import OnroadBrightness
 from openpilot.sunnypilot.models.helpers import ACTIVE_BUNDLE_KEYS, get_active_source
+from openpilot.sunnypilot.selfdrive import driver_profile
 from openpilot.sunnypilot.sunnylink.sunnylink_state import SunnylinkState
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.sunnypilot.widgets.screen_saver import ScreenSaverSP
@@ -30,6 +32,8 @@ class OnroadTimerStatus(Enum):
 
 
 class UIStateSP:
+  started: bool
+  _started_frame: int
   CP: "car.CarParams | None"
   has_longitudinal_control: bool
   chestnut_present: bool
@@ -74,8 +78,16 @@ class UIStateSP:
     self.custom_torque_params: bool = False
     self.torque_override_enabled: bool = False
     self._sp_initialized: bool = False
+    self.bookmark_pm: messaging.PubMaster | None = None  # set by the main layout, the UI's only userBookmark publisher
+    self.alert_bookmark: bool = driver_profile.DEFAULT_PROFILE.cues.bookmark  # DriverProfile.cues.bookmark, read once per drive
 
   def update(self) -> None:
+    if self.bookmark_pm is not None:
+      if self.started and self.sm.frame == self._started_frame:  # onroad start, set by UIState._update_status this update
+        self.alert_bookmark = driver_profile.load(self.params, report=False).cues.bookmark
+      if self.alert_bookmark:
+        publish_alert_bookmark(self.sm, self.bookmark_pm)
+
     if self.sunnylink_enabled:
       self.sunnylink_state.start()
     else:

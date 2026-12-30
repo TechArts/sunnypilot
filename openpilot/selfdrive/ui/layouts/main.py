@@ -27,6 +27,7 @@ class MainLayout(Widget):
     super().__init__()
 
     self._pm = messaging.PubMaster(['bookmarkButton', 'userBookmark'])
+    ui_state.bookmark_pm = self._pm  # ui_state forwards red/green-light alert bookmarks through this single userBookmark publisher
 
     self._sidebar = Sidebar()
     self._current_mode = MainState.HOME
