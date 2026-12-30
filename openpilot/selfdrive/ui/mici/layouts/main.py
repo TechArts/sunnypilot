@@ -25,6 +25,7 @@ class MiciMainLayout(Scroller):
     super().__init__(snap_items=True, spacing=0, pad=0, scroll_indicator=False, edge_shadows=False)
 
     self._pm = messaging.PubMaster(['bookmarkButton', 'userBookmark'])
+    ui_state.bookmark_pm = self._pm  # ui_state forwards red/green-light alert bookmarks through this single userBookmark publisher
 
     self._prev_onroad = False
     self._prev_standstill = False
