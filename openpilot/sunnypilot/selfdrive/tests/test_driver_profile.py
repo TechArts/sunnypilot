@@ -1,0 +1,322 @@
+"""
+Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
+
+This file is part of sunnypilot and is licensed under the MIT License.
+See the LICENSE.md file in the root directory for more details.
+"""
+import dataclasses
+import json
+import os
+import tempfile
+from types import SimpleNamespace
+from typing import cast
+
+from openpilot.cereal import custom, log
+from opendbc.car import structs
+from opendbc.car.structs import car
+from opendbc.car.hyundai.interface import CarInterface
+from opendbc.car.hyundai.tests.gv70 import car_params
+from opendbc.car.hyundai.values import CAR
+from opendbc.sunnypilot.car.hyundai.values import HyundaiSafetyFlagsSP
+from opendbc.sunnypilot.car.interfaces import setup_interfaces
+from openpilot.common.constants import CV
+from openpilot.common.params import Params
+from openpilot.common.test import OpenpilotTestCase
+from openpilot.common.realtime import DT_MDL
+from openpilot.selfdrive.test.longitudinal_maneuvers.harness import gv70_planner
+from openpilot.selfdrive.selfdrived.events import ET
+from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
+from openpilot.sunnypilot.selfdrive import driver_profile as dp
+from openpilot.sunnypilot.selfdrive.car.genesis_mode import GenesisModeButton
+from openpilot.sunnypilot.selfdrive.car.speed_limit_follow import SpeedLimitFollow
+from openpilot.sunnypilot.selfdrive.controls.lib import e2e_alerts_helper, over_speed_alert, red_light_alert, stop_cue
+from openpilot.sunnypilot.selfdrive.controls.lib.gas_resume import GasResume
+from openpilot.sunnypilot.selfdrive.controls.lib.red_light_alert import red_ahead_not_slowing
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit import vote
+from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.common import Mode
+from openpilot.sunnypilot.selfdrive.selfdrived.quiet_alerts import QuietEvents
+
+EventName = log.OnroadEvent.EventName
+SP_EventName = custom.OnroadEventSP.EventName
+GV70_CP, _ = car_params()
+
+
+def profile_with(**sections) -> dp.DriverProfile:
+  """DEFAULT_PROFILE with some keys replaced: profile_with(gas_resume={"enabled": False})."""
+  return dataclasses.replace(dp.DEFAULT_PROFILE, **{s: dataclasses.replace(getattr(dp.DEFAULT_PROFILE, s), **kv) for s, kv in sections.items()})
+
+
+def as_json(p: dp.DriverProfile) -> dict:
+  """The param's JSON object for p (what the notes tool writes)."""
+  return json.loads(json.dumps({"schema_version": dp.SCHEMA_VERSION, **dataclasses.asdict(p)}))
+
+
+class TestDefaultsAreTheForkConstants(OpenpilotTestCase):
+  """The cutover guard: a missing DriverProfile drives with the fork's signed-off defaults; a change here is a driver sign-off."""
+
+  def test_values(self):
+    p = dp.DEFAULT_PROFILE
+    assert (p.wheel_button.long_press, p.wheel_button.hold_s) == ("genesis_mode", 1.0)
+    assert p.main_button.long_press == "speed_limit_follow"
+    assert dataclasses.astuple(p.red_light) == (10.0, -0.5, 80.0, 10.0, 0.3, 5.0, 3.0, 2.0, 2.5, 1.3)
+    assert dataclasses.astuple(p.stop_cue) == (True, 4.5, 0.5, 5.0, 25.0, -2.5, 0.3, 5.0)
+    assert dataclasses.astuple(p.green_light) == (1.0, 1.0)
+    assert dataclasses.astuple(p.cues) == (True, True)
+    assert dataclasses.astuple(p.alerts) == (True, True)
+    assert dataclasses.astuple(p.speed_limit) == (25, 35, 55, 30, 5, 0.5)
+    assert dataclasses.astuple(p.over_speed) == (2.0, 5.0, 0, 5)
+    assert dataclasses.astuple(p.gas_resume) == (True, 0.5, 2.5, -0.8)
+    assert dataclasses.astuple(p.soft_stop) == (1.15, 5.0)
+    assert dataclasses.astuple(p.wait_for_green) == (True, 90.0)
+
+  def test_every_default_is_inside_its_range(self):
+    for name, cls in dp.SECTIONS.items():
+      for f in dataclasses.fields(cls):
+        if "range" in f.metadata:
+          lo, hi = f.metadata["range"]
+          assert lo <= f.default <= hi, f"{name}.{f.name}"
+        if "choices" in f.metadata:
+          assert f.default in f.metadata["choices"], f"{name}.{f.name}"
+
+  def test_numeric_keys_carry_a_unit_suffix(self):
+    unitless = {"low_speed_decel_gain"}
+    for cls in dp.SECTIONS.values():
+      for f in dataclasses.fields(cls):
+        if "range" in f.metadata and f.name not in unitless:
+          assert f.name.endswith(("_s", "_mps", "_mps2", "_mph", "_m")), f.name
+
+  def test_round_trip(self):
+    assert dp.parse(as_json(dp.DEFAULT_PROFILE)) == (dp.DEFAULT_PROFILE, [])
+
+
+class TestParse(OpenpilotTestCase):
+  def test_missing_and_empty_are_defaults(self):
+    assert dp.parse(None) == (dp.DEFAULT_PROFILE, [])
+    assert dp.parse({}) == (dp.DEFAULT_PROFILE, [])
+    assert dp.parse({"schema_version": 1, "red_light": {}}) == (dp.DEFAULT_PROFILE, [])
+
+  def test_out_of_range_is_clamped_per_key(self):
+    p, problems = dp.parse({"soft_stop": {"low_speed_decel_gain": 0.8}, "red_light": {"hold_s": 9.0, "min_speed_mph": 12}})
+    assert p.soft_stop.low_speed_decel_gain == 1.0  # never softer
+    assert p.red_light.hold_s == 1.0 and p.red_light.min_speed_mph == 12.0
+    assert len(problems) == 2 and all("clamped" in m for m in problems)
+
+  def test_strict_refuses_instead_of_clamping(self):
+    p, problems = dp.parse({"soft_stop": {"low_speed_decel_gain": 0.8}}, strict=True)
+    assert p.soft_stop.low_speed_decel_gain == 1.15 and "outside" in problems[0]
+
+  def test_wrong_types_take_the_default(self):
+    p, problems = dp.parse({"gas_resume": {"enabled": "yes", "hold_s": "1"}, "speed_limit": {"freeway_min_mph": 60.5},
+                            "wheel_button": {"long_press": "toggle"}, "cues": {"bookmark": 1}})
+    assert p.gas_resume == dp.DEFAULT_PROFILE.gas_resume
+    assert p.speed_limit.freeway_min_mph == 55 and p.wheel_button.long_press == "genesis_mode" and p.cues.bookmark
+    assert len(problems) == 5
+
+  def test_unknown_keys_and_sections_are_ignored_and_reported(self):
+    p, problems = dp.parse({"red_light": {"min_speed": 20}, "lasers": {"on": True}})
+    assert p == dp.DEFAULT_PROFILE and len(problems) == 2
+
+  def test_limit_ahead_decel_is_off_or_at_least_its_minimum(self):
+    for raw, want in ((0, 0.), (0.0, 0.), (0.05, 0.2), (0.2, 0.2), (1.0, 1.0), (9, 1.5), (-1, 0.)):
+      p, problems = dp.parse({"speed_limit": {"limit_ahead_decel_mps2": raw}})
+      assert p.speed_limit.limit_ahead_decel_mps2 == want and len(problems) == (raw not in (0, 0.2, 1.0)), raw
+    p, problems = dp.parse({"speed_limit": {"limit_ahead_decel_mps2": 0.05}}, strict=True)
+    assert p.speed_limit.limit_ahead_decel_mps2 == 0.5 and "between 0 (off) and 0.2" in problems[0]
+
+  def test_unknown_schema_version_is_all_defaults(self):
+    p, problems = dp.parse({"schema_version": 2, "soft_stop": {"low_speed_decel_gain": 1.3}})
+    assert p == dp.DEFAULT_PROFILE and len(problems) == 1
+
+  def test_not_an_object(self):
+    assert dp.parse([1, 2])[0] == dp.DEFAULT_PROFILE and dp.parse("x")[1]
+
+  def test_nan_is_a_wrong_type(self):
+    p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": float("nan")}})
+    assert p.gas_resume.lead_max_decel_mps2 == -0.8 and problems
+
+  def test_huge_ints(self):
+    p, problems = dp.parse({"gas_resume": {"lead_max_decel_mps2": 10 ** 400}, "speed_limit": {"freeway_min_mph": 10 ** 5000}})
+    assert p.gas_resume.lead_max_decel_mps2 == -0.8  # not a float: the default
+    assert p.speed_limit.freeway_min_mph == 75  # an int: clamped
+    assert len(problems) == 2 and all(len(m) < 200 for m in problems)
+
+
+# every JSON type and edge value once; every field rejects any other string or list the same way
+ADVERSARIAL = [None, True, False, 0, 1, -1, 7, 2 ** 63, 10 ** 400, -10 ** 400, 10 ** 5000, 0.5, -0.5, 1e308, -1e308, float("nan"), float("inf"),
+               "", "07:00", "\uff10", "../etc/passwd", "UTC\x00", "genesis_mode", "none", "plain", "speed_limit_follow", [], [0], [True], {},
+               {"a": 1}, "x" * 10000]
+
+
+def build_consumers(p: dp.DriverProfile) -> None:
+  """Everything that takes a profile section (planner helpers, vote, card and selfdrived parts), one step each where cheap."""
+  v = vote.SpeedLimitVote(0.05, p.speed_limit)
+  v.update(11.0, 11.0, 15.6, True, 10.0, False)
+  red_light_alert.RedLightAlertHelper(True, p.red_light)
+  red_ahead_not_slowing(15.0, 0.1, False, 40.0, 2.0, 3.0, False, p.red_light)
+  stop_cue.StopCueHelper(True, p)
+  e2e_alerts_helper.E2EAlertsHelper(GV70_CP, p.green_light)
+  over_speed_alert.OverSpeedAlertHelper(p.over_speed).alert.step(30.0, 20.0, 10, False)
+  g = GasResume(0.05, p.gas_resume)
+  g.update(False, 30.0, 25.0, -1.0)
+  g.ease_lead(-1.0, (SimpleNamespace(present=True, dRel=40.0, vRel=-3.0, aLeadK=0.0),), 30.0, 1.45)
+  GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), SimpleNamespace(get_bool=lambda k: True), p.wheel_button)
+  params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
+  SpeedLimitFollow(structs.CarParams(brand="hyundai", pcmCruise=False), structs.CarParamsSP(), params, p)
+  QuietEvents(car.CarParams.new_message(brand="hyundai"), p.alerts)
+
+
+class TestEveryAcceptedValueIsUsable(OpenpilotTestCase):
+  """Property: for every key and every adversarial value, parse() never raises, the result is canonical (its JSON parses back strictly to
+  itself) and every consumer can be built from it, so no value can stop a process at onroad start."""
+
+  def test_every_key_and_value(self):
+    for name, cls in dp.SECTIONS.items():
+      for f in dataclasses.fields(cls):
+        last_accepted = None
+        for raw in ADVERSARIAL:
+          for strict in (False, True):
+            p, problems = dp.parse({"schema_version": 1, name: {f.name: raw}}, strict=strict)
+            assert dp.parse(as_json(p), strict=True) == (p, []), (name, f.name, raw)
+            build_consumers(p)
+            if not problems:
+              last_accepted = p
+        if last_accepted is not None:
+          gv70_planner(last_accepted)
+
+  def test_top_level_garbage(self):
+    for raw in ADVERSARIAL:
+      for doc in (raw, {"schema_version": raw}, {"red_light": raw}, {raw if isinstance(raw, str) else "k": raw}):
+        build_consumers(dp.parse(doc)[0])
+
+
+NON_DEFAULT = profile_with(
+  wheel_button={"long_press": "none", "hold_s": 2.0}, main_button={"long_press": "plain"},
+  red_light={"min_speed_mph": 20.0, "hold_s": 0.5},
+  stop_cue={"enabled": False, "brake_now_accel_mps2": -3.0, "stop_sign_hold_s": 0.8, "stop_sign_rearm_clear_s": 9.0, "brake_now_hold_s": 0.6,
+            "brake_now_rearm_clear_s": 7.0},
+  green_light={"go_wait_s": 2.0, "brake_release_lookback_s": 0.5}, cues={"bookmark": False, "in_dashcam_mode": False},
+  alerts={"quiet_silent_steer_fault": False, "quiet_brake_disengage": False},
+  speed_limit={"school_zone_max_mph": 20, "school_street_min_mph": 40, "freeway_min_mph": 60,
+               "low_limit_max_mph": 35, "low_limit_offset_cap_mph": 0},
+  over_speed={"hold_s": 4.0, "rearm_clear_s": 10.0, "follow_gap_mph": 8}, gas_resume={"enabled": False, "lead_ease_s": 1.0},
+  soft_stop={"low_speed_decel_gain": 1.25, "low_speed_decel_speed_mps": 6.0})
+
+
+class TestProcessWiring(OpenpilotTestCase):
+  """Each process passes its loaded profile's sections to the right feature."""
+
+  def test_planner(self):
+    lp = gv70_planner(NON_DEFAULT)
+    p = NON_DEFAULT
+    assert lp.red_light_alert_helper.cfg is p.red_light
+    assert lp.stop_cue_helper.cfg is p.stop_cue and lp.stop_cue_helper.red_light is p.red_light
+    assert lp.e2e_alerts_helper.cfg is p.green_light
+    assert (lp.stop_cue_helper.stop_sign.hold_frames, lp.stop_cue_helper.stop_sign.rearm_frames) == (round(0.8 / DT_MDL), round(9.0 / DT_MDL))
+    assert (lp.stop_cue_helper.brake_now.hold_frames, lp.stop_cue_helper.brake_now.rearm_frames) == (round(0.6 / DT_MDL), round(7.0 / DT_MDL))
+    assert lp.over_speed_alert_helper.alert.hold_frames == round(4.0 / DT_MDL)
+    assert lp.over_speed_alert_helper.alert.rearm_frames == round(10.0 / DT_MDL)
+    assert lp.over_speed_alert_helper.follow_gap == 8
+    assert lp.gas_resume.cfg is p.gas_resume
+    assert lp.soft_stop is p.soft_stop
+    # the speed_limit section reaches the vote: its school-zone detection is the only school behaviour left
+    mph = lp.resolver._vote.mph
+    assert (mph.school_max, mph.school_base_min, mph.school_min) == (20, 40, 20)
+
+  def test_selfdrived(self):
+    Params().put(dp.PARAM_KEY, as_json(NON_DEFAULT), block=True)
+    CP = car.CarParams.new_message(brand="hyundai", openpilotLongitudinalControl=True)
+    sd = SelfdriveD(CP=CP, CP_SP=custom.CarParamsSP.new_message())
+    assert sd.profile == NON_DEFAULT
+    assert sd.events.get_events_mapping()[EventName.pedalPressed][ET.USER_DISABLE].audible_alert == log.SelfdriveState.AudibleAlert.disengage
+
+  def test_selfdrived_other_brand_never_quiet(self):
+    sd = SelfdriveD(CP=car.CarParams.new_message(brand="toyota"), CP_SP=custom.CarParamsSP.new_message())
+    assert sd.profile == dp.DEFAULT_PROFILE
+    hy = SelfdriveD(CP=car.CarParams.new_message(brand="hyundai"), CP_SP=custom.CarParamsSP.new_message())
+    for d, sound in ((sd, log.SelfdriveState.AudibleAlert.prompt), (hy, log.SelfdriveState.AudibleAlert.none)):
+      steer = d.events.get_events_mapping()[EventName.steerTempUnavailableSilent][ET.WARNING]
+      assert (steer.alert_text_1, steer.audible_alert) == ("Steering Assist Temporarily Unavailable", sound)
+
+
+class TestLoad(OpenpilotTestCase):
+  def setup_method(self):
+    self.params = Params(tempfile.mkdtemp())
+
+  def alert(self):
+    return self.params.get(dp.OFFROAD_ALERT)
+
+  def test_missing_param_is_defaults_without_alert(self):
+    assert dp.load(self.params) == dp.DEFAULT_PROFILE
+    assert self.alert() is None
+
+  def test_invalid_json_is_defaults_with_alert(self):
+    os.makedirs(os.path.dirname(self.params.get_param_path(dp.PARAM_KEY)), exist_ok=True)
+    with open(self.params.get_param_path(dp.PARAM_KEY), "w") as f:
+      f.write("{not json")
+    assert dp.load(self.params) == dp.DEFAULT_PROFILE
+    assert self.alert()["extra"].startswith("1: ")
+
+  def test_clamped_value_is_used_and_reported_then_cleared(self):
+    self.params.put(dp.PARAM_KEY, {"schema_version": 1, "gas_resume": {"lead_max_decel_mps2": -5.0}}, block=True)
+    assert dp.load(self.params).gas_resume.lead_max_decel_mps2 == -2.0
+    assert "lead_max_decel_mps2" in self.alert()["extra"]
+    self.params.put(dp.PARAM_KEY, as_json(dp.DEFAULT_PROFILE), block=True)
+    assert dp.load(self.params) == dp.DEFAULT_PROFILE
+    assert self.alert() is None
+
+  def test_read_only_load_never_writes_the_alert(self):
+    self.params.put(dp.PARAM_KEY, {"lasers": 1}, block=True)
+    assert dp.load(self.params, report=False) == dp.DEFAULT_PROFILE
+    assert self.alert() is None
+
+
+class TestProfileReachesTheFeatures(OpenpilotTestCase):
+  def test_gas_resume_off_is_the_upstream_planner(self):
+    g = GasResume(0.05, profile_with(gas_resume={"enabled": False}).gas_resume)
+    for _ in range(20):
+      g.update(True, 30., 25., -2.0)
+    assert g.update(False, 30., 25., -2.0) == -2.0
+    assert g.ease_lead(-1.5, (), 30., 1.45) == -1.5
+
+  def test_low_speed_decel_gain(self):
+    assert gv70_planner()._low_speed_decel_gain(3.0) == 1.15
+    assert gv70_planner(profile_with(soft_stop={"low_speed_decel_gain": 1.0}))._low_speed_decel_gain(3.0) == 1.0
+
+  def test_red_light_threshold(self):
+    cfg = profile_with(red_light={"min_speed_mph": 30.0}).red_light
+    assert red_ahead_not_slowing(20 * CV.MPH_TO_MS, 0.0, False, 40.0)
+    assert not red_ahead_not_slowing(20 * CV.MPH_TO_MS, 0.0, False, 40.0, cfg=cfg)
+
+  def test_freeway_min_mph_does_not_move_the_school_ramp_guard(self):
+    # the follow's freeway class at 40 must not end the school zones under OSM 40 (Lassen St, De Soto Ave, Pearblossom Hwy)
+    v = vote.SpeedLimitVote(0.05, profile_with(speed_limit={"freeway_min_mph": 40}).speed_limit)
+    assert v.mph.freeway == 55 and vote.vote(25, 25, 40, True, 30, v.mph) == (25, False, True)
+
+  def test_wheel_button_none_never_switches(self):
+    params = SimpleNamespace(store={}, remove=lambda k: None, get_bool=lambda k: True, put_bool=lambda k, v, block=False: None)
+    btn = GenesisModeButton(SimpleNamespace(carFingerprint="GENESIS_GV70_2ND_GEN"), params, profile_with(wheel_button={"long_press": "none"}).wheel_button)
+    cs = SimpleNamespace(gearShifter=structs.CarState.GearShifter.park, vEgo=0.0)
+    assert not any(btn.update(p, cs, False) for p in [False] * 100 + [True] * 300)
+
+  def test_main_button_plain_turns_the_follow_off(self):
+    params = cast(Params, SimpleNamespace(get=lambda k, return_default=False: {"SpeedLimitMode": Mode.warning}.get(k, 5)))
+    CP = structs.CarParams(brand="hyundai", pcmCruise=False)
+    CP_SP = structs.CarParamsSP(safetyParam=int(HyundaiSafetyFlagsSP.MAIN_BUTTON_ENGAGE))
+    assert SpeedLimitFollow(CP, CP_SP, params).available
+    assert not SpeedLimitFollow(CP, CP_SP, params, profile_with(main_button={"long_press": "plain"})).available
+
+
+
+class TestSafety(OpenpilotTestCase):
+  def test_no_safety_bit_depends_on_the_settings(self):
+    """The [param] keys the profile writes and DriverProfile itself, through opendbc's params path: safetyParam and the flags that feed it stay."""
+    def build(params_list):
+      CP = CarInterface.get_non_essential_params(CAR.GENESIS_GV70_2ND_GEN)
+      CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.GENESIS_GV70_2ND_GEN)
+      setup_interfaces(CarInterface, CP, CP_SP, params_list)
+      return CP, CP_SP
+    driver = {"HyundaiSteerFeel": "3", "HyundaiCurveHold": "1", "HyundaiTakeoverTorque": "150", "HyundaiTakeoverReleaseTorque": "100",
+              "HyundaiTakeoverHold": "500", "HyundaiResumeAngleRate": "22", dp.PARAM_KEY: json.dumps(as_json(dp.DEFAULT_PROFILE))}
+    (cp0, sp0), (cp1, sp1) = build([]), build([driver])
+    assert sp0.safetyParam == sp1.safetyParam
+    assert [c.safetyParam for c in cp0.safetyConfigs] == [c.safetyParam for c in cp1.safetyConfigs]
