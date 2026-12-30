@@ -162,7 +162,8 @@ class SelfdriveD:
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
-    self.ignored_processes = {'mapd', }
+    # traffic_lightd: reads the light for the GV70 start-on-red guard; its death must not disengage (the guard then latches no red)
+    self.ignored_processes = {'mapd', 'traffic_lightd'}
 
     # Determine startup event
     is_remote = build_metadata.openpilot.comma_remote or build_metadata.openpilot.sunnypilot_remote
