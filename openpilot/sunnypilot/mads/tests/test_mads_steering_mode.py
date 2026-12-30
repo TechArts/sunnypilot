@@ -22,8 +22,9 @@ EventNameSP = custom.OnroadEventSP.EventName
 SafetyModel = structs.CarParams.SafetyModel
 
 
-def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v_ego=0.0):
+def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v_ego=0.0, can_valid=True):
   cs = structs.CarState()
+  cs.canValid = can_valid
   cs.brakePressed = brake_pressed
   cs.regenBraking = regen_braking
   cs.standstill = standstill
@@ -32,9 +33,11 @@ def make_car_state(brake_pressed=False, regen_braking=False, standstill=False, v
   return cs
 
 
-def make_panda_state(mocker, controls_allowed_lateral=True):
+def make_panda_state(mocker, controls_allowed_lateral=True, ignition=True):
   ps = mocker.MagicMock()
   ps.controlsAllowedLateral = controls_allowed_lateral
+  ps.ignitionLine = ignition
+  ps.ignitionCan = False
   ps.safetyModel = SafetyModel.hyundai
   return ps
 
@@ -275,3 +278,19 @@ class TestBrandSteeringModeRestrictions(OpenpilotTestCase):
     params = mocker.MagicMock()
     params.get = mocker.MagicMock(return_value=MadsSteeringModeOnBrake.REMAIN_ACTIVE)
     assert read_steering_mode_param(CP, CP_SP, params) == MadsSteeringModeOnBrake.REMAIN_ACTIVE
+
+
+class TestMainOff(OpenpilotTestCase):
+  def main_off(self, mocker, keeps_lateral):
+    mads, sd = make_mads(mocker, MadsSteeringModeOnBrake.REMAIN_ACTIVE)
+    mads.main_off_keeps_lateral = keeps_lateral
+    cs = make_car_state()
+    cs.cruiseState.available = False
+    mads.update(cs)
+    return sd.events_sp.has(EventNameSP.lkasDisable)
+
+  def test_main_off_ends_lateral(self, mocker):
+    assert self.main_off(mocker, keeps_lateral=False)
+
+  def test_main_off_keeps_lateral_where_main_is_only_cruise(self, mocker):
+    assert not self.main_off(mocker, keeps_lateral=True)
