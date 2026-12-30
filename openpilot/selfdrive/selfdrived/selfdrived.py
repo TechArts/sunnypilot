@@ -162,7 +162,8 @@ class SelfdriveD:
     self.state_machine = StateMachine()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
-    self.ignored_processes = {'mapd', }
+    # traffic_lightd: reads the light for the GV70 start-on-red guard; its death must not disengage (the guard then latches no red)
+    self.ignored_processes = {'mapd', 'traffic_lightd'}
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
     nvme_expected = os.path.exists('/dev/nvme0n1') or (not os.path.isfile("/persist/comma/living-in-the-moment"))
