@@ -57,6 +57,21 @@ MonitoringPolicy = log.DriverMonitoringState.MonitoringPolicy
 TurnDirection = custom.ModelDataV2SP.TurnDirection
 
 IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
+
+
+def panda_safety_mismatch(pandaState, i: int, CP) -> bool:
+  # A panda whose ignition dropped and that went to silent/noOutput is shutting down with the car,
+  # not drifting from the car's safety config (selfdrived outlives it by a few frames at engine off).
+  if not (pandaState.ignitionLine or pandaState.ignitionCan) and pandaState.safetyModel in IGNORED_SAFETY_MODES:
+    return False
+  # All pandas must match the list of safetyConfigs, and if outside this list, must be silent or noOutput
+  if i < len(CP.safetyConfigs):
+    return pandaState.safetyModel != CP.safetyConfigs[i].safetyModel or \
+           pandaState.safetyParam != CP.safetyConfigs[i].safetyParam or \
+           pandaState.alternativeExperience != CP.alternativeExperience
+  return pandaState.safetyModel not in IGNORED_SAFETY_MODES
+
+
 # the planner cues that stay on in dashcam mode (Genesis mode: the car's own cruise drives): red light ahead, green light / lead departed,
 # cross traffic at a move-off
 PASSIVE_CUES = (custom.OnroadEventSP.EventName.redLightAlert, custom.OnroadEventSP.EventName.e2eChime,
@@ -411,13 +426,7 @@ class SelfdriveD:
       self.events_sp.add(custom.OnroadEventSP.EventName.laneTurnRight)
 
     for i, pandaState in enumerate(self.sm['pandaStates']):
-      # All pandas must match the list of safetyConfigs, and if outside this list, must be silent or noOutput
-      if i < len(self.CP.safetyConfigs):
-        safety_mismatch = pandaState.safetyModel != self.CP.safetyConfigs[i].safetyModel or \
-                          pandaState.safetyParam != self.CP.safetyConfigs[i].safetyParam or \
-                          pandaState.alternativeExperience != self.CP.alternativeExperience
-      else:
-        safety_mismatch = pandaState.safetyModel not in IGNORED_SAFETY_MODES
+      safety_mismatch = panda_safety_mismatch(pandaState, i, self.CP)
 
       # safety mismatch allows some time for pandad to set the safety mode and publish it back from panda
       if (safety_mismatch and self.sm.frame*DT_CTRL > 10.) or pandaState.safetyRxChecksInvalid or self.mismatch_counter >= 200:
