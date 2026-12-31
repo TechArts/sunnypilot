@@ -17,8 +17,8 @@ from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
-from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import (E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD, LEAD_DEPART_DIST_THRESHOLD,
-                                                                           LEAD_DEPART_GO_SPEED, LEAD_DEPART_GO_WAIT_S)
+from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import (E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD, LEAD_DEPART_GO_GAIN,
+                                                                           LEAD_DEPART_GO_SPEED)
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, Lookup
 from openpilot.sunnypilot.selfdrive.controls.lib.tests.test_wait_for_green import FakeSignals, FakeSM
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
@@ -278,7 +278,7 @@ class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
   def test_moving_lead_chimes(self, helper):
     events = FakeEvents()
     stop(helper, events, lead_d=1.6)
-    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0)) == 1
+    assert len(run(helper, events, frames(5.0), lead_d=3.7, lead_v=1.0)) == 1
 
   def test_queue_creep_does_not_chime_until_the_lead_drives_off(self, helper):
     """14e 7:05.9: the stopped lead creeps ~2 m at <= 0.77 m/s and stops again: no chime; it drives off later: one chime."""
@@ -287,19 +287,31 @@ class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
     assert run(helper, events, frames(2.0), lead_d=6.6, lead_v=0.75) == []
     assert run(helper, events, frames(5.0), lead_d=6.7) == []
     chimed = run(helper, events, frames(5.0), lead_d=7.9, lead_v=1.1)
-    assert len(chimed) == 1 and chimed[0] >= frames(LEAD_DEPART_GO_WAIT_S) - 1  # a full wait once the lead goes
+    assert chimed == [0]  # held since the creep (its wait is over): it chimes the frame the lead goes
 
-  def test_slow_pull_away_chimes_within_half_a_second_of_the_lead_going(self, helper):
-    """188 20:04.3: on the brake 5.5 m behind a lead that pulls away slowly (its radar dRel, vLead every 0.1 s from 20:02.5); it is clearly
-    going (1 m off, past the creep speed) at 20:03.4 and the chime came 1.0 s later, at 20:04.3."""
+  def test_slow_pull_away_chimes_as_soon_as_the_lead_is_going(self, helper):
+    """188 20:04.3: on the brake 5.5 m behind a lead that pulls away slowly (its radar dRel, vLead every 0.1 s from 20:02.5); it is going
+    by the driver's rule (past the creep speed and 2 m off) at 20:04.0, the chime came at 20:04.3 (the trigger 20:03.36 + a 1.0 s wait)."""
     radar = [(5.90, 0.47), (5.95, 0.52), (6.10, 0.58), (6.20, 0.62), (6.25, 0.64), (6.40, 0.73), (6.55, 0.83), (6.55, 0.79), (6.65, 0.88),
              (6.75, 1.05), (6.85, 1.09), (6.95, 1.15), (7.05, 1.18), (7.25, 1.21), (7.35, 1.24), (7.50, 1.36), (7.60, 1.45), (7.65, 1.63),
              (7.80, 1.83), (7.95, 1.98), (8.35, 2.28), (8.65, 2.58)]
     events = FakeEvents()
     stop(helper, events, lead_d=5.5, brake=True)
-    going = next(i * 0.1 for i, (d, v) in enumerate(radar) if v > LEAD_DEPART_GO_SPEED and d - 5.5 > LEAD_DEPART_DIST_THRESHOLD)
+    going = next(i * 0.1 for i, (d, v) in enumerate(radar) if v > LEAD_DEPART_GO_SPEED and d - 5.5 >= LEAD_DEPART_GO_GAIN)
     chimed = [i * 0.1 for i, (d, v) in enumerate(radar) if run(helper, events, frames(0.1), lead_d=d, lead_v=v, brake=True)]
-    assert len(chimed) == 1 and chimed[0] - going <= 0.5
+    assert len(chimed) == 1 and 0 <= chimed[0] - going <= 0.1  # 20a: 0.3 s after
+
+  def test_lurch_under_two_metres_does_not_chime(self, helper):
+    """The driver's rule: a lead that lurches (here 1.1 s past LEAD_DEPART_GO_SPEED, up to 1.5 m/s) and stops again within 2 m is not leaving."""
+    speeds = [0.5, 0.9, 1.2, 1.4] + [1.5] * 7 + [1.4, 1.2, 0.9, 0.5, 0.2]
+    events = FakeEvents()
+    stop(helper, events, lead_d=4.0, brake=True)
+    d = 4.0
+    for v in speeds:
+      d += v * 0.1
+      assert run(helper, events, frames(0.1), lead_d=d, lead_v=v, brake=True) == []
+    assert d - 4.0 < 2.0
+    assert run(helper, events, frames(3.0), lead_d=d, brake=True) == []
 
   def test_trigger_waits_for_the_lead_to_move(self, helper):
     """Distance grown first (radar noise), the lead pulls away later: the trigger counts from its speed."""
@@ -323,7 +335,7 @@ class TestForwardGearOnly(OpenpilotTestCase):
   def test_lead_depart_chimes_in_a_forward_gear(self, helper, gear):
     events = FakeEvents()
     stop(helper, events, lead_d=1.6, gear=gear)
-    assert len(run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear)) == 1
+    assert len(run(helper, events, frames(5.0), lead_d=3.7, lead_v=1.0, gear=gear)) == 1
 
   @parameterized.expand(NOT_FORWARD_GEARS, names=("gear",))
   def test_no_chime_when_not_in_a_forward_gear(self, helper, gear):
@@ -331,7 +343,7 @@ class TestForwardGearOnly(OpenpilotTestCase):
     stop(helper, events, gear=gear)
     assert run(helper, events, frames(5.0), path_end=GREEN, gear=gear) == []
     stop(helper, events, lead_d=1.6, gear=gear)
-    assert run(helper, events, frames(5.0), lead_d=2.7, lead_v=1.0, gear=gear) == []
+    assert run(helper, events, frames(5.0), lead_d=3.7, lead_v=1.0, gear=gear) == []
 
 
 class TestLeadDepartOnlyWithoutOpenpilotLong(OpenpilotTestCase):

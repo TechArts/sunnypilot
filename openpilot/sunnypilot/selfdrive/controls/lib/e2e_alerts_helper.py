@@ -26,6 +26,9 @@ LEAD_DEPART_GO_SPEED = 0.9
 # and moving for 0.3 s, and the creep check above holds a slow lead, so a full go_wait_s only made the chime late (188 20:04.3, 1.0 s after
 # the lead was clearly going at 20:03.4; the driver goes on the brake release, which this still catches)
 LEAD_DEPART_GO_WAIT_S = 0.3
+# m the lead must also be this much farther than at our stop when it chimes: a creep or a lurch that stops within 2 m is not leaving (the
+# driver's rule); a 0.3 s wait alone lets a lurch past LEAD_DEPART_GO_SPEED for ~0.7 s chime at ~1.7 m
+LEAD_DEPART_GO_GAIN = 2.0
 TRIGGER_TIMER_THRESHOLD = 0.3
 OP_GO_ACCEL = 0.1  # m/s^2: openpilot driving the speed commands at least this: it is pulling away (the car moves ~0.5 s later, 113 28:03)
 
@@ -74,8 +77,10 @@ class E2EAlertsHelper:
     self.moving = False
     self.long_active = False
     self.op_going = False
-    self.pending_frame: int | None = None  # frame of a trigger that waits go_wait_s before it chimes
-    self.lead_held = False  # the pending lead departure reached its deadline with the lead too slow: its wait restarts while it stays slow
+    self.pending_frame: int | None = None  # frame of a trigger that waits its wait (go_wait_s, LEAD_DEPART_GO_WAIT_S) before it chimes
+    self.lead_held = False  # the pending lead departure reached its deadline with the lead not yet going: held until it goes, then chimes
+    self.lead_d = 0.0
+    self.lead_stop_d = -1.0  # the lead's closest distance at this stop, kept from the lead-departure trigger
     self.pending_green = False
     self.stop_chimed = False  # one chime per stop (green and lead-depart share it), cleared when the car moves
     self.brake_pressed = False
@@ -97,7 +102,7 @@ class E2EAlertsHelper:
     model_x = sm['modelV2'].position.x
     max_idx = len(model_x) - 1
     self.has_lead = sm['radarState'].leadOne.present
-    lead_dRel = sm['radarState'].leadOne.dRel
+    lead_dRel = self.lead_d = sm['radarState'].leadOne.dRel
     lead_vLead = self.lead_v = sm['radarState'].leadOne.vLead
 
     standstill = CS.standstill
@@ -160,6 +165,7 @@ class E2EAlertsHelper:
 
       if self.lead_depart_trigger_timer * DT_MDL > TRIGGER_TIMER_THRESHOLD:
         lead_depart_trigger = True
+        self.lead_stop_d = self.last_lead_distance
     elif self.lead_depart_state != E2EStates.ARMED:
       self.last_lead_distance = -1
       self.lead_depart_trigger_timer = 0
@@ -240,10 +246,13 @@ class E2EAlertsHelper:
     if self.pending_frame is not None and not alert_on:
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
     wait_s = self.cfg.go_wait_s if self.pending_green else LEAD_DEPART_GO_WAIT_S
-    due = self.pending_frame is not None and not red_hold and (self.frame - self.pending_frame) * DT_MDL >= wait_s
-    # a lead departure chimes only while that lead is still going: one that crept and slowed restarts the wait until it really drives off
-    if ((due or self.lead_held) and self.pending_frame is not None and not self.pending_green and self.has_lead and
-        self.lead_v <= LEAD_DEPART_GO_SPEED):
+    # a held lead departure already waited: it chimes the frame its lead goes
+    due = (self.pending_frame is not None and not red_hold and
+           (self.lead_held or (self.frame - self.pending_frame) * DT_MDL >= wait_s))
+    # a lead departure chimes only once that lead is going: past the creep speed and 2 m off our stop; one that crept or lurched and stopped
+    # stays held until it really drives off
+    lead_going = self.lead_v > LEAD_DEPART_GO_SPEED and self.lead_d - self.lead_stop_d >= LEAD_DEPART_GO_GAIN
+    if due and not self.pending_green and self.has_lead and not lead_going:
       self.pending_frame, self.lead_held, due = self.frame, True, False
     if due and self._driver_released_brake(self.pending_frame):
       self.pending_frame = None  # decided at the deadline: the driver let go of the brake and has not pressed it again, already going
