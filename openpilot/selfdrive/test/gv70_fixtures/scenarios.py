@@ -742,12 +742,13 @@ SCENARIOS: list[dict] = [
    "expect": [_e("e2e", "chime", absent=True)],
    "known_bad": None},
   {"name": "leaddep_true_92_0847", "kind": "lead_depart_chime", "picture_checked": False,
-   "truth": [_t("8:47.1", "(log) the lead drives off at vLead 1.02, the true chime closest to LEAD_DEPART_MIN_SPEED")],
-   "expect": [_e("e2e", r"lead_depart chime vLead 1\.02", "8:47.1", 0.15)],
+   "truth": [_t("8:46.9", "(log) the lead drives off (held since its 8:46.1 trigger, past LEAD_DEPART_GO_SPEED and 2 m off at vLead 0.99; " +
+                          "20a chimed 8:47.1 at 1.02), the true chime closest to the gates")],
+   "expect": [_e("e2e", r"lead_depart chime vLead 0\.99", "8:46.9", 0.15)],
    "known_bad": None},
   {"name": "leaddep_true_84_7849", "kind": "lead_depart_chime", "picture_checked": False,
-   "truth": [_t("78:49.5", "(log) the lead drives off at vLead 1.39")],
-   "expect": [_e("e2e", r"lead_depart chime vLead 1\.39", "78:49.5", 0.15)],
+   "truth": [_t("78:49.0", "(log) the lead drives off: 2 m off its stop at vLead 1.21 (20a chimed 78:49.5 at vLead 1.39)")],
+   "expect": [_e("e2e", r"lead_depart chime vLead 1\.21", "78:49.0", 0.15)],
    "known_bad": None},
   # red_cue_good: a real red-light cue fires (a gate change that silences one fails here)
   {"name": "cue_ac_0754", "kind": "red_cue_good", "picture_checked": False,
@@ -1277,15 +1278,25 @@ SCENARIOS: list[dict] = [
    "known_bad": None},
   # a stopped lead that creeps a car length and stops again is not leaving; one that drives off chimes (14e, build 18a)
   {"name": "lead_depart_14e_0628", "kind": "lead_depart_chime", "picture_checked": True,
-   "truth": [_t("6:19.5", "(log) stopped in a queue 3.7 m behind a lead, cruise off"),
+   "truth": [_t("6:06.5", "stopped on the brake behind a dark SUV (log 3.6 m); its brake lights go off and it rolls away (frames 6:05.5-6:11.0)"),
+             _t("6:08.5", "(log) the SUV 2.3 m off its stop at vLead 0.94, 9.5 m at 6:12; the driver lets go 6:08.9, follows 6:09.4"),
+             _t("6:19.5", "(log) stopped in a queue 3.7 m behind a lead, cruise off"),
              _t("6:28.8", "the lead pulls away (log: vLead 1.3, 6 m), 18a chimed"), _t("6:31.0", "the driver follows")],
-   "expect": [_e("e2e", "lead_depart chime", "6:28.8", 1.0)],
+   "expect": [_e("e2e", "lead_depart chime", "6:08.5", 0.3), _e("e2e", "lead_depart chime", "6:28.8", 1.0)],
    "known_bad": None},
   {"name": "lead_depart_14e_0705", "kind": "lead_depart_chime", "picture_checked": True,
    "truth": [_t("6:57.0", "(log) stopped 4.5 m behind the lead"),
              _t("7:03.5", "the lead creeps ~2 m at 2 mph (log: <= 0.77 m/s) and stops at 6.7 m; 18a chimed 7:05.9"),
              _t("7:18.0", "(log) the lead drives off (vLead 0.9 at 7:20.4)"), _t("7:25.0", "the driver goes")],
    "expect": [_e("e2e", "lead_depart chime", "7:11.0", 8.0, absent=True), _e("e2e", "lead_depart chime", "7:21.4", 1.5)],
+   "known_bad": None},
+  # the driver (2026-12-30): the lead-departure chime comes promptly once the lead is clearly going (20a waited a full go_wait_s after it)
+  {"name": "leaddep_188_2004", "kind": "lead_depart_chime", "picture_checked": True,
+   "truth": [_t("19:58.7", "the light turns green; cruise off, stopped on the brake ~5.5 m behind a red sedan"),
+             _t("20:03.4", "(log) the sedan, pulling away slowly from 20:01.7, is 1.25 m off at vLead 1.05; video: it pulls away 20:03.5-20:05.0"),
+             _t("20:04.0", "(log) 2.0 m off at vLead 1.36: going by the driver's rule (no chime on a creep or lurch <= 2 m)"),
+             _t("20:04.3", "20a chimed (the driver's bookmark 20:04.4: late)"), _t("20:04.6", "(log) the driver lets go of the brake")],
+   "expect": [_e("e2e", "lead_depart chime", "20:04.0", 0.15)],
    "known_bad": None},
   # the map lookup's stop sign ahead (2026-12-18; map_sign: a line when map_signals.MapAhead.stop_sign_ahead_m appears, with its distance
   # and "parking lot" for a flagged one, or goes). The late stop-sign cue skips a parking lot's stop sign (osm_signals_build.parking_lot_stop,
@@ -1309,12 +1320,12 @@ SCENARIOS: list[dict] = [
   {"name": "mapss_143_0746", "kind": "map_sign_found", "picture_checked": True,
    "truth": [_t("7:40.4", "(log) manual 12-15 mph on a service road (not a parking lot), mapped stop sign 40 m ahead"),
              _t("7:46.0", "STOP sign on the right at 7:46-7:48"),
-             _t("7:46.9", "(log) light braking from 7:42.8, coasting, braking again from 7:45.2; rolls the line at 7.5 mph, nothing crossing. "
+             _t("7:46.9", "(log) light braking from 7:42.8, coasting, braking again from 7:45.2; rolls the line at 7.5 mph, nothing crossing. " +
                           "No cue by the coasting rule: the stop never needed 2.5 m/s^2 braking now while 10 m or more out")],
    "expect": [_e("map_sign", r"map stop sign \d+ m", "7:43.5", 3.0, held=True)],
    "known_bad": None},
   {"name": "mapss_bf_4732", "kind": "map_sign_parallel", "picture_checked": False,
-   "truth": [_t("47:32.0", "(log) freeway at 61 mph beside a parallel residential street, its all-way stop node (Port Road / Dawes Avenue) "
+   "truth": [_t("47:32.0", "(log) freeway at 61 mph beside a parallel residential street, its all-way stop node (Port Road / Dawes Avenue) " +
                            "5.5 m right of the path from 182 m")],
    "expect": [_e("map_sign", r"map stop sign \d+ m", "47:37.0", 3.0, absent=True, held=True), _e("stop_cue", "stop sign cue", absent=True)],
    "known_bad": None},
@@ -1336,7 +1347,7 @@ SCENARIOS: list[dict] = [
    "expect": [_e("vote", "limit 25 car", "24:11.0", 3.0)],
    "known_bad": None},
   {"name": "schoolturn_14e_2708", "kind": "speed_limit_school", "picture_checked": False,
-   "truth": [_t("27:08.0", "(log) right turn from Monogram Ave (the car's 25) onto San Fernando Mission Blvd (OSM 40); 18a's school heuristic "
+   "truth": [_t("27:08.0", "(log) right turn from Monogram Ave (the car's 25) onto San Fernando Mission Blvd (OSM 40); 18a's school heuristic " +
                            "raised to OSM's 40 at 27:08.8 with no read after the turn"),
              _t("27:42.0", "(log) the camera reads 40, the nav 40 from 27:43.9: the posted 40 confirmed after the turn")],
    "expect": [_e("vote", r"limit 40 ", "27:25.0", 17.0, absent=True), _e("vote", "limit 40 car", "27:43.9", 1.5)],
@@ -1353,8 +1364,8 @@ SCENARIOS: list[dict] = [
    "expect": [_e("vote", "limit 25 car", "9:45.3", 1.0), _e("vote", r"limit 30 ", "11:30.0", 80.0, absent=True)],
    "known_bad": None},
   {"name": "limit_141_1206", "kind": "over_speed_true", "picture_checked": False,
-   "truth": [_t("12:06.9", "(log) over-speed chime at 37 mph in the car's 25 on Lindley Ave (OSM 30): posted limit not confirmed (no sign "
-                           "in view 10:10-12:45); the evidence is the car's 25, the nav's on all 6 passes and read entering this stretch "
+   "truth": [_t("12:06.9", "(log) over-speed chime at 37 mph in the car's 25 on Lindley Ave (OSM 30): posted limit not confirmed (no sign " +
+                           "in view 10:10-12:45); the evidence is the car's 25, the nav's on all 6 passes and read entering this stretch " +
                            "from Devonshire on ce 5:00.8")],
    "expect": [_e("over_speed", r"chime 37 mph in 25", "12:06.9", 0.5)],
    "known_bad": None},

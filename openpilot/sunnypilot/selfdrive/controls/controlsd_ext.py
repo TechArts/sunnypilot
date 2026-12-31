@@ -62,8 +62,8 @@ class ControlsExt(ModelStateBase):
     return self.lat_active
 
   def _get_lat_active(self, sm: messaging.SubMaster) -> bool:
-    lane_changing = sm['modelV2'].meta.laneChangeState == log.LaneChangeState.laneChangeStarting
-    if self.blinker_pause_lateral.update(sm['carState'], lane_changing):
+    lane_change_starting = sm['modelV2'].meta.laneChangeState == log.LaneChangeState.laneChangeStarting
+    if self.blinker_pause_lateral.update(sm['carState'], lane_change_starting):
       return False
 
     ss_sp = sm['selfdriveStateSP']

@@ -104,21 +104,6 @@ def process_hud_alert(enabled, fingerprint, hud_control):
   return sys_warning, sys_state, left_lane_warning, right_lane_warning
 
 
-def parse_tq_rdc_gain(val):
-  """
-  Returns the float value divided by 100 if val is not None, else returns None.
-  """
-  if val is not None:
-    return float(val) / 100
-  return None
-
-
-def parse_scaled_value(val, scale=10):
-  if val is not None:
-    return float(val) / scale
-  return None
-
-
 class CarController(CarControllerBase, CcncCarController, EsccCarController, LeadDataCarController, LongitudinalController, MadsCarController,
                     IntelligentCruiseButtonManagementInterface, ClusterAlertCarController, AdasDrvInterceptorCarController):
   def __init__(self, dbc_names, CP, CP_SP):
