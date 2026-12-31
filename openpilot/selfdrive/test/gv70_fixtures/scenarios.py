@@ -746,8 +746,8 @@ SCENARIOS: list[dict] = [
    "expect": [_e("e2e", r"lead_depart chime vLead 1\.02", "8:47.1", 0.15)],
    "known_bad": None},
   {"name": "leaddep_true_84_7849", "kind": "lead_depart_chime", "picture_checked": False,
-   "truth": [_t("78:49.5", "(log) the lead drives off at vLead 1.39")],
-   "expect": [_e("e2e", r"lead_depart chime vLead 1\.39", "78:49.5", 0.15)],
+   "truth": [_t("78:48.3", "(log) the lead drives off: 1 m off its stop, vLead 0.91 (20a chimed 78:49.5 at vLead 1.39)")],
+   "expect": [_e("e2e", r"lead_depart chime vLead 1\.11", "78:48.8", 0.15)],
    "known_bad": None},
   # red_cue_good: a real red-light cue fires (a gate change that silences one fails here)
   {"name": "cue_ac_0754", "kind": "red_cue_good", "picture_checked": False,
@@ -1286,6 +1286,13 @@ SCENARIOS: list[dict] = [
              _t("7:03.5", "the lead creeps ~2 m at 2 mph (log: <= 0.77 m/s) and stops at 6.7 m; 18a chimed 7:05.9"),
              _t("7:18.0", "(log) the lead drives off (vLead 0.9 at 7:20.4)"), _t("7:25.0", "the driver goes")],
    "expect": [_e("e2e", "lead_depart chime", "7:11.0", 8.0, absent=True), _e("e2e", "lead_depart chime", "7:21.4", 1.5)],
+   "known_bad": None},
+  # the driver (2026-12-30): the lead-departure chime comes promptly once the lead is clearly going (20a waited a full go_wait_s after it)
+  {"name": "leaddep_188_2004", "kind": "lead_depart_chime", "picture_checked": True,
+   "truth": [_t("19:58.7", "the light turns green; cruise off, stopped on the brake ~5.5 m behind a red sedan"),
+             _t("20:03.4", "(log) the sedan, pulling away slowly from 20:01.7, is 1.25 m off at vLead 1.05; video: it pulls away 20:03.5-20:05.0"),
+             _t("20:04.3", "20a chimed (the driver's bookmark 20:04.4: late)"), _t("20:04.6", "(log) the driver lets go of the brake")],
+   "expect": [_e("e2e", "lead_depart chime", "20:03.7", 0.35)],
    "known_bad": None},
   # the map lookup's stop sign ahead (2026-12-18; map_sign: a line when map_signals.MapAhead.stop_sign_ahead_m appears, with its distance
   # and "parking lot" for a flagged one, or goes). The late stop-sign cue skips a parking lot's stop sign (osm_signals_build.parking_lot_stop,

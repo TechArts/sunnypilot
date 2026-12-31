@@ -17,7 +17,8 @@ from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib import wait_for_green as wfg
-from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD
+from openpilot.sunnypilot.selfdrive.controls.lib.e2e_alerts_helper import (E2EAlertsHelper, GREEN_LIGHT_X_THRESHOLD, LEAD_DEPART_DIST_THRESHOLD,
+                                                                           LEAD_DEPART_GO_SPEED, LEAD_DEPART_GO_WAIT_S)
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import LIGHT, Lookup
 from openpilot.sunnypilot.selfdrive.controls.lib.tests.test_wait_for_green import FakeSignals, FakeSM
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
@@ -89,6 +90,16 @@ def green_until_trigger(helper, events, brake=True):
   for _ in range(frames(2.0)):
     assert run(helper, events, 1, path_end=GREEN, brake=brake) == []
     if helper.pending_frame is not None:
+      return
+  raise AssertionError("no trigger")
+
+
+def lead_until_trigger(helper, events, brake=False):
+  """The close lead pulls away (7.5 m at 2 m/s) with the brake in the given state until the trigger starts the wait; no chime before it."""
+  for _ in range(frames(2.0)):
+    assert run(helper, events, 1, lead_d=7.5, lead_v=2.0, brake=brake) == []
+    if helper.pending_frame is not None:
+      assert not helper.pending_green
       return
   raise AssertionError("no trigger")
 
@@ -179,8 +190,7 @@ class TestGreenChimeUniversal(OpenpilotTestCase):
   def test_lead_depart_turned_off_during_the_wait_does_not_chime(self, helper):
     events = FakeEvents()
     stop(helper, events, lead_d=4.0)
-    run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
-    assert helper.pending_frame is not None and not helper.pending_green
+    lead_until_trigger(helper, events)
     disable(helper, "LeadDepartAlert")
     assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
 
@@ -251,11 +261,7 @@ class TestBrakeReleaseIsGoing(OpenpilotTestCase):
     """Route 5d 3:07.4: the car ahead pulled away, the driver let go of the brake before the chime."""
     events = FakeEvents()
     stop(helper, events, lead_d=4.0, brake=True)
-    for _ in range(frames(2.0)):
-      run(helper, events, 1, lead_d=7.5, brake=True, lead_v=2.0)
-      if helper.pending_frame is not None:
-        break
-    assert helper.pending_frame is not None and not helper.pending_green
+    lead_until_trigger(helper, events, brake=True)
     run(helper, events, frames(0.2), lead_d=7.5, brake=True, lead_v=2.0)
     assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0) == []
 
@@ -281,7 +287,19 @@ class TestLeadDepartNeedsAMovingLead(OpenpilotTestCase):
     assert run(helper, events, frames(2.0), lead_d=6.6, lead_v=0.75) == []
     assert run(helper, events, frames(5.0), lead_d=6.7) == []
     chimed = run(helper, events, frames(5.0), lead_d=7.9, lead_v=1.1)
-    assert len(chimed) == 1 and chimed[0] >= frames(helper.cfg.go_wait_s) - 1  # a full wait once the lead goes
+    assert len(chimed) == 1 and chimed[0] >= frames(LEAD_DEPART_GO_WAIT_S) - 1  # a full wait once the lead goes
+
+  def test_slow_pull_away_chimes_within_half_a_second_of_the_lead_going(self, helper):
+    """188 20:04.3: on the brake 5.5 m behind a lead that pulls away slowly (its radar dRel, vLead every 0.1 s from 20:02.5); it is clearly
+    going (1 m off, past the creep speed) at 20:03.4 and the chime came 1.0 s later, at 20:04.3."""
+    radar = [(5.90, 0.47), (5.95, 0.52), (6.10, 0.58), (6.20, 0.62), (6.25, 0.64), (6.40, 0.73), (6.55, 0.83), (6.55, 0.79), (6.65, 0.88),
+             (6.75, 1.05), (6.85, 1.09), (6.95, 1.15), (7.05, 1.18), (7.25, 1.21), (7.35, 1.24), (7.50, 1.36), (7.60, 1.45), (7.65, 1.63),
+             (7.80, 1.83), (7.95, 1.98), (8.35, 2.28), (8.65, 2.58)]
+    events = FakeEvents()
+    stop(helper, events, lead_d=5.5, brake=True)
+    going = next(i * 0.1 for i, (d, v) in enumerate(radar) if v > LEAD_DEPART_GO_SPEED and d - 5.5 > LEAD_DEPART_DIST_THRESHOLD)
+    chimed = [i * 0.1 for i, (d, v) in enumerate(radar) if run(helper, events, frames(0.1), lead_d=d, lead_v=v, brake=True)]
+    assert len(chimed) == 1 and chimed[0] - going <= 0.5
 
   def test_trigger_waits_for_the_lead_to_move(self, helper):
     """Distance grown first (radar noise), the lead pulls away later: the trigger counts from its speed."""
@@ -327,8 +345,7 @@ class TestLeadDepartOnlyWithoutOpenpilotLong(OpenpilotTestCase):
   def test_openpilot_engaging_during_the_wait_drops_the_chime(self, helper):
     events = FakeEvents()
     stop(helper, events, lead_d=4.0)
-    run(helper, events, frames(0.6), lead_d=7.5, lead_v=2.0)
-    assert helper.pending_frame is not None and not helper.pending_green
+    lead_until_trigger(helper, events)
     assert run(helper, events, frames(3.0), lead_d=7.5, lead_v=2.0, long_active=True) == []
 
 

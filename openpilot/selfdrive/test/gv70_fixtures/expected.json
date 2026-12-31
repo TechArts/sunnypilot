@@ -3415,7 +3415,8 @@
  },
  "lead_depart_14e_0628": {
   "e2e": [
-   "6:28.81 lead_depart chime vLead 1.33 dRel 6.3"
+   "6:08.70 lead_depart chime vLead 1.09 dRel 6.2",
+   "6:28.11 lead_depart chime vLead 1.26 dRel 5.3"
   ],
   "even_stop": [],
   "guard": [],
@@ -3426,7 +3427,7 @@
  },
  "lead_depart_14e_0705": {
   "e2e": [
-   "7:21.66 lead_depart chime vLead 1.10 dRel 9.6"
+   "7:20.96 lead_depart chime vLead 1.01 dRel 8.7"
   ],
   "even_stop": [],
   "guard": [],
@@ -3440,7 +3441,7 @@
  },
  "leaddep_126_5739": {
   "e2e": [
-   "57:38.99 lead_depart chime vLead 1.21 dRel 6.4"
+   "57:38.29 lead_depart chime vLead 0.99 dRel 5.4"
   ],
   "even_stop": [],
   "guard": [],
@@ -3449,9 +3450,23 @@
   "wfg": [],
   "yellow": []
  },
+ "leaddep_188_2004": {
+  "e2e": [
+   "20:03.66 lead_depart chime vLead 1.15 dRel 6.9"
+  ],
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "18:46.71 yellow brake on red 196 m accel -0.55 v 14.57",
+   "19:01.66 yellow brake off v 4.47"
+  ]
+ },
  "leaddep_cruiseoff_10c_0625": {
   "e2e": [
-   "6:25.29 lead_depart chime vLead 1.33 dRel 5.0"
+   "6:24.59 lead_depart chime vLead 1.05 dRel 4.1"
   ],
   "even_stop": [],
   "guard": [],
@@ -3462,7 +3477,7 @@
  },
  "leaddep_cruiseoff_fe_1959": {
   "e2e": [
-   "19:59.73 lead_depart chime vLead 1.71 dRel 8.8"
+   "19:59.03 lead_depart chime vLead 0.98 dRel 7.7"
   ],
   "even_stop": [],
   "guard": [],
@@ -3547,7 +3562,7 @@
  },
  "leaddep_true_84_7849": {
   "e2e": [
-   "78:49.54 lead_depart chime vLead 1.39 dRel 7.8"
+   "78:48.84 lead_depart chime vLead 1.11 dRel 6.8"
   ]
  },
  "leaddep_true_92_0847": {
