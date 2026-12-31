@@ -1111,7 +1111,7 @@ SCENARIOS: list[dict] = [
    "truth": [_t("32:17.9", "(log) stopped; radar: a track 19 m ahead, 10 m to the right, moving left at 6-7 m/s (toward the path)"),
              _t("32:18.4", "(log) the car moves off at 1 mph")],
    "expect": [_e("wfg", "cross traffic alert", "32:18.4", 0.5, absent=True)],
-   "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 19 m"},
+   "known_bad": None},  # a move-off at a mapped light's green: no alarm (as green_f5_3129), whether or not that car crossed
   {"name": "green_f5_3129", "kind": "cross_alert_unverified", "picture_checked": False,
    "truth": [_t("31:40.2", "(log) stopped; radar: a track 34 m ahead, 9-10 m to the right, moving left at 6-10 m/s (toward the path)"),
              _t("31:40.9", "(log) the car moves off at 1 mph (the light green per the green_start row)")],

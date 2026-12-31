@@ -49,7 +49,6 @@
   "stop_cue": [],
   "wfg": [
    "17:38.84 cross alarm on v 0.82 a 1.40",
-   "17:38.84 cross traffic alert 2 mph",
    "17:39.59 cross alarm off v 1.28 a 0.51"
   ],
   "yellow": []
@@ -65,7 +64,6 @@
   "stop_cue": [],
   "wfg": [
    "17:38.84 cross alarm on v 0.82 a 1.40",
-   "17:38.84 cross traffic alert 2 mph",
    "17:39.59 cross alarm off v 1.28 a 0.51"
   ],
   "yellow": []
@@ -98,7 +96,6 @@
   "stop_cue": [],
   "wfg": [
    "27:29.14 cross alarm on v 2.37 a 1.74",
-   "27:29.14 cross traffic alert 5 mph",
    "27:29.74 cross alarm off v 3.30 a 1.53"
   ],
   "yellow": []
@@ -945,7 +942,6 @@
   "stop_cue": [],
   "wfg": [
    "32:18.42 cross alarm on v 0.31 a 1.33",
-   "32:18.42 cross traffic alert 1 mph",
    "32:18.63 cross alarm off v 0.76 a 2.05",
    "32:19.93 cross alarm on v 3.43 a 2.41",
    "32:20.38 cross alarm off v 4.51 a 2.38"
@@ -1191,9 +1187,7 @@
    "11:10.71 a -0.5 stop cruise v 0.10",
    "11:10.86 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [
-   "11:03.21 red cue 15 mph a -0.26"
-  ],
+  "red_cue": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -1795,9 +1789,7 @@
    "33:02.59 a +0.0 e2e v 9.56"
   ],
   "red_cue": [],
-  "stop_cue": [
-   "32:51.08 stop sign cue 24 mph"
-  ],
+  "stop_cue": [],
   "wfg": [],
   "yellow": []
  },
@@ -2609,9 +2601,7 @@
    "7:38.21 a -0.5 stop cruise v 0.10",
    "7:38.35 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [
-   "7:33.10 red cue 16 mph a -0.38"
-  ],
+  "red_cue": [],
   "stop_cue": []
  },
  "late_bf_2953": {
@@ -2937,9 +2927,7 @@
    "2:45.91 a -0.5 stop cruise v 0.24",
    "2:46.21 a +0.0 stop cruise v 0.13"
   ],
-  "red_cue": [
-   "2:38.91 red cue 37 mph a -0.43"
-  ],
+  "red_cue": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -3013,9 +3001,7 @@
    "6:23.66 a -0.5 stop cruise v 0.28",
    "6:24.16 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [
-   "6:16.36 red cue 38 mph a -0.46"
-  ],
+  "red_cue": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -3602,7 +3588,6 @@
    "11:30.43 cross alarm on v 2.73 a 0.42",
    "11:31.08 cross alarm off v 2.96 a 0.29",
    "11:45.32 cross alarm on v 1.21 a 1.72",
-   "11:45.32 cross traffic alert 3 mph",
    "11:45.87 cross alarm off v 2.14 a 1.78"
   ],
   "yellow": [
@@ -5152,9 +5137,7 @@
    "57:21.31 a -0.5 stop cruise v 0.14",
    "57:21.56 a +0.0 stop cruise v 0.07"
   ],
-  "red_cue": [
-   "57:15.96 red cue 26 mph a -0.41"
-  ],
+  "red_cue": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -5323,9 +5306,7 @@
    "4:53.63 a -0.5 stop cruise v 0.24",
    "4:53.93 a +0.0 stop cruise v 0.16"
   ],
-  "red_cue": [
-   "4:45.98 red cue 24 mph a -0.16"
-  ],
+  "red_cue": [],
   "stop_cue": [],
   "wfg": [],
   "yellow": [
@@ -5467,7 +5448,7 @@
    "15:17.07 a +0.0 stop cruise v 0.07"
   ],
   "red_cue": [
-   "15:08.72 red cue 37 mph a -0.24"
+   "15:09.67 red cue 36 mph a -0.26"
   ],
   "stop_cue": [],
   "wfg": [],
@@ -6995,7 +6976,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "54:21.31 stop sign cue 34 mph map 73 m"
+   "54:21.81 stop sign cue 34 mph map 66 m"
   ],
   "wfg": [],
   "yellow": []
@@ -7026,9 +7007,7 @@
    "19:23.04 map hold off v 6.52"
   ],
   "red_cue": [],
-  "stop_cue": [
-   "19:18.59 stop sign cue 27 mph map 52 m"
-  ],
+  "stop_cue": [],
   "wfg": [],
   "yellow": []
  },
@@ -7037,9 +7016,7 @@
   "guard": [],
   "map_hold": [],
   "red_cue": [],
-  "stop_cue": [
-   "7:10.54 stop sign cue 19 mph"
-  ],
+  "stop_cue": [],
   "wfg": [
    "7:16.14 cross alarm on v 1.03 a 0.12",
    "7:16.14 cross traffic alert 2 mph",
@@ -7083,9 +7060,7 @@
    "0:38.10 map hold off v 5.64"
   ],
   "red_cue": [],
-  "stop_cue": [
-   "0:34.80 stop sign cue 14 mph"
-  ],
+  "stop_cue": [],
   "wfg": [],
   "yellow": []
  },
@@ -7094,9 +7069,7 @@
   "guard": [],
   "map_hold": [],
   "red_cue": [],
-  "stop_cue": [
-   "9:22.06 stop sign cue 10 mph map 13 m"
-  ],
+  "stop_cue": [],
   "wfg": [],
   "yellow": []
  },
@@ -7217,8 +7190,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "21:30.69 stop sign cue 36 mph map 72 m",
-   "21:50.84 stop sign cue 28 mph map 54 m"
+   "21:30.69 stop sign cue 36 mph map 72 m"
   ],
   "wfg": [
    "22:02.34 cross alarm on v 0.31 a 0.32",
