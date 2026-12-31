@@ -3415,8 +3415,8 @@
  },
  "lead_depart_14e_0628": {
   "e2e": [
-   "6:08.70 lead_depart chime vLead 1.09 dRel 6.2",
-   "6:28.11 lead_depart chime vLead 1.26 dRel 5.3"
+   "6:08.46 lead_depart chime vLead 0.94 dRel 5.9",
+   "6:28.31 lead_depart chime vLead 1.34 dRel 5.7"
   ],
   "even_stop": [],
   "guard": [],
@@ -3427,7 +3427,7 @@
  },
  "lead_depart_14e_0705": {
   "e2e": [
-   "7:20.96 lead_depart chime vLead 1.01 dRel 8.7"
+   "7:20.36 lead_depart chime vLead 0.91 dRel 8.1"
   ],
   "even_stop": [],
   "guard": [],
@@ -3441,7 +3441,7 @@
  },
  "leaddep_126_5739": {
   "e2e": [
-   "57:38.29 lead_depart chime vLead 0.99 dRel 5.4"
+   "57:38.59 lead_depart chime vLead 1.09 dRel 5.8"
   ],
   "even_stop": [],
   "guard": [],
@@ -3452,7 +3452,7 @@
  },
  "leaddep_188_2004": {
   "e2e": [
-   "20:03.66 lead_depart chime vLead 1.15 dRel 6.9"
+   "20:04.01 lead_depart chime vLead 1.36 dRel 7.5"
   ],
   "even_stop": [],
   "guard": [],
@@ -3466,7 +3466,7 @@
  },
  "leaddep_cruiseoff_10c_0625": {
   "e2e": [
-   "6:24.59 lead_depart chime vLead 1.05 dRel 4.1"
+   "6:24.89 lead_depart chime vLead 1.18 dRel 4.5"
   ],
   "even_stop": [],
   "guard": [],
@@ -3562,12 +3562,12 @@
  },
  "leaddep_true_84_7849": {
   "e2e": [
-   "78:48.84 lead_depart chime vLead 1.11 dRel 6.8"
+   "78:49.03 lead_depart chime vLead 1.21 dRel 7.1"
   ]
  },
  "leaddep_true_92_0847": {
   "e2e": [
-   "8:47.06 lead_depart chime vLead 1.02 dRel 5.6"
+   "8:46.92 lead_depart chime vLead 0.99 dRel 5.5"
   ]
  },
  "limit_13e_1713": {
