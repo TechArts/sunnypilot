@@ -88,7 +88,7 @@ class StopCue:
 @dataclass(frozen=True)
 class GreenLight:
   """Green-light / lead-depart chime (GreenLightAlert, LeadDepartAlert params)."""
-  go_wait_s: float = _num(1.0, 0.0, 3.0)  # after a green / lead-depart trigger the chime waits this long for the car to start moving by itself
+  go_wait_s: float = _num(1.0, 0.0, 3.0)  # after a green trigger the chime waits this long for the car to start moving by itself
   brake_release_lookback_s: float = _num(1.0, 0.0, 3.0)  # a brake release this long before a trigger (or during its wait): going
 
 

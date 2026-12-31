@@ -22,6 +22,10 @@ LEAD_DEPART_MIN_SPEED = 0.5  # m/s the lead's own speed (radar vLead) while its 
 # m/s the lead must be going at the end of the wait: a queue lead that creeps a car length and stops is slower (14e 7:05.9, 0.77; the
 # chime waits on), a lead that drives off is past it (slowest true one, 92 8:47.1: 1.02)
 LEAD_DEPART_GO_SPEED = 0.9
+# s a lead-departure trigger waits before it chimes (the green one waits cfg.go_wait_s): the trigger itself already needs the lead 1 m off
+# and moving for 0.3 s, and the creep check above holds a slow lead, so a full go_wait_s only made the chime late (188 20:04.3, 1.0 s after
+# the lead was clearly going at 20:03.4; the driver goes on the brake release, which this still catches)
+LEAD_DEPART_GO_WAIT_S = 0.3
 TRIGGER_TIMER_THRESHOLD = 0.3
 OP_GO_ACCEL = 0.1  # m/s^2: openpilot driving the speed commands at least this: it is pulling away (the car moves ~0.5 s later, 113 28:03)
 
@@ -213,7 +217,8 @@ class E2EAlertsHelper:
       lead_depart_trigger
     )
 
-    # The chime sounds only if the car is still stopped go_wait_s after the trigger with no gas and no brake release: a car that starts moving by itself
+    # The chime sounds only if the car is still stopped go_wait_s (a green) or LEAD_DEPART_GO_WAIT_S (a lead departure) after the trigger
+    # with no gas and no brake release: a car that starts moving by itself
     # (openpilot or the car's cruise, the driver), openpilot asking to pull away, or a driver who already let go of the brake needs no cue. Once per
     # stop. The published flags mark the chime frame (bookmark, cluster cue).
     triggered = self.green_light_alert or self.lead_depart_alert
@@ -234,7 +239,8 @@ class E2EAlertsHelper:
     alert_on = self.green_light_alert_enabled if self.pending_green else (self.lead_depart_alert_enabled and not self.long_active)
     if self.pending_frame is not None and not alert_on:
       self.pending_frame = None  # its alert was turned off during the wait, or openpilot took over the speed
-    due = self.pending_frame is not None and not red_hold and (self.frame - self.pending_frame) * DT_MDL >= self.cfg.go_wait_s
+    wait_s = self.cfg.go_wait_s if self.pending_green else LEAD_DEPART_GO_WAIT_S
+    due = self.pending_frame is not None and not red_hold and (self.frame - self.pending_frame) * DT_MDL >= wait_s
     # a lead departure chimes only while that lead is still going: one that crept and slowed restarts the wait until it really drives off
     if ((due or self.lead_held) and self.pending_frame is not None and not self.pending_green and self.has_lead and
         self.lead_v <= LEAD_DEPART_GO_SPEED):
