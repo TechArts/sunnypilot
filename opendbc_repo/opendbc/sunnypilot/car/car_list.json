@@ -1905,7 +1905,7 @@
     ],
     "package": "Smart Cruise Control (SCC)"
   },
-  "Hyundai Kona Electric (without HDA II) 2024-26": {
+  "Hyundai Kona Electric (without HDA II) 2024-27": {
     "platform": "HYUNDAI_KONA_EV_2ND_GEN",
     "make": "Hyundai",
     "brand": "hyundai",
@@ -1913,7 +1913,8 @@
     "year": [
       "2024",
       "2025",
-      "2026"
+      "2026",
+      "2027"
     ],
     "package": "Smart Cruise Control (SCC)"
   },
@@ -2302,6 +2303,16 @@
     "model": "Carnival (with HDA II)",
     "year": [
       "2027"
+    ],
+    "package": "Highway Driving Assist II"
+  },
+  "Kia Carnival (with HDA II, Australia only) 2025": {
+    "platform": "KIA_CARNIVAL_4TH_GEN",
+    "make": "Kia",
+    "brand": "hyundai",
+    "model": "Carnival (with HDA II, Australia only)",
+    "year": [
+      "2025"
     ],
     "package": "Highway Driving Assist II"
   },

@@ -19,6 +19,7 @@ class HyundaiSafetyFlagsSP:
   CANFD_LFA_ALT_STEER = 64
   CANFD_ANGLE_STEERING = 128
   CAMERA_HANDBACK = 256  # GV70 LFA_ALT: the camera's lane-keeping nudge passes while openpilot is not steering (a reserved bit)
+  ADAS_DRV_ECU_INTERCEPTOR = 512  # upstream uses 32; moved off the GV70 bits
 
 
 # Angle steering vehicle model IDs — encoded in safety_param_sp bits [11:14]. Bit 15 stays unused: CarParamsSP.safetyParam is Int16.
@@ -89,3 +90,5 @@ class HyundaiFlagsSP(IntFlag):
   CURVE_HOLD = 2 ** 18  # GV70 LFA_ALT: curve-aware takeover (along-turn torque is not a grab) and a gain floor in curves
   # GV70 with openpilot long: the planner may enter stopping while still rolling, so the controller keeps braking until standstill
   SOFT_STOP = 2 ** 19
+  ADAS_ECU_INTERCEPTOR = 2 ** 20  # upstream uses 2 ** 15; moved off the GV70 bits
+  ALT_ROUTING = 2 ** 21  # upstream uses 2 ** 16

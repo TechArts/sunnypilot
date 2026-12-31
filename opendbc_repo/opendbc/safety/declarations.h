@@ -464,6 +464,8 @@ typedef struct {
   bool hyundai_long_main_button_engage;  // the camera's main state engages openpilot longitudinal (set by the CAN FD init)
   bool hyundai_canfd_handback;           // lateral hand-back: the camera's lane-keeping nudge passes while openpilot is not steering
 
+  bool hyundai_canfd_adas_drv_interceptor;
+
   bool mads_main_off_keeps_lateral;  // acc_main falling edge does not end lateral (set by the brand mode init)
 
   bool subaru_stop_and_go;

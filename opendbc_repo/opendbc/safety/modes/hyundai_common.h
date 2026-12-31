@@ -21,6 +21,7 @@ enum {
   HYUNDAI_PARAM_SP_CANFD_LFA_ALT_STEER = 64,
   HYUNDAI_PARAM_SP_CANFD_ANGLE_STEERING = 128,
   HYUNDAI_PARAM_SP_CAMERA_HANDBACK = 256,
+  HYUNDAI_PARAM_SP_ADAS_DRV_INTERCEPTOR = 512,  // upstream uses 32; moved off the GV70 bits
 };
 
 // main-button engage: the camera's own MainMode_ACC (bus 2 0x1A0) is the single source of truth for main cruise. A rising edge of it with a main
@@ -63,6 +64,7 @@ static void hyundai_common_init(uint16_t param) {
   safety_setup.hyundai_has_lda_button = GET_FLAG(safety_setup.current_safety_param_sp, HYUNDAI_PARAM_SP_HAS_LDA_BUTTON);
   safety_setup.hyundai_non_scc = GET_FLAG(safety_setup.current_safety_param_sp, HYUNDAI_PARAM_SP_NON_SCC);
   safety_setup.hyundai_ccnc = GET_FLAG(safety_setup.current_safety_param_sp, HYUNDAI_PARAM_SP_CCNC);
+  safety_setup.hyundai_canfd_adas_drv_interceptor = GET_FLAG(safety_setup.current_safety_param_sp, HYUNDAI_PARAM_SP_ADAS_DRV_INTERCEPTOR);
 
   safety.hyundai_last_button_interaction = HYUNDAI_PREV_BUTTON_SAMPLES;
 

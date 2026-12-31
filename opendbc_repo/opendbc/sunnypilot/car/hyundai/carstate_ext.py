@@ -11,7 +11,9 @@ from enum import StrEnum
 from opendbc.car import Bus, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.can.parser import CANParser
-from opendbc.car.hyundai.values import HyundaiFlags, CAR
+from opendbc.car.hyundai.hyundaicanfd import CanBus
+from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC
+from opendbc.sunnypilot.car.hyundai.adas_drv_interceptor import AdasDrvInterceptorCarState, OffsetCANParser
 from opendbc.sunnypilot.car.hyundai.values import HyundaiFlagsSP, HyundaiSafetyFlagsSP
 
 
@@ -30,10 +32,19 @@ def ccnc_lfa_steering(CP, CP_SP) -> bool:
   return bool(CP_SP.flags & HyundaiFlagsSP.CCNC and not CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG)
 
 
-class CarStateExt:
+def ccnc_hud_enabled(CP, CP_SP) -> bool:
+  """The CCNC dash messages are openpilot's: the GV70 path (ccnc_lfa_steering), or an LKA-steer CCNC car behind the ADAS ECU interceptor.
+  Upstream keeps this in ccnc.py; it lives here because ccnc.py imports this module."""
+  if ccnc_lfa_steering(CP, CP_SP):
+    return True
+  return bool(CP_SP.flags & HyundaiFlagsSP.CCNC and CP_SP.flags & HyundaiFlagsSP.ADAS_ECU_INTERCEPTOR)
+
+
+class CarStateExt(AdasDrvInterceptorCarState):
   cruise_btns_msg_canfd: str
 
   def __init__(self, CP, CP_SP):
+    AdasDrvInterceptorCarState.__init__(self, CP_SP)
     self.CP = CP
     self.CP_SP = CP_SP
 
@@ -185,6 +196,14 @@ class CarStateExt:
           lka = self._fresh_msg(cp_cam, "LFA", "COUNTER", new_only=True)
           self.cam_lka_ind = lka["LKA_SysIndReq"] if lka is not None else None
           self.cam_lfa_icon = self.msg_161["LFA_ICON"] if self._fresh("CCNC_0x161", cp_cam.ts_nanos["CCNC_0x161"]["COUNTER"]) else None
+    elif ccnc_hud_enabled(self.CP, self.CP_SP):
+      # LKA-steer CCNC car behind the ADAS ECU interceptor: the dash frames come from the ADAS ECU's bus
+      cp_hud = can_parsers[Bus.adas]
+      self.msg_161 = copy.copy(cp_hud.vl["CCNC_0x161"])
+      self.msg_162 = copy.copy(cp_hud.vl["CCNC_0x162"])
+
+    if self.adas_drv_interceptor:
+      self.update_adas_drv_interceptor(self.CP, self.CP_SP, can_parsers)
 
     if self.CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS and self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG:
       self.cruise_buttons_msg = copy.copy(cp.vl[self.cruise_btns_msg_canfd])
@@ -200,3 +219,22 @@ class CarStateExt:
     ret_sp.speedLimitSchoolSign = self.update_school_sign(cp, cp_cam)
     # GV70 CCNC: a long MAIN is its own bit, held until the release; a short MAIN is a ~0.11 s ADAPTIVE_CRUISE_MAIN_BTN pulse
     ret_sp.mainCruiseLong = bool(self.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN", 0))
+
+  @staticmethod
+  def get_parser(CP: structs.CarParams, CP_SP: structs.CarParamsSP) -> dict[StrEnum, CANParser]:
+    messages = {}
+
+    if CP_SP.flags & HyundaiFlagsSP.ADAS_ECU_INTERCEPTOR:
+      ccnc = CP_SP.flags & HyundaiFlagsSP.CCNC
+      hud_msgs = ["CCNC_0x161", "CCNC_0x162"] if ccnc else ["LFAHDA_CLUSTER", "ADRV_0x1ea"]
+      if not ccnc and CP.openpilotLongitudinalControl:
+        hud_msgs.append("SCC_CONTROL")
+      adas_msgs = [(msg, float('nan')) for msg in ["LFA", *hud_msgs]]
+      alt_msgs = [(msg, float('nan')) for msg in ["LFA", *([] if ccnc else ["ADRV_0x1ea"])]]
+      if CP_SP.flags & HyundaiFlagsSP.ALT_ROUTING:
+        messages[Bus.adas] = OffsetCANParser(DBC[CP.carFingerprint][Bus.pt], adas_msgs, CanBus(CP).ECAN)
+      else:
+        messages[Bus.adas] = CANParser(DBC[CP.carFingerprint][Bus.pt], adas_msgs, CanBus(CP).ACAN)
+      messages[Bus.alt] = CANParser(DBC[CP.carFingerprint][Bus.pt], alt_msgs, CanBus(CP).ECAN)
+
+    return messages

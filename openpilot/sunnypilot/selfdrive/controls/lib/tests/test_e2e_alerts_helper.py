@@ -394,3 +394,8 @@ class TestRedHoldsTheChime(OpenpilotTestCase):
     assert drive(3.0, lead_d=4.0) == [] and w.mapped_light and w.light_red_behind_lead
     assert drive(1.5, lead_d=7.5, lead_v=2.0) == []  # it pulls away: still close, held
     assert len(drive(3.0, lead_d=20.0, lead_v=4.0)) == 1  # gone: BOXED_LEAD_S, then the chime
+
+
+def test_unknown_fingerprint_allows_drive_only():
+  with OpenpilotPrefix():
+    assert E2EAlertsHelper(structs.CarParams()).drivable_gears == (GearShifter.drive,)
