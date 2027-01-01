@@ -1370,6 +1370,19 @@ SCENARIOS: list[dict] = [
                            "from Devonshire on ce 5:00.8")],
    "expect": [_e("over_speed", r"chime 37 mph in 25", "12:06.9", 0.5)],
    "known_bad": None},
+  # speed-limit resolver (drives 16f-187 bugs 1 and the 174 11:42.9 check row): a school zone's base is only the limit before a drop onto the
+  # zone's value, never one from before an earlier drop (the road left); a raise the camera, the nav and OSM all read is taken at once
+  {"name": "sl_16f_0602", "kind": "speed_limit_vote", "picture_checked": False,
+   "truth": [_t("5:52.3", "(log) turn from Lassen St (40) onto Variel Ave: the car's dash and nav 30, OSM 25; the vote applies 30 at 5:53.3"),
+             _t("6:00.3", "(log) school sign from 5:58.5, the nav 25, dash 30, OSM 25: no source at 40; the logged vote applied 40 6:02.3-6:08.1")],
+   "expect": [_e("vote", r"limit (30|25) ", "6:05.0", 4.5, held=True)],
+   "known_bad": None},
+  {"name": "sl_174_1143", "kind": "over_speed_false", "picture_checked": False,
+   "truth": [_t("11:35.5", "(log) Newhall Ave: OSM 40, the car's dash and nav 30"),
+             _t("11:42.5", "(log) the nav 40 (OSM 40), the camera 40 at 11:42.7; the logged vote kept 30 to 11:44.5, over-speed chime 11:42.9 " +
+                           "at 41 mph in the 30")],
+   "expect": [_e("over_speed", "over-speed chime", "11:42.9", 3.0, absent=True), _e("vote", "limit 40 car", "11:42.7", 0.3)],
+   "known_bad": None},
   # light colour (drives 13c-141 finding 7): at night the approach window reads amber for a red in the last 15-30 m (streetlights and lit
   # signs come into it beside the heads still lit red); at a stop, the stop read takes a lead's tail, brake and roof lamps for red heads
   {"name": "colour_140_0225", "kind": "red_stop", "picture_checked": True,

@@ -669,7 +669,7 @@ REPLAYS = {f.name: _channel(f.name) for f in dataclasses.fields(Output) if f.nam
 REPLAYS |= {"guard": guard, "banner": banner, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads,
             "fca": fca}
 
-VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "schoolturn_", "overspeed_", "curve_b2_", "limit_")
+VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_", "school_", "schoolramp_", "schoolturn_", "overspeed_", "curve_b2_", "limit_")
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_", "fcw_")
@@ -680,7 +680,7 @@ SCCV = ("sccv_",)
 
 def applicable(name: str) -> list[str]:
   out = []
-  if name.startswith(VOTE) or name in ("sl_93_winnetka", "sl_84_ca138"):
+  if name.startswith(VOTE):
     out += ["vote", "over_speed"]
   if name.startswith(FOLLOW):
     out += ["follow", "follow_alert"]
