@@ -4002,7 +4002,7 @@
   "vote": [
    "40:30.78 limit 45 map at 23 mph",
    "40:32.74 limit 25 car at 28 mph",
-   "41:11.83 limit 30 car at 22 mph"
+   "41:09.93 limit 30 car at 16 mph"
   ],
   "wfg": [],
   "yellow": [
@@ -6443,7 +6443,7 @@
   "stop_cue": [],
   "vote": [
    "26:05.87 limit 25 car at 0 mph",
-   "27:43.93 limit 40 car at 29 mph",
+   "27:42.02 limit 40 car at 30 mph",
    "28:03.83 limit 25 car at 20 mph"
   ],
   "wfg": [],
@@ -6499,6 +6499,52 @@
   "stop_cue": [],
   "wfg": [],
   "yellow": []
+ },
+ "sl_16f_0602": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "5:43.26 map hold on 75 m v 14.20",
+   "5:46.36 map hold off v 13.23",
+   "6:00.36 map hold on 48 m v 10.86",
+   "6:05.40 map hold off v 6.88"
+  ],
+  "over_speed": [],
+  "stop_cue": [
+   "6:04.45 stop sign cue 15 mph map 11 m"
+  ],
+  "vote": [
+   "5:43.26 limit 40 car at 32 mph",
+   "5:53.31 limit 30 car at 17 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "sl_174_1143": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "11:23.46 green lifts map hold 27 m v 7.84",
+   "11:24.76 green lift off v 8.85",
+   "11:25.96 map hold on 22 m v 9.46",
+   "11:26.41 map hold off v 9.65",
+   "11:37.86 map hold on 100 m v 15.92",
+   "11:38.61 map hold off v 16.61",
+   "11:38.61 green lifts map hold 88 m v 16.61",
+   "11:40.51 green lift off v 17.70"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "11:20.56 limit 35 car at 13 mph",
+   "11:35.46 limit 30 car at 33 mph",
+   "11:42.66 limit 40 car at 41 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "11:25.96 yellow brake on red 22 m accel -2.31 v 9.46",
+   "11:26.31 yellow brake off v 9.61"
+  ]
  },
  "sl_84_ca138": {
   "over_speed": [],

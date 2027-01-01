@@ -88,6 +88,22 @@ class TestVotePersistence(unittest.TestCase):
     assert run(v, 1.5, 55, 55, 55, 45)[0] == 45
     assert run(v, 0.6, 55, 55, 55, 45)[0] == 55
 
+  def test_increase_to_a_persisted_osm_limit_is_taken_at_once(self):
+    # 174 11:35.5-11:42.7 (logged frames): Newhall Ave, OSM 40, the dash and the nav 30; the nav 40, then the camera 40 0.2 s later
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 7, 30, 30, 40, 33)
+    assert run(v, 0.2, 30, 40, 40, 41)[0] == 30  # the dash still on the camera's 30
+    assert run(v, DT_MDL, 40, 40, 40, 41)[0] == 40
+
+  def test_school_zone_base_is_not_a_limit_from_before_an_earlier_drop(self):
+    # 16f 5:47-6:08 (logged frames): Lassen St 40, the turn onto Variel Ave (the car 30, OSM 25), a School Crossing sign at 5:58.5 and the
+    # nav's 25 at 6:00.3: Lassen's 40 is no source here; the vote keeps the 30 in force
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 5, 40, 40, 40, 32)
+    assert run(v, 6, 30, 30, 25, 20) == (30, False)
+    run(v, 1.5, 30, 30, 25, 24, sign=True)
+    assert run(v, 6, 30, 25, 25, 22, sign=True) == (30, False)
+
   def test_school_zone_keeps_the_street_limit(self):
     v = SpeedLimitVote(DT_MDL)
     run(v, 1, 40, 40, 40, 40)

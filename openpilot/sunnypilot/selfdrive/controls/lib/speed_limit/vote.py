@@ -138,11 +138,14 @@ class SpeedLimitVote:
     self.car_gap = 0.  # s both have been blank
     self.car_drop_age = SCHOOL_DROP_MEMORY + 1.  # s since the car's value last fell by Units.disagree or more
     self.drop_base: tuple[int | None, bool] = (None, False)  # the applied limit (and from_map) when it did
+    self.drop_to: int | None = None  # the car's value it fell to
     self.zone_base: tuple[int | None, bool] | None = None  # drop_base, while the school zone its sign marked lasts
     self.sign_car: int | None = None  # the car's value a School Crossing sign came with long after it: the street's own, no school zone
     self.implausible: int | None = None  # a big drop at speed the map contradicted (the freeway goes on): not applied while it lasts
     self.implausible_travel = 0.  # m since it was rejected
     self.dash_last: int | None = None
+    self.osm_last: int | None = None
+    self.osm_age = 0.  # s OSM's limit has been osm_last
     # the dash value while it is a sign the camera read: it left the nav's value by itself (the dash changing; the nav changing while the
     # dash keeps the old value is the dash lagging it, up to 2.6 s) or OSM confirmed it; None while the dash shows the nav's own limit
     self.reading: int | None = None
@@ -266,7 +269,7 @@ class SpeedLimitVote:
         self.carried, self.turn_after, self.turn_sign = road, self.turn_from, False
     dropped = car is not None and self.car_last is not None and self.car_last - car >= u.disagree
     if dropped:
-      self.car_drop_age, self.drop_base = 0., (self.applied, self.applied_from_map)
+      self.car_drop_age, self.drop_base, self.drop_to = 0., (self.applied, self.applied_from_map), car
     else:
       self.car_drop_age += self.dt
     self.car_age = self.car_age + self.dt if car == self.car_last else 0.
@@ -276,6 +279,8 @@ class SpeedLimitVote:
       self.sign_car = None
     sign_counts = self.sign_car is None
     self.car_last = car if car is not None else self.car_last
+    self.osm_age = self.osm_age + self.dt if o == self.osm_last else 0.
+    self.osm_last = o
     if d is None or n is None or d == n:
       self.reading = None
     elif d != self.dash_last or d == o:
@@ -299,8 +304,11 @@ class SpeedLimitVote:
       self.zone_base = None
     else:  # the street's own limit: OSM's above the zone's (or at it with the dash and the nav), else a sign the camera read above the zone's
       # limit, else the one before the zone
-      if self.zone_base is None and school_sign and sign_counts and self.car_drop_age <= SCHOOL_DROP_MEMORY:
-        self.zone_base = self.drop_base  # the zone's 25 already applied as a plain limit: the one before it
+      # the zone's 25 already applied as a plain limit: the one before it. Only a drop onto the zone's value: an earlier drop to another one
+      # (16f 5:52.3 Lassen St's 40 -> Variel Ave's 30, the nav's school 25 8 s later) left that limit's road
+      if (self.zone_base is None and school_sign and sign_counts and self.car_drop_age <= SCHOOL_DROP_MEMORY
+          and car == self.drop_to):
+        self.zone_base = self.drop_base
       if o is not None and car is not None and (o > car or (o == car and d == n)):
         cand, from_map = o, True  # all three on the zone's value: that is the street's own limit
       elif self.reading is not None and self.reading > u.school_max:
@@ -327,7 +335,9 @@ class SpeedLimitVote:
       if self.applied is None:
         hold = 0.
       elif cand > self.applied:
-        hold = RAISE_HOLD
+        # the dash and the nav catching up with OSM's limit that has persisted already: no second wait (174 11:42.5: OSM 40 for 8 s, the nav
+        # 40, the camera 40 0.2 s later; the 2 s hold chimed at 41 mph in the old 30). Both maps changing together (a cross street snap) waits
+        hold = 0. if d == n == o == cand and self.osm_age >= RAISE_HOLD else RAISE_HOLD
       elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and car == cand):
         # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
         # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap

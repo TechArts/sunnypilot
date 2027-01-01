@@ -1350,8 +1350,9 @@ SCENARIOS: list[dict] = [
   {"name": "schoolturn_14e_2708", "kind": "speed_limit_school", "picture_checked": False,
    "truth": [_t("27:08.0", "(log) right turn from Monogram Ave (the car's 25) onto San Fernando Mission Blvd (OSM 40); 18a's school heuristic " +
                            "raised to OSM's 40 at 27:08.8 with no read after the turn"),
-             _t("27:42.0", "(log) the camera reads 40, the nav 40 from 27:43.9: the posted 40 confirmed after the turn")],
-   "expect": [_e("vote", r"limit 40 ", "27:25.0", 17.0, absent=True), _e("vote", "limit 40 car", "27:43.9", 1.5)],
+             _t("27:42.0", "(log) the camera and the nav read 40 (OSM 40 since the turn): the posted 40 confirmed after the turn; taken at once " +
+                           "since 2027-01-01 (the raise hold ended 27:44.0 before)")],
+   "expect": [_e("vote", r"limit 40 ", "27:25.0", 17.0, absent=True), _e("vote", "limit 40 car", "27:43.0", 1.5)],
    "known_bad": None},
   {"name": "schoolturn_14e_2943", "kind": "speed_limit_school", "picture_checked": False,
    "truth": [_t("29:43.0", "(log) turn onto Hayvenhurst Ave (OSM 40), the car's 25 from before the turn"),
