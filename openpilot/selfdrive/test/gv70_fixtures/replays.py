@@ -173,11 +173,11 @@ def map_replayed(name: str) -> bool:
 
 def skip_reason(name: str, replay: str) -> str | None:
   """Why a replay's output can't be compared on this fixture in this environment: the map channels (and PLAN_CHANNELS on a fixture with
-  gpsLocationSP, which the map lookup acts on) without $GV70_SIGNALS, light without the fixture's clip, long_main without its CAN; None when
-  it can."""
+  gpsLocationSP, which the map lookup acts on) without $GV70_SIGNALS, light without the fixture's clip, long_main and fca without its CAN;
+  None when it can."""
   if replay == "light" and not fixtures.has_clip(name):
     return f"no {fixtures.CLIP}"
-  if replay == "long_main" and not fixtures.index().get(name, {}).get("can"):
+  if replay in ("long_main", "fca") and not fixtures.index().get(name, {}).get("can"):
     return "no CAN in the fixture"
   if signals_path() is None and (replay in MAP_CHANNELS or (replay in PLAN_CHANNELS and "gpsLocationSP" in fixtures.services(name))):
     return f"${SIGNALS_ENV} not set"
@@ -619,6 +619,43 @@ def long_main(name: str) -> list[str]:
   return recorded.long_main(name)
 
 
+FCA_SIGNALS = ("FCA_ICON", "FCA_ALT_ICON", "ALERTS_1", "SOUNDS_1")  # the camera's forward-collision warning in its CCNC 0x161
+
+
+def fca(name: str) -> list[str]:
+  """The car's forward-collision warning through the current CarInterface on the fixture's CAN, open loop (the recorded CAN to update, the
+  recorded carControl to apply, as opendbc's recorded.trace): openpilot's 0x161 replaces the camera's, so it must carry the camera's warning.
+  A line per change, at each 0x161 we send: "m:ss.ss camera FCA_ICON a FCA_ALT_ICON b ALERTS_1 c SOUNDS_1 d, ours same|<ours>"."""
+  from opendbc.car import CanData
+  from opendbc.car.hyundai.tests import gv70
+  msgs = recorded.messages(name)
+  base = recorded.t0(name)
+  CI = recorded.make_interface(name)[2]
+  out, prev, cam, cc_sp, started = [], None, None, None, False
+  for m in msgs:
+    w = m.which()
+    if w == "can":
+      frames = [CanData(f.address, bytes(f.dat), f.src) for f in m.can if f.src <= 2]
+      for f in frames:
+        if f.address == 0x161 and f.src == 2:
+          cam = recorded.decode(0x161, f.dat, FCA_SIGNALS)
+      CI.update([(m.logMonoTime, frames)])
+      started = True
+    elif w == "carControlSP":
+      cc_sp = m.carControlSP
+    elif w == "carControl" and started and cam is not None:
+      _, sends = CI.apply(gv70.fill_carcontrol(m.carControl).as_reader(), gv70.fill_carcontrol_sp(cc_sp), m.logMonoTime)
+      ours = [recorded.decode(a, d, FCA_SIGNALS) for a, d, _ in sends if a == 0x161]
+      if not ours:
+        continue
+      line = "camera " + " ".join(f"{k} {cam[k]}" for k in FCA_SIGNALS) + ", ours " + \
+             ("same" if ours[0] == cam else " ".join(f"{k} {ours[0][k]}" for k in FCA_SIGNALS))
+      if line != prev:
+        out.append(f"{fmt((m.logMonoTime - base) / 1e9)} {line}")
+        prev = line
+  return out
+
+
 def _channel(channel: str):
   def replay(name: str) -> list[str]:
     return list(getattr(_sim(name, False), channel))
@@ -629,12 +666,13 @@ def _channel(channel: str):
 # a channel per Output field; planner: a line per change of the planner's aTarget (to 0.5 m/s^2) or shouldStop:
 # "m:ss.ss a <aTarget> [stop] <source> v <vEgo>"
 REPLAYS = {f.name: _channel(f.name) for f in dataclasses.fields(Output) if f.name != "plan"}
-REPLAYS |= {"guard": guard, "banner": banner, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads}
+REPLAYS |= {"guard": guard, "banner": banner, "plannerd": REPLAYS["planner"], "long_main": long_main, "fault": fault, "mads": mads,
+            "fca": fca}
 
-VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_b3_", "school_", "schoolramp_", "schoolturn_", "overspeed_", "curve_b2_", "limit_")
+VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_", "school_", "schoolramp_", "schoolturn_", "overspeed_", "curve_b2_", "limit_")
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
           "sl_b3_")
-STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_")
+STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_", "fcw_")
 CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
 E2E = ("leaddep_", "lead_depart_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
 SCCV = ("sccv_",)
@@ -642,7 +680,7 @@ SCCV = ("sccv_",)
 
 def applicable(name: str) -> list[str]:
   out = []
-  if name.startswith(VOTE) or name in ("sl_93_winnetka", "sl_84_ca138"):
+  if name.startswith(VOTE):
     out += ["vote", "over_speed"]
   if name.startswith(FOLLOW):
     out += ["follow", "follow_alert"]
@@ -652,6 +690,8 @@ def applicable(name: str) -> list[str]:
     out.append("main_alert")
   if name.startswith("fault_"):
     out.append("fault")
+  if name.startswith("fca_"):
+    out.append("fca")
   if name.startswith(("shutdown_", "steerfault_")):
     out.append("mads")
   if name.startswith(E2E):

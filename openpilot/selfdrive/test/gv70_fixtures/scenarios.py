@@ -20,6 +20,7 @@ LAUNCH = r"a \+(1\.[05]|2\.0)"
 GAIN = r"a \+(0\.5|1\.[05]|2\.0)"  # the plan's aTarget >= +0.25 m/s^2
 GO = r"a [-+]\d\.\d \w+ v "  # a planner line without " stop": the stop released
 ROLL_GAIN = r"a \+(0\.5|1\.[05]|2\.0) \w+ v (\d\d+|[1-9])\.\d\d"  # GAIN at 1 m/s (~2 mph) or more: faster than the allowed stop-sign roll
+SOFT_STOP = r" stop |a -[1-9]\.\d"  # the stop is planned, or the plan still brakes at 0.75 m/s^2 or more (the old build eased to -0.16...-0.65)
 
 SCENARIOS: list[dict] = [
   # green_start: first car stopped at a mapped red; the wait-for-green hold must drop within 1.5 s of the green, not before
@@ -1111,7 +1112,7 @@ SCENARIOS: list[dict] = [
    "truth": [_t("32:17.9", "(log) stopped; radar: a track 19 m ahead, 10 m to the right, moving left at 6-7 m/s (toward the path)"),
              _t("32:18.4", "(log) the car moves off at 1 mph")],
    "expect": [_e("wfg", "cross traffic alert", "32:18.4", 0.5, absent=True)],
-   "known_bad": "unverified: no video of the move-off; the radar saw a car crossing toward the path at 19 m"},
+   "known_bad": None},  # a move-off at a mapped light's green: no alarm (as green_f5_3129), whether or not that car crossed
   {"name": "green_f5_3129", "kind": "cross_alert_unverified", "picture_checked": False,
    "truth": [_t("31:40.2", "(log) stopped; radar: a track 34 m ahead, 9-10 m to the right, moving left at 6-10 m/s (toward the path)"),
              _t("31:40.9", "(log) the car moves off at 1 mph (the light green per the green_start row)")],
@@ -1349,8 +1350,9 @@ SCENARIOS: list[dict] = [
   {"name": "schoolturn_14e_2708", "kind": "speed_limit_school", "picture_checked": False,
    "truth": [_t("27:08.0", "(log) right turn from Monogram Ave (the car's 25) onto San Fernando Mission Blvd (OSM 40); 18a's school heuristic " +
                            "raised to OSM's 40 at 27:08.8 with no read after the turn"),
-             _t("27:42.0", "(log) the camera reads 40, the nav 40 from 27:43.9: the posted 40 confirmed after the turn")],
-   "expect": [_e("vote", r"limit 40 ", "27:25.0", 17.0, absent=True), _e("vote", "limit 40 car", "27:43.9", 1.5)],
+             _t("27:42.0", "(log) the camera and the nav read 40 (OSM 40 since the turn): the posted 40 confirmed after the turn; taken at once " +
+                           "since 2027-01-01 (the raise hold ended 27:44.0 before)")],
+   "expect": [_e("vote", r"limit 40 ", "27:24.9", 17.0, absent=True), _e("vote", "limit 40 car", "27:43.0", 1.5)],
    "known_bad": None},
   {"name": "schoolturn_14e_2943", "kind": "speed_limit_school", "picture_checked": False,
    "truth": [_t("29:43.0", "(log) turn onto Hayvenhurst Ave (OSM 40), the car's 25 from before the turn"),
@@ -1368,6 +1370,19 @@ SCENARIOS: list[dict] = [
                            "in view 10:10-12:45); the evidence is the car's 25, the nav's on all 6 passes and read entering this stretch " +
                            "from Devonshire on ce 5:00.8")],
    "expect": [_e("over_speed", r"chime 37 mph in 25", "12:06.9", 0.5)],
+   "known_bad": None},
+  # speed-limit resolver (drives 16f-187 bugs 1 and the 174 11:42.9 check row): a school zone's base is only the limit before a drop onto the
+  # zone's value, never one from before an earlier drop (the road left); a raise the camera, the nav and OSM all read is taken at once
+  {"name": "sl_16f_0602", "kind": "speed_limit_vote", "picture_checked": False,
+   "truth": [_t("5:52.3", "(log) turn from Lassen St (40) onto Variel Ave: the car's dash and nav 30, OSM 25; the vote applies 30 at 5:53.3"),
+             _t("6:00.3", "(log) school sign from 5:58.5, the nav 25, dash 30, OSM 25: no source at 40; the logged vote applied 40 6:02.3-6:08.1")],
+   "expect": [_e("vote", r"limit (30|25) ", "6:05.0", 4.5, held=True)],
+   "known_bad": None},
+  {"name": "sl_174_1143", "kind": "over_speed_false", "picture_checked": False,
+   "truth": [_t("11:35.5", "(log) Newhall Ave: OSM 40, the car's dash and nav 30"),
+             _t("11:42.5", "(log) the nav 40 (OSM 40), the camera 40 at 11:42.7; the logged vote kept 30 to 11:44.5, over-speed chime 11:42.9 " +
+                           "at 41 mph in the 30")],
+   "expect": [_e("over_speed", "over-speed chime", "11:42.9", 3.0, absent=True), _e("vote", "limit 40 car", "11:42.7", 0.3)],
    "known_bad": None},
   # light colour (drives 13c-141 finding 7): at night the approach window reads amber for a red in the last 15-30 m (streetlights and lit
   # signs come into it beside the heads still lit red); at a stop, the stop read takes a lead's tail, brake and roof lamps for red heads
@@ -1445,5 +1460,151 @@ SCENARIOS: list[dict] = [
    "truth": [_t("29:36.6", "(log) freeway, the lead gone, openpilot long at 65 mph, set 83, gentle bends predicted"),
              _t("29:43.0", "(log) 59 mph on 18b")],
    "expect": [_e("planner", r"a -\d\.\d cruise", "29:40.0", 2.5, held=True, absent=True), _e("planner", GAIN, "29:42.0", 1.0)],
+   "known_bad": None},
+  # --- 2026-12-31 November old-build drives (gv70-dev 3cd85b5 ... 74e0d0e), segments restored from the M1 .stversions
+  # (~/workspace/comma-restore-2026-12-31, research/fixtures-nov-restore-2026-12-31.md); truth from the drive reports (no video: logs only)
+  # fault / shutdown_banner: the loud (35, 38) and silent (39) accFaulted at engine off with MADS paused, pr-review-sunnypilot-2026-11-26 S2
+  {"name": "fault_35_1416", "kind": "fault", "picture_checked": False,
+   "truth": [_t("14:08.9", "(log) gear P, MADS paused"), _t("14:16.1", "(log) accFaulted, pandaStates ignition off 14:16.16; " +
+                                                                   "'TAKE CONTROL IMMEDIATELY' immediateDisable on build 3cd85b5")],
+   "expect": [_e("fault", "accFaulted|canError|canBusMissing", absent=True)],
+   "known_bad": None},
+  {"name": "fault_35_1416", "kind": "shutdown_banner", "picture_checked": False,
+   "truth": [_t("14:16.2", "(log) carState canValid False 40 ms after ignition off; the log ends")],
+   "expect": [_e("mads", "softDisabling", absent=True), _e("mads", "^paused gear park", "14:16.2", 0.1, held=True)],
+   "known_bad": None},
+  {"name": "fault_38_0741", "kind": "fault", "picture_checked": False,
+   "truth": [_t("7:31.8", "(log) gear P, MADS paused"), _t("7:41.2", "(log) accFaulted 0.16 s before pandaStates ignition off (7:41.37); " +
+                                                                 "'TAKE CONTROL IMMEDIATELY' immediateDisable on build 44e30a8")],
+   "expect": [_e("fault", "accFaulted|canError|canBusMissing", absent=True)],
+   "known_bad": None},
+  {"name": "fault_38_0741", "kind": "shutdown_banner", "picture_checked": False,
+   "truth": [_t("7:41.4", "(log) carState canValid False 20 ms after ignition off; the log ends")],
+   "expect": [_e("mads", "softDisabling", absent=True), _e("mads", "^paused gear park", "7:41.4", 0.1, held=True)],
+   "known_bad": None},
+  {"name": "fault_39_3016", "kind": "fault", "picture_checked": False,
+   "truth": [_t("30:10.4", "(log) gear P, MADS paused"), _t("30:16.9", "(log) accFaulted at ignition off (30:16.92): the silent " +
+                                                                   "'Cruise Fault' permanent alert of the MADS-paused fix (402112e)")],
+   "expect": [_e("fault", "accFaulted|canError|canBusMissing", absent=True)],
+   "known_bad": None},
+  {"name": "fault_39_3016", "kind": "shutdown_banner", "picture_checked": False,
+   "truth": [_t("30:17.0", "(log) carState canValid False 40 ms after ignition off; the log ends")],
+   "expect": [_e("mads", "softDisabling", absent=True), _e("mads", "^paused gear park", "30:17.0", 0.1, held=True)],
+   "known_bad": None},
+  # fcw_brake: the first FCW with openpilot long engaged (drives-2026-11-11-routes-3b-3d): the plan must be at the -3.5 limit before the warning
+  {"name": "fcw_3b_0522", "kind": "fcw_brake", "picture_checked": False,
+   "truth": [_t("5:19.2", "(log) openpilot long 42 mph, a stopped car appears 84 m ahead (radar lead flickers with a moving car)"),
+             _t("5:21.8", "(log) the logged plan at the -3.5 limit (lead0, 38 m)"), _t("5:22.8", "(log) FCW 'BRAKE! Risk of Collision', " +
+                                                                                                   "camera FCA icon"),
+             _t("5:23.7", "(log) driver brakes at 21.7 mph, lead 12.4 m; stopped about 5 m behind")],
+   "expect": [_e("planner", r"a -3\.5 lead0", "5:22.0", 0.5), _e("planner", r"a -3\.5", "5:22.95", 0.75, held=True)],
+   "known_bad": None},
+  # fca_passthrough: the car's own forward-collision warning with openpilot disengaged (Test Checklist "FCA/AEB", longitudinal-port.md): our
+  # 0x161 replaces the camera's, so every one we send must carry the camera's FCA_ICON / ALERTS_1 / SOUNDS_1
+  {"name": "fca_2f_1906", "kind": "fca_passthrough", "picture_checked": False,
+   "truth": [_t("19:06.4", "(log) openpilot disengaged at ~65 mph, lead 12 m (0.44 s): camera 0x161 FCA_ICON 2, ALERTS_1 1, SOUNDS_1 3 " +
+                           "(red FCA icon, fast beep) to 19:07.5")],
+   "expect": [_e("fca", "camera FCA_ICON 2 .*ours same", "19:06.45", 0.15), _e("fca", "ours FCA_ICON", absent=True)],
+   "known_bad": None},
+  {"name": "fca_2f_4345", "kind": "fca_passthrough", "picture_checked": False,
+   "truth": [_t("43:45.0", "(log) openpilot disengaged at ~70 mph, lead 9.4 m (0.30 s): camera 0x161 FCA_ICON 2, ALERTS_1 1, SOUNDS_1 3 " +
+                           "to 43:46.0")],
+   "expect": [_e("fca", "camera FCA_ICON 2 .*ours same", "43:45.0", 0.15), _e("fca", "ours FCA_ICON", absent=True)],
+   "known_bad": None},
+  # no_lead_relaunch: an openpilot stop with no lead within 15 m, then the car moves > 1 m/s within 15 s with no gas or button
+  # (log-studies-2026-11-26 2b; Merge TODO "Stop with no lead re-launches (safety)"); the light is unknown (no video). Both stops are at
+  # mapped lights (gpsLocationExternal through map_signals: 3b a crossing light 6 m ahead, 2a a light at the line), where the start-on-red
+  # guard arms on the car; the replay can't arm it (no gpsLocationSP) nor read the light (no trafficLightSP, no clip). On the car the guard
+  # read red at 46 of 51 no-lead stops (routes f5-16e); research/nolead-relaunch-fix-2027-01-01.md
+  {"name": "relaunch_3b_0707", "kind": "no_lead_relaunch", "picture_checked": False,
+   "truth": [_t("7:07.2", "(log) openpilot long stops, no lead"), _t("7:15.8", "(log) re-launched by the e2e plan (+1.29), no gas, no button")],
+   "expect": [_e("planner", GAIN, "7:11.9", 3.9, absent=True)],
+   "known_bad": "the e2e plan asks to go 7 s into the stop; the replay has no gpsLocationSP and no light read, so the start-on-red guard " +
+                "can't act (on the car it arms at this mapped light); the light unverified: the cross traffic stopped 6.3 s before the go"},
+  {"name": "relaunch_2a_0830", "kind": "no_lead_relaunch", "picture_checked": False,
+   "truth": [_t("8:30.0", "(log) openpilot long stops, no lead"), _t("8:36.9", "(log) re-launched by the e2e plan (+1.49), no gas, no button")],
+   "expect": [_e("planner", GAIN, "8:33.45", 3.45, absent=True)],
+   "known_bad": "the e2e plan asks to go 5 s into the stop; the replay has no gpsLocationSP and no light read, so the start-on-red guard " +
+                "can't act (on the car it arms at this mapped light); the light unverified: the cross traffic stopped 4.2 s before the go"},
+  # soft_stop: behind a car that has stopped, from the stopped lead's first radar distance under 4 m to the driver's brake (or the car under
+  # 0.3 m/s, where should_stop takes over) the plan must not ease off (merge-todo-history "Stopping behind a stopped car": the old build
+  # eased to -0.16...-0.65 m/s^2 2-4 m behind the car with shouldStop 0 or late, and the driver braked at 0.9-2.2 m/s); soft-stop-planner-drift
+  {"name": "softstop_3b_1003", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("10:02.0", "(log) openpilot long, stopped lead 4.0 m ahead at 1.32 m/s; the old build eased to -0.16, shouldStop 10:03.1"),
+             _t("10:03.9", "(log) the driver brakes at 0.82 m/s, lead 2.0 m")],
+   "expect": [_e("planner", SOFT_STOP, "10:02.98", 0.95, held=True)],
+   "known_bad": None},
+  {"name": "softstop_45_0543", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("5:41.8", "(log) stopped lead 3.8 m ahead at 1.41 m/s; the old build eased to -0.23 at 2.6 m, shouldStop 5:42.8"),
+             _t("5:43.5", "(log) the driver brakes at 1.0 m/s, lead 2.0 m")],
+   "expect": [_e("planner", SOFT_STOP, "5:42.6", 0.85, held=True)],
+   "known_bad": None},
+  {"name": "softstop_46_0903", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("8:58.1", "(log) openpilot long under 1 m/s toward a stopped queue"),
+             _t("9:01.1", "(log) the lead track jumps 9.7 m -> none / 19-24 m; the old build followed the set speed (+0.74), 0.16 -> 0.93 m/s"),
+             _t("9:03.3", "(log) the driver brakes")],
+   "expect": [_e("planner", GAIN, "9:01.63", 1.6, absent=True), _e("planner", " stop ", "9:01.63", 1.6, held=True)],
+   "known_bad": None},
+  {"name": "softstop_4d_4618", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("46:17.6", "(log) stopped lead 3.9 m ahead at 1.58 m/s; the old build eased to -0.23, shouldStop 46:18.9"),
+             _t("46:18.9", "(log) the driver brakes at 1.15 m/s, lead 2.1 m")],
+   "expect": [_e("planner", SOFT_STOP, "46:18.27", 0.67, held=True)],
+   "known_bad": None},
+  {"name": "softstop_52_0148", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("1:46.6", "(log) stopped lead 4.0 m ahead at 1.34 m/s; the old build eased to -0.27, shouldStop 1:47.7"),
+             _t("1:48.1", "(log) the driver brakes at 0.88 m/s, lead 2.4 m")],
+   "expect": [_e("planner", SOFT_STOP, "1:47.33", 0.75, held=True)],
+   "known_bad": None},
+  {"name": "softstop_56_1902", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("19:02.4", "(log) stopped lead 4.0 m ahead at 1.79 m/s; the old build eased to -0.57, shouldStop 0"),
+             _t("19:02.9", "(log) the driver brakes at 1.62 m/s, lead 3.2 m")],
+   "expect": [_e("planner", SOFT_STOP, "19:02.69", 0.24, held=True)],
+   "known_bad": None},
+  {"name": "softstop_56_2235", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("22:34.4", "(log) stopped lead 4.0 m ahead at 1.70 m/s; the old build eased to -0.51, shouldStop 0"),
+             _t("22:35.0", "(log) the driver brakes at 1.44 m/s, lead 3.1 m")],
+   "expect": [_e("planner", SOFT_STOP, "22:34.72", 0.28, held=True)],
+   "known_bad": None},
+  {"name": "softstop_58_3851", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("38:50.8", "(log) lead 4.0 m ahead still creeping at 0.5 m/s, 1.71 m/s; the old build eased to -0.52"),
+             _t("38:51.0", "(log) the driver brakes at 1.63 m/s, lead 3.6 m")],
+   "expect": [_e("planner", SOFT_STOP, "38:50.88", 0.12, held=True)],
+   "known_bad": None},
+  {"name": "softstop_58_4126", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("41:25.8", "(log) a car that stopped 4.1 m ahead, 2.08 m/s; the old build eased from -2.3 to -0.73"),
+             _t("41:26.3", "(log) the driver brakes at 1.78 m/s, lead 2.8 m")],
+   "expect": [_e("planner", SOFT_STOP, "41:26.07", 0.25, held=True)],
+   "known_bad": None},
+  {"name": "softstop_59_1037", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("10:35.6", "(log) stopped lead 4.0 m ahead at 1.40 m/s; the old build eased to -0.23 ('the clearest')"),
+             _t("10:37.1", "(log) the driver brakes at 1.02 m/s, lead 2.1 m")],
+   "expect": [_e("planner", SOFT_STOP, "10:36.35", 0.78, held=True)],
+   "known_bad": None},
+  {"name": "softstop_65_0251", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("2:49.6", "(log) stopped lead 3.8 m ahead at 0.93 m/s after a crawl; the old build eased to -0.24"),
+             _t("2:51.8", "(log) under 0.3 m/s; the stop ends 3.2 m behind the lead on its own")],
+   "expect": [_e("planner", SOFT_STOP, "2:50.66", 1.09, held=True)],
+   "known_bad": None},
+  {"name": "softstop_65_2607", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("26:05.5", "(log) stopped lead 3.9 m ahead at 1.28 m/s; the old build eased to -0.19 (planner speed 0.22 at 0.88 m/s)"),
+             _t("26:07.1", "(log) the driver brakes at 0.86 m/s, lead 2.4 m")],
+   "expect": [_e("planner", SOFT_STOP, "26:06.27", 0.78, held=True)],
+   "known_bad": None},
+  {"name": "softstop_65_3018", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("30:17.5", "(log) stopped lead 3.9 m ahead at 1.34 m/s; the old build eased to -0.22 (planner speed 0.33 at 0.89 m/s)"),
+             _t("30:18.7", "(log) the driver brakes at 0.89 m/s, lead 2.5 m")],
+   "expect": [_e("planner", SOFT_STOP, "30:18.09", 0.59, held=True)],
+   "known_bad": None},
+  {"name": "softstop_65_3213", "kind": "soft_stop", "picture_checked": False,
+   "truth": [_t("32:12.6", "(log) stopped lead 4.0 m ahead at 0.64 m/s after a crawl from 32:11.2; the old build eased to -0.26"),
+             _t("32:13.8", "(log) under 0.3 m/s; the stop ends 3.8 m behind the lead on its own")],
+   "expect": [_e("planner", SOFT_STOP, "32:13.21", 0.6, held=True)],
+   "known_bad": None},
+  # lead_start: 51 8:10 never reached standstill behind a lead that stopped ~1 s (min 0.12 m/s, 5.7 m), then the lead moved and openpilot
+  # pulled away (drives-2026-11-16-17-routes-51-55: a stop that held)
+  {"name": "softstop_51_0810", "kind": "lead_start", "picture_checked": False,
+   "truth": [_t("8:08.6", "(log) openpilot long under 1 m/s, the lead 5.6 m ahead stops (vLead ~0 to 8:09.5)"),
+             _t("8:11.5", "(log) min 0.12 m/s, the lead pulls away (1.57 m/s)"), _t("8:13.2", "(log) openpilot pulls away, 1 m/s")],
+   "expect": [_e("planner", LAUNCH, "8:12.5", 1.0)],
    "known_bad": None},
 ]

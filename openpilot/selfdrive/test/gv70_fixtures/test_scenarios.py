@@ -20,7 +20,7 @@ KINDS = {"green_start", "lead_start", "stop_sign_stop", "stop_sign_too_fast", "s
          "fault", "lead_depart_chime", "stop_sign_false_cue", "over_speed_true", "cruise_button", "pause_resume", "main_not_accepted",
          "speed_limit_vote", "follow_alert", "red_cue_silent", "stop_sign_cue", "brake_now", "early_stop", "green_queue", "shutdown_banner",
          "steer_fault_banner", "green_chime", "cross_alert_false", "cross_alert_unverified", "cross_alert_true", "map_sign_found",
-         "map_sign_parallel"}
+         "map_sign_parallel", "fcw_brake", "fca_passthrough", "no_lead_relaunch", "soft_stop"}
 
 
 class TestScenarioSchema(unittest.TestCase):
