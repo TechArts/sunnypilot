@@ -24,22 +24,28 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 #   flags on routes d8-de were with openpilot off (silent); de 0:34 went from 31 mph at 68 m (gas) to the line at ~18 mph under openpilot.
 # The driver coasting (red_light_alert.driver_coasting, driver 2026-12-16: 13a 4:26-12:07, ten cues at 30-53 m while slowing, each braked for
 # 0.3-2.8 s later): both sources wait for a mapped stop that needs more than the red-light hard_decel_mps2 braking now.
+# Driver 2027-01-01 "chimes when I am already slowing down or driving really slow" (research/stop-cue-slowing-fix-2027-01-01.md, 247 rlog
+# routes): openpilot off, no cue at or below MANUAL_MIN_SPEED_MPS. The 16 cues at 10-13.4 mph came 12-22 m out, 12 of them on the gas, where
+# the 1.3 s reaction eats most of the distance: the need after it passes 1.2 m/s^2 while braking now needs ~1 m/s^2, and the driver braked
+# 0.3-3.9 s later each time (all were below 10 mph within 10 m past the sign, passing it at <= 11.4 mph). The kept cues, true ones
+# included, are 14.4 mph and up.
 # Brake now: the model asks for a hard stop that the driver has to start (a late red light).
 MAP_SIGN_MIN_M = 10.0  # m: closer, the lookup is about to drop the sign and the car is at the line
 MAP_SIGN_SLOWING_SHARE = 0.6  # the car decelerating at this share of the stop's need counts as slowing for it
 MANUAL_CAMERA_SIGN_NEED = 1.2  # m/s^2: openpilot off, a camera stop sign cues only with a mapped sign ahead whose stop needs more than this
+MANUAL_MIN_SPEED_MPS = 6.25  # 14 mph: openpilot off, slower is a rolling stop at worst (a 12-14 mph roll is knowingly not cued)
 
 
 def stop_sign_not_slowing(long_active: bool, sign: bool, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
                           red_light: RedLight = DEFAULT_PROFILE.red_light, sign_m: float | None = None, coasting: bool = False) -> bool:
   """The camera flags a stop sign and nothing shows the car is slowing down (same semantics as red_ahead_not_slowing). openpilot off: only
-  when a mapped stop sign ahead confirms it and a stop at its line already needs more than MANUAL_CAMERA_SIGN_NEED (the camera alone also
-  flags ramp-side and parking-lot signs; replay f0-10e 2026-12-08)."""
+  above MANUAL_MIN_SPEED_MPS, when a mapped stop sign ahead confirms it and a stop at its line already needs more than
+  MANUAL_CAMERA_SIGN_NEED (the camera alone also flags ramp-side and parking-lot signs; replay f0-10e 2026-12-08)."""
   if not (sign and v_ego > cfg.stop_sign_min_speed_mps and a_ego > red_light.not_slowing_accel_mps2 and not brake_pressed):
     return False
   if long_active:
     return True
-  if not map_sign_in_range(sign_m, red_light):
+  if v_ego <= MANUAL_MIN_SPEED_MPS or not map_sign_in_range(sign_m, red_light):
     return False
   if coasting:
     return map_sign_need_now(v_ego, sign_m) > red_light.hard_decel_mps2
@@ -61,9 +67,11 @@ def map_sign_need_now(v_ego: float, sign_m: float) -> float:
 
 
 def map_sign_too_fast(sign_m: float | None, v_ego: float, a_ego: float, brake_pressed: bool, cfg: StopCue = DEFAULT_PROFILE.stop_cue,
-                      red_light: RedLight = DEFAULT_PROFILE.red_light, coasting: bool = False) -> bool:
-  """A mapped stop sign ahead that the car comes at too fast (openpilot on or off), the driver not braking. coasting: driver_coasting."""
-  if not map_sign_in_range(sign_m, red_light) or v_ego <= cfg.stop_sign_min_speed_mps or brake_pressed:
+                      red_light: RedLight = DEFAULT_PROFILE.red_light, coasting: bool = False, long_active: bool = False) -> bool:
+  """A mapped stop sign ahead that the car comes at too fast (openpilot on or off), the driver not braking. coasting: driver_coasting;
+  openpilot off (not long_active) only above MANUAL_MIN_SPEED_MPS."""
+  min_speed = cfg.stop_sign_min_speed_mps if long_active else max(cfg.stop_sign_min_speed_mps, MANUAL_MIN_SPEED_MPS)
+  if not map_sign_in_range(sign_m, red_light) or v_ego <= min_speed or brake_pressed:
     return False
   if coasting:
     need, line = map_sign_need_now(v_ego, sign_m), red_light.hard_decel_mps2
@@ -126,7 +134,7 @@ class StopCueHelper:
         self.camera_marked = False
       self.last_sign_m = sign_m
     camera = self.stop_sign.step(slowing_cond, sign, CS.vEgo)
-    mapped = self.map_sign.step(map_sign_too_fast(sign_m, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light, coasting),
+    mapped = self.map_sign.step(map_sign_too_fast(sign_m, CS.vEgo, CS.aEgo, CS.brakePressed, self.cfg, self.red_light, coasting, long_active),
                                 sign_m is not None, CS.vEgo)
     if camera:
       self.map_sign.fired = True  # one cue per sign: the other source stays quiet until it re-arms

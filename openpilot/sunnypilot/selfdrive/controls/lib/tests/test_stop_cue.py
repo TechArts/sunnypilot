@@ -11,8 +11,8 @@ from openpilot.cereal import custom
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MAP_SIGN_MIN_M, StopCueHelper, brake_now_needed,
-                                                                  map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MANUAL_MIN_SPEED_MPS, MAP_SIGN_MIN_M, StopCueHelper,
+                                                                  brake_now_needed, map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.stop_cue
@@ -66,6 +66,14 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
 
   def test_openpilot_driving_ignores_the_map(self):
     self.assertTrue(stop_sign_not_slowing(True, True, V, 0.0, False, sign_m=None))
+
+  def test_driving_slowly_with_openpilot_off(self):
+    """Driver 2027-01-01 (14a 3:11, 168 23:47, 12e 27:34): 10-13.4 mph on the gas 15-16 m out the need after the reaction passes 1.2 m/s^2
+    (braking now needs ~1), no cue; 112 0:33 at 14.4 mph 24 m still cues. openpilot driving: the camera cue as before."""
+    self.assertGreater(map_sign_need(13.4 * CV.MPH_TO_MS, 16.0), MANUAL_CAMERA_SIGN_NEED)
+    self.assertFalse(stop_sign_not_slowing(False, True, 13.4 * CV.MPH_TO_MS, 0.6, False, sign_m=16.0))
+    self.assertTrue(stop_sign_not_slowing(False, True, 14.4 * CV.MPH_TO_MS, 0.6, False, sign_m=24.0))
+    self.assertTrue(stop_sign_not_slowing(True, True, MANUAL_MIN_SPEED_MPS - 0.5, 0.6, False, sign_m=16.0))
 
 
 class TestBrakeNowNeeded(OpenpilotTestCase):
@@ -181,6 +189,8 @@ class TestMapStopSign(OpenpilotTestCase):
     assert not map_sign_too_fast(20.0, 6.7, -1.0, False, coasting=True)  # the driver coasting: braking now needs 1.3 m/s^2
     assert map_sign_too_fast(11.0, 6.7, -1.0, False, coasting=True)  # 11 m out: 2.8 m/s^2 braking now
     assert not map_sign_too_fast(20.0, 4.0, 0.0, False)  # under 10 mph: a rolling stop
+    assert not map_sign_too_fast(14.0, MANUAL_MIN_SPEED_MPS, 0.0, False)  # openpilot off at 14 mph: no cue (6.7 m/s^2 after the reaction)
+    assert map_sign_too_fast(14.0, MANUAL_MIN_SPEED_MPS, 0.0, False, long_active=True)  # openpilot driving: the cue
     assert not map_sign_too_fast(8.0, 6.7, 0.0, False)  # at the line, the lookup about to drop it
     assert not map_sign_too_fast(None, 6.7, 0.0, False)
 
