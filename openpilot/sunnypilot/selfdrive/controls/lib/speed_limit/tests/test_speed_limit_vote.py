@@ -27,11 +27,11 @@ def ms(mph):
   return mph * CV.MPH_TO_MS if mph else 0.
 
 
-def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, ahead=None, dist=0.):
+def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, ahead=None, dist=0., road=""):
   """(limit mph, from_map) after `seconds` at a constant speed (mph); OSM's limit ahead (None = none) at a fixed distance (m)."""
   r = None
   for _ in range(max(1, round(seconds / DT_MDL))):
-    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, ahead=ms(ahead), ahead_dist=dist)
+    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, ahead=ms(ahead), ahead_dist=dist, road=road)
   return round(r.limit * CV.MS_TO_MPH), r.from_map
 
 
@@ -91,9 +91,20 @@ class TestVotePersistence(unittest.TestCase):
   def test_increase_to_a_persisted_osm_limit_is_taken_at_once(self):
     # 174 11:35.5-11:42.7 (logged frames): Newhall Ave, OSM 40, the dash and the nav 30; the nav 40, then the camera 40 0.2 s later
     v = SpeedLimitVote(DT_MDL)
-    run(v, 7, 30, 30, 40, 33)
-    assert run(v, 0.2, 30, 40, 40, 41)[0] == 30  # the dash still on the camera's 30
-    assert run(v, DT_MDL, 40, 40, 40, 41)[0] == 40
+    run(v, 7, 30, 30, 40, 33, road="Newhall Avenue")
+    assert run(v, 0.2, 30, 40, 40, 41, road="Newhall Avenue")[0] == 30  # the dash still on the camera's 30
+    assert run(v, DT_MDL, 40, 40, 40, 41, road="Newhall Avenue")[0] == 40
+
+  def test_raise_after_a_road_change_waits(self):
+    # OSM 40 held on one road, a turn onto another with OSM 40 too, the nav (and the dash) snap to 40 for 0.5 s, then back to 30: the new
+    # road's OSM value has no age yet, so the raise waits and the 30 stays
+    v = SpeedLimitVote(DT_MDL)
+    seen = set()
+    for dash_nav, road, s in ((30, "A St", 7.), (40, "B Ave", 0.5), (30, "B Ave", 3.)):
+      for _ in range(round(s / DT_MDL)):
+        r = v.update(ms(dash_nav), ms(dash_nav), ms(40), False, ms(30), False, road=road)
+        seen.add(round(r.limit * CV.MS_TO_MPH))
+    assert seen == {30}
 
   def test_school_zone_base_is_not_a_limit_from_before_an_earlier_drop(self):
     # 16f 5:47-6:08 (logged frames): Lassen St 40, the turn onto Variel Ave (the car 30, OSM 25), a School Crossing sign at 5:58.5 and the

@@ -144,8 +144,8 @@ class SpeedLimitVote:
     self.implausible: int | None = None  # a big drop at speed the map contradicted (the freeway goes on): not applied while it lasts
     self.implausible_travel = 0.  # m since it was rejected
     self.dash_last: int | None = None
-    self.osm_last: int | None = None
-    self.osm_age = 0.  # s OSM's limit has been osm_last
+    self.osm_last: tuple[int | None, str] = (None, "")  # OSM's last (limit, road name)
+    self.osm_age = 0.  # s OSM has had that limit on that road
     # the dash value while it is a sign the camera read: it left the nav's value by itself (the dash changing; the nav changing while the
     # dash keeps the old value is the dash lagging it, up to 2.6 s) or OSM confirmed it; None while the dash shows the nav's own limit
     self.reading: int | None = None
@@ -279,8 +279,8 @@ class SpeedLimitVote:
       self.sign_car = None
     sign_counts = self.sign_car is None
     self.car_last = car if car is not None else self.car_last
-    self.osm_age = self.osm_age + self.dt if o == self.osm_last else 0.
-    self.osm_last = o
+    self.osm_age = self.osm_age + self.dt if (o, road) == self.osm_last else 0.
+    self.osm_last = (o, road)
     if d is None or n is None or d == n:
       self.reading = None
     elif d != self.dash_last or d == o:
@@ -336,8 +336,9 @@ class SpeedLimitVote:
         hold = 0.
       elif cand > self.applied:
         # the dash and the nav catching up with OSM's limit that has persisted already: no second wait (174 11:42.5: OSM 40 for 8 s, the nav
-        # 40, the camera 40 0.2 s later; the 2 s hold chimed at 41 mph in the old 30). Both maps changing together (a cross street snap) waits
-        hold = 0. if d == n == o == cand and self.osm_age >= RAISE_HOLD else RAISE_HOLD
+        # 40, the camera 40 0.2 s later; the 2 s hold chimed at 41 mph in the old 30). Both maps changing together (a cross street snap) waits,
+        # so does a new road (OSM's age restarts on any road change) and stale map data (road "")
+        hold = 0. if d == n == o == cand and road and self.osm_age >= RAISE_HOLD else RAISE_HOLD
       elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and car == cand):
         # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
         # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap
