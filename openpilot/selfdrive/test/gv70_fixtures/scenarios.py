@@ -1227,6 +1227,22 @@ SCENARIOS: list[dict] = [
              _t("19:18.7", "(log) stop cue (map source)"), _t("19:24.6", "(log) rolls the sign at 11 mph")],
    "expect": [_e("stop_cue", "stop sign cue", "19:18.6", 2.0, absent=True)],
    "known_bad": None},  # driver 2026-12-16: a rolling stop is not danger
+  # driving slowly at a stop sign (driver 2027-01-01 "too sensitive"; research/stop-cue-slowing-fix-2027-01-01.md): manual, below 14 mph no cue
+  {"name": "stopsign_14a_0311", "kind": "stop_sign_ok", "picture_checked": False,
+   "truth": [_t("3:05.3", "(log) off a stop, on the gas"), _t("3:11.2", "(log) stop cue at 13.4 mph, camera sign, mapped sign 16 m"),
+             _t("3:12.3", "(log) brakes, stopped 3:16.4")],
+   "expect": [_e("stop_cue", "stop sign cue", "3:11.2", 2.0, absent=True)],
+   "known_bad": None},
+  {"name": "stopsign_168_2347", "kind": "stop_sign_ok", "picture_checked": False,
+   "truth": [_t("23:39.6", "(log) 6.5 mph, mapped sign 35 m"), _t("23:47.6", "(log) stop cue at 10.2 mph, camera sign, mapped sign 15 m"),
+             _t("23:48.5", "(log) brakes, stopped 23:53")],
+   "expect": [_e("stop_cue", "stop sign cue", "23:47.6", 2.0, absent=True)],
+   "known_bad": None},
+  {"name": "stopsign_12e_2734", "kind": "stop_sign_ok", "picture_checked": False,
+   "truth": [_t("27:30.2", "(log) 6.5 mph, on the gas"), _t("27:34.1", "(log) stop cue at 11.2 mph, camera sign, mapped sign 16 m"),
+             _t("27:36.2", "(log) brakes, stopped 27:41")],
+   "expect": [_e("stop_cue", "stop sign cue", "27:34.1", 2.0, absent=True)],
+   "known_bad": None},
   # red cues
   {"name": "redcue_126_0219", "kind": "red_cue_good", "picture_checked": True,
    "truth": [_t("2:16.7", "(log) mapped mid-block crossing light reads red from 57 m, manual 21 mph on the gas"),

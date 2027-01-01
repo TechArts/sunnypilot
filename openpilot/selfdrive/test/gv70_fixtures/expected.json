@@ -610,9 +610,7 @@
    "1:47.19 map hold on 14 m v 5.25",
    "1:48.29 map hold off v 4.49"
   ],
-  "stop_cue": [
-   "1:45.50 stop sign cue 13 mph"
-  ],
+  "stop_cue": [],
   "wfg": [
    "1:52.69 cross alarm on v 1.91 a 0.11",
    "1:52.74 cross alarm off v 1.91 a 0.08",
@@ -7687,7 +7685,7 @@
   ],
   "red_cue": [],
   "stop_cue": [
-   "0:32.97 stop sign cue 14 mph"
+   "0:33.02 stop sign cue 14 mph"
   ],
   "wfg": [],
   "yellow": []
@@ -7824,6 +7822,41 @@
    "7:16.14 cross traffic alert 2 mph",
    "7:16.64 cross alarm off v 1.39 a 0.80"
   ],
+  "yellow": []
+ },
+ "stopsign_12e_2734": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "27:44.34 map hold on 9 m v 5.86",
+   "27:44.39 map hold off v 5.88",
+   "27:44.54 map hold on 14 m v 5.94",
+   "27:44.59 map hold off v 5.96"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "stopsign_14a_0311": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "3:11.06 map hold on 16 m v 5.94",
+   "3:13.06 map hold off v 4.95"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": []
+ },
+ "stopsign_168_2347": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
   "yellow": []
  },
  "stopsign_8d_1016": {
