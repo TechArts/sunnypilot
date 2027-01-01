@@ -1512,17 +1512,20 @@ SCENARIOS: list[dict] = [
    "expect": [_e("fca", "camera FCA_ICON 2 .*ours same", "43:45.0", 0.15), _e("fca", "ours FCA_ICON", absent=True)],
    "known_bad": None},
   # no_lead_relaunch: an openpilot stop with no lead within 15 m, then the car moves > 1 m/s within 15 s with no gas or button
-  # (log-studies-2026-11-26 2b; Merge TODO "Stop with no lead re-launches (safety)"); the light is unknown (no video)
+  # (log-studies-2026-11-26 2b; Merge TODO "Stop with no lead re-launches (safety)"); the light is unknown (no video). Both stops are at
+  # mapped lights (gpsLocationExternal through map_signals: 3b a crossing light 6 m ahead, 2a a light at the line), where the start-on-red
+  # guard arms on the car; the replay can't arm it (no gpsLocationSP) nor read the light (no trafficLightSP, no clip). On the car the guard
+  # read red at 46 of 51 no-lead stops (routes f5-16e); research/nolead-relaunch-fix-2027-01-01.md
   {"name": "relaunch_3b_0707", "kind": "no_lead_relaunch", "picture_checked": False,
    "truth": [_t("7:07.2", "(log) openpilot long stops, no lead"), _t("7:15.8", "(log) re-launched by the e2e plan (+1.29), no gas, no button")],
    "expect": [_e("planner", GAIN, "7:11.9", 3.9, absent=True)],
-   "known_bad": "the e2e plan asks to go 7 s into the stop and nothing holds a no-lead stop off a mapped light (no gpsLocationSP on the old " +
-                "build, so no start-on-red guard); re-launch item open, the light unverified"},
+   "known_bad": "the e2e plan asks to go 7 s into the stop; the replay has no gpsLocationSP and no light read, so the start-on-red guard " +
+                "can't act (on the car it arms at this mapped light); the light unverified: the cross traffic stopped 6.3 s before the go"},
   {"name": "relaunch_2a_0830", "kind": "no_lead_relaunch", "picture_checked": False,
    "truth": [_t("8:30.0", "(log) openpilot long stops, no lead"), _t("8:36.9", "(log) re-launched by the e2e plan (+1.49), no gas, no button")],
    "expect": [_e("planner", GAIN, "8:33.45", 3.45, absent=True)],
-   "known_bad": "the e2e plan asks to go 5 s into the stop and nothing holds a no-lead stop off a mapped light (no gpsLocationSP on the old " +
-                "build, so no start-on-red guard); re-launch item open, the light unverified"},
+   "known_bad": "the e2e plan asks to go 5 s into the stop; the replay has no gpsLocationSP and no light read, so the start-on-red guard " +
+                "can't act (on the car it arms at this mapped light); the light unverified: the cross traffic stopped 4.2 s before the go"},
   # soft_stop: behind a car that has stopped, from the stopped lead's first radar distance under 4 m to the driver's brake (or the car under
   # 0.3 m/s, where should_stop takes over) the plan must not ease off (merge-todo-history "Stopping behind a stopped car": the old build
   # eased to -0.16...-0.65 m/s^2 2-4 m behind the car with shouldStop 0 or late, and the driver braked at 0.9-2.2 m/s); soft-stop-planner-drift
