@@ -871,8 +871,16 @@ class TestRedAhead(WaitForGreenCase):
       d -= 10.0
     assert self.w.flashing_red_ahead_m() == d + 10.0
     assert self.w.red_light_ahead_m() is None
-    self.sm.light.windowRed = 3  # steady from here: after flashing_red.KEEP_S the red light's again
-    self.hold(d, State.red, 40)
+    # a dropout (a lead hides a head: 2 lamps, then a steady 3): red_ahead has run all along, but the light stays the stop cue's
+    for red in (2, 3):
+      self.sm.light.windowRed = red
+      self.hold(d, State.red, 40)
+      assert self.w.flashing_red_ahead_m() == d
+      assert self.w.red_light_ahead_m() is None
+    self.sm.light.approachDistance = -1.0  # the approach ends: the next red is a red light again
+    self.hold(d, State.red, 1)
+    self.sm.light.approachDistance = d
+    self.hold(d, State.red, self.CONFIRM + 5)
     assert self.w.flashing_red_ahead_m() is None
     assert self.w.red_light_ahead_m() == d
 
