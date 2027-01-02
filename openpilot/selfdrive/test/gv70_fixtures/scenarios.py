@@ -1421,6 +1421,14 @@ SCENARIOS: list[dict] = [
              _t("22:55.0", "(log) the logged vote's 35 from 22:52.7: over-speed chime at 46 mph in the 35; the Marina Fwy's 55 from 23:15.2")],
    "expect": [_e("over_speed", "over-speed chime", "22:58.0", 7.0, absent=True), _e("vote", r"limit 35 ", absent=True)],
    "known_bad": None},
+  {"name": "sl_ff_3100", "kind": "speed_limit_vote", "picture_checked": True,
+   "truth": [_t("30:34.0", "end of the Arroyo Seco Pkwy at a signal (red, then green 30:54): surface street, no speed-limit sign in view; " +
+                           "(log) nav/dash 55 -> 30 at 30:35.9 at 11 mph, OSM 55 (Arroyo Seco Pkwy) then Orange Grove Ave with no limit from 30:59.1"),
+             _t("31:00.0", "Orange Grove Ave: yellow right-curve sign with a 25 plaque (the camera's curve sign 31:00.5, 24.6 s after the 30); " +
+                           "CURVE pavement markings 31:24, a signal 31:40"),
+             _t("31:00.5", "(log) the first curve-advisory build restored the parkway's 55 here and kept it 1.5 km on the street")],
+   "expect": [_e("vote", "limit 30 car", "30:36.9", 1.5), _e("vote", r"limit 55 ", "31:10.0", 34.0, absent=True)],
+   "known_bad": None},
   {"name": "sl_177_2007", "kind": "over_speed_false", "picture_checked": False,
    "truth": [_t("19:45.9", "(log) connector after the 65: nav/dash 35 19:45.9 (segment 19 has no video), OSM 55 19:48.8-19:50.8 else " +
                            "none, left-curve sign 19:50.7-19:55.8"),

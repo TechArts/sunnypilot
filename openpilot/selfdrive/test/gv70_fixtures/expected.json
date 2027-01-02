@@ -6648,6 +6648,47 @@
    "9:59.52 limit 45 car at 57 mph"
   ]
  },
+ "sl_ff_3100": {
+  "even_stop": [],
+  "guard": [
+   "30:43.05 guard hold on v 0.22",
+   "30:51.40 guard hold off v -0.00"
+  ],
+  "map_hold": [
+   "31:31.05 map hold on 67 m v 12.90",
+   "31:31.65 map hold off v 13.10",
+   "31:31.70 map hold on 62 m v 13.12",
+   "31:32.00 map hold off v 13.21",
+   "31:32.05 map hold on 60 m v 13.21",
+   "31:32.15 map hold off v 13.24",
+   "31:32.20 map hold on 58 m v 13.22",
+   "31:32.25 map hold off v 13.19",
+   "31:32.30 map hold on 58 m v 13.15",
+   "31:34.80 map hold off v 11.13",
+   "31:34.85 map hold on 32 m v 11.09",
+   "31:36.05 map hold off v 10.04",
+   "31:37.65 map hold on 21 m v 8.06",
+   "31:39.70 map hold off v 4.41"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "30:15.20 limit 55 car at 0 mph",
+   "30:36.90 limit 30 car at 12 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "30:35.20 yellow brake on amber 7 m accel -2.49 v 4.51",
+   "30:35.90 yellow brake off v 4.83",
+   "30:36.35 yellow brake on amber 25 m accel -0.59 v 5.05",
+   "30:37.14 yellow brake off v 5.09",
+   "31:32.85 yellow brake on amber 53 m accel -1.67 v 12.92",
+   "31:34.25 yellow brake on red 39 m accel -1.89 v 11.61",
+   "31:34.70 yellow brake off v 11.22",
+   "31:37.65 yellow brake on red 21 m accel -1.83 v 8.06",
+   "31:38.15 yellow brake off v 7.06"
+  ]
+ },
  "sloffset_b2_2212": {
   "follow": [
    "22:11.99 follow +5 set 40 limit 35",

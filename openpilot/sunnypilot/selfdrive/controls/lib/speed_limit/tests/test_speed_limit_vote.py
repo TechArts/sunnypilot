@@ -19,7 +19,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD, BIG_DROP_HOLD,
                                                                          CAR_GAP_HOLD, DROP_HOLD, FRESH_READ_M, IMPLAUSIBLE_MAX_M,
                                                                          LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY, ADVISORY_MAX_M,
-                                                                         SCHOOL_SIGN_MEMORY)
+                                                                         SCHOOL_SIGN_MEMORY, STREET_SETTLE)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -615,6 +615,24 @@ class TestCurveAdvisory(unittest.TestCase):
     run(v, 3., 45, 45, None, 26, curve=True)
     assert run(v, 15., 25, 25, None, 26)[0] == 45
     assert run(v, 2., 65, 65, 65, 50)[0] == 65  # the next freeway
+
+  def test_a_curve_sign_long_after_the_drop_is_the_streets(self):
+    # ff 30:35.9-31:00.5 (logged frames): the parkway's 55 (OSM 55), the nav and dash 30 at a signal at 11 mph; OSM Orange Grove Ave with no
+    # limit from 30:59.1; the street's curve sign (a 25 plaque) 24.6 s after the 30
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 55, 55, 55, 10, road="Arroyo Seco Parkway")
+    assert run(v, 4., 30, 30, 55, 11, road="Arroyo Seco Parkway")[0] == 30
+    run(v, 19., 30, 30, 55, 0, road="Arroyo Seco Parkway")
+    run(v, 1.4, 30, 30, None, 15, road="Arroyo Seco Parkway")
+    assert run(v, 5.5, 30, 30, None, 25, road="Orange Grove Avenue", curve=True)[0] == 30
+
+  def test_a_named_street_with_no_osm_limit_ends_it(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 60)
+    run(v, 5., 30, 30, None, 45, curve=True)
+    assert run(v, STREET_SETTLE - 0.5, 30, 30, None, 35, road="Dawes Avenue")[0] == 65  # mapd's short snap to a street under the connector
+    run(v, 1., 30, 30, None, 35)
+    assert run(v, STREET_SETTLE + DROP_HOLD + 0.2, 30, 30, None, 30, road="Orange Grove Avenue")[0] == 30
 
   def test_the_street_the_ramp_leads_to_ends_it(self):
     # 174 17:41.8-17:43.5: OSM names San Fernando Rd (50); a lower street after the ramp applies once OSM is on it
