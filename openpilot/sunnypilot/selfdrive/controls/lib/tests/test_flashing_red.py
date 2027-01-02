@@ -58,6 +58,15 @@ class TestFlashingRed(OpenpilotTestCase):
     assert run(blink(lit_n=8, dark_n=8)) == []  # 1.6 s phases
     assert run([(n * READ_S, 60.0, r) for n, r in enumerate([0, 3, 3, 0, 0, 0, 0, 0, 0, 0])]) == []
 
+  def test_normal_lights_that_read_green_later(self):
+    # windowRed as logged at the first draft's mined false triggers (every light read green later on the approach)
+    def reads(counts, d0, t0=0.0):
+      return [(t0 + n * READ_S, d0 - n, r) for n, r in enumerate(counts)]
+    assert run(reads([3, 3, 3, 1, 1, 1, 1, 1, 3, 2, 2, 4], 51.0)) == []  # 13e 10:24.7: a 1.0 s dark dip
+    assert run(reads([1, 1, 1, 1, 3, 3, 2, 1, 1, 3, 3, 2, 2, 2], 84.0)) == []  # 14b 4:16.6: a read between lit and dark inside the dark
+    assert run(reads([2, 1, 3, 2, 2, 3, 2, 2, 3, 3, 1, 0, 1, 3, 3, 3, 2, 2], 46.0)) == []  # 159 35:27.7: a clean flash after unclear reads
+    assert run(reads([1, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 0, 4, 2, 2, 1], 88.0)) == []  # 158 26:19.1
+
   def test_far_reads_do_not_count(self):
     assert run(blink(d0=180.0, v=0.0)) == []
 

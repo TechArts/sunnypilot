@@ -1236,6 +1236,19 @@ SCENARIOS: list[dict] = [
              _t("13:01.8", "(log) manual, passes the line at 29 mph without a stop; brake only 12:59.1 (31 -> 28 mph)")],
    "expect": [_e("stop_cue", "stop sign cue 2[6-9] mph flashing red", "13:00.8", 0.4), _e("red_cue", "red cue", absent=True)],
    "known_bad": None},
+  # normal lights whose approach window red count dipped and came back like a blink (the first detector draft's mined false triggers):
+  # logs only, each light reads green later on the same approach, which a flashing red never does. No flashing red, no stop cue.
+  *[{"name": name, "kind": "flashing_red", "picture_checked": False,
+     "truth": [_t(at, f"(log) approach window red count dips and comes back, {what}"), _t(green, "(log) turned green later on this approach")],
+     "expect": [_e("stop_cue", "flashing red on", absent=True), _e("stop_cue", "stop sign cue", absent=True)],
+     "known_bad": None}
+    for name, at, what, green in (("flashred_13e_1026", "10:26.3", "45 m, 14 mph", "10:27.2"),
+                                  ("flashred_14b_0418", "4:18.3", "66 m, 22 mph", "5:07.1"),
+                                  ("flashred_155_0356", "3:56.3", "78 m, 11 mph", "4:07.7"),
+                                  ("flashred_158_2621", "26:21.5", "85 m, 32 mph", "26:26.4"),
+                                  ("flashred_15b_4634", "46:34.0", "24 m, 21 mph", "46:34.2"),
+                                  ("flashred_176_2532", "25:32.7", "51 m, 23 mph", "25:36.1"),
+                                  ("flashred_159_3530", "35:30.3", "35 m, 10 mph, stops 15 m short", "35:59.5"))],
   # driving slowly at a stop sign (driver 2027-01-01 "too sensitive"; research/stop-cue-slowing-fix-2027-01-01.md): manual, below 14 mph no cue
   {"name": "stopsign_14a_0311", "kind": "stop_sign_ok", "picture_checked": False,
    "truth": [_t("3:05.3", "(log) off a stop, on the gas"), _t("3:11.2", "(log) stop cue at 13.4 mph, camera sign, mapped sign 16 m"),
