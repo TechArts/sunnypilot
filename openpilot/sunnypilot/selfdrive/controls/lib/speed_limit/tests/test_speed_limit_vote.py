@@ -18,8 +18,8 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD, BIG_DROP_HOLD,
                                                                          CAR_GAP_HOLD, DROP_HOLD, FRESH_READ_M, IMPLAUSIBLE_MAX_M,
-                                                                         LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY,
-                                                                         SCHOOL_SIGN_MEMORY)
+                                                                         LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY, ADVISORY_MAX_M,
+                                                                         SCHOOL_SIGN_MEMORY, STREET_SETTLE)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -27,11 +27,12 @@ def ms(mph):
   return mph * CV.MPH_TO_MS if mph else 0.
 
 
-def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, ahead=None, dist=0., road=""):
-  """(limit mph, from_map) after `seconds` at a constant speed (mph); OSM's limit ahead (None = none) at a fixed distance (m)."""
+def run(v: SpeedLimitVote, seconds: float, dash, nav, osm, speed, sign=False, ahead=None, dist=0., road="", curve=False):
+  """(limit mph, from_map) after `seconds` at a constant speed (mph); OSM's limit ahead (None = none) at a fixed distance (m); curve: the
+  camera's curve warning sign."""
   r = None
   for _ in range(max(1, round(seconds / DT_MDL))):
-    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, ahead=ms(ahead), ahead_dist=dist, road=road)
+    r = v.update(ms(dash), ms(nav), ms(osm), sign, ms(speed), False, ahead=ms(ahead), ahead_dist=dist, road=road, curve_sign=curve)
   return round(r.limit * CV.MS_TO_MPH), r.from_map
 
 
@@ -583,6 +584,79 @@ class TestFreewayConnector(unittest.TestCase):
       run(v, BIG_DROP_HOLD + 1., 45, 45, None, 68, ahead=65, dist=500.)
       assert run(v, secs, 45, 45, None, 68, ahead=ahead, dist=500.)[0] == 65
       assert run(v, BIG_DROP_HOLD + 0.1, 45, 45, None, 68, ahead=ahead, dist=500.)[0] == expected, ahead
+
+
+class TestCurveAdvisory(unittest.TestCase):
+  """Freeway exits (drives 16f-187): the nav and the dash drop to a yellow curve plaque's value on a connector or off-ramp, no white limit
+  sign, OSM on no road; the camera reports a curve warning sign (ISLA_AddtnlSign) around the drop."""
+  def _174_1700(self, curve: bool) -> list[int]:
+    # 174 16:55-17:15 (logged frames, s from 1015): OSM 65 then none, the car's 65 at 60 mph; the nav's 25 at 1020.3, the dash's 0.1 s
+    # later; the right-curve sign 1028.5-1033.5 while slowing 56 -> 48 mph
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, 65, 61)
+    run(v, 3.3, 65, 65, None, 60)
+    run(v, 0.1, 65, 25, None, 59)
+    out = [run(v, 8.1, 25, 25, None, 57)[0]]
+    out.append(run(v, 5., 25, 25, None, 53, curve=curve)[0])
+    out.append(run(v, 8., 25, 25, None, 46)[0])  # 17:15.5: the logged chime at 46 mph in the 25
+    return out
+
+  def test_the_curves_advisory_is_not_the_limit(self):
+    assert self._174_1700(curve=True)[1:] == [65, 65]
+
+  def test_without_a_curve_sign_the_drop_applies(self):
+    assert self._174_1700(curve=False) == [65, 25, 25]  # the big-drop hold, then 25 (the logged vote took it at 17:10.3)
+
+  def test_a_curve_sign_before_the_drop_counts(self):
+    # 171 17:25.6-17:30.6: the left-curve sign, then the nav's 45 -> 25 at 17:30.2 (45 from the 65 at 17:22.9, ~90 m before)
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 38)
+    run(v, 2., 45, 45, None, 26)
+    run(v, 3., 45, 45, None, 26, curve=True)
+    assert run(v, 15., 25, 25, None, 26)[0] == 45
+    assert run(v, 2., 65, 65, 65, 50)[0] == 65  # the next freeway
+
+  def test_a_curve_sign_long_after_the_drop_is_the_streets(self):
+    # ff 30:35.9-31:00.5 (logged frames): the parkway's 55 (OSM 55), the nav and dash 30 at a signal at 11 mph; OSM Orange Grove Ave with no
+    # limit from 30:59.1; the street's curve sign (a 25 plaque) 24.6 s after the 30
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 55, 55, 55, 10, road="Arroyo Seco Parkway")
+    assert run(v, 4., 30, 30, 55, 11, road="Arroyo Seco Parkway")[0] == 30
+    run(v, 19., 30, 30, 55, 0, road="Arroyo Seco Parkway")
+    run(v, 1.4, 30, 30, None, 15, road="Arroyo Seco Parkway")
+    assert run(v, 5.5, 30, 30, None, 25, road="Orange Grove Avenue", curve=True)[0] == 30
+
+  def test_a_named_street_with_no_osm_limit_ends_it(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 60)
+    run(v, 5., 30, 30, None, 45, curve=True)
+    assert run(v, STREET_SETTLE - 0.5, 30, 30, None, 35, road="Dawes Avenue")[0] == 65  # mapd's short snap to a street under the connector
+    run(v, 1., 30, 30, None, 35)
+    assert run(v, STREET_SETTLE + DROP_HOLD + 0.2, 30, 30, None, 30, road="Orange Grove Avenue")[0] == 30
+
+  def test_the_street_the_ramp_leads_to_ends_it(self):
+    # 174 17:41.8-17:43.5: OSM names San Fernando Rd (50); a lower street after the ramp applies once OSM is on it
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 60)
+    run(v, 5., 25, 25, None, 50, curve=True)
+    assert run(v, 1.5, 25, 25, None, 40)[0] == 65
+    assert run(v, DROP_HOLD + 0.2, 25, 25, 25, 30)[0] == 25
+
+  def test_a_drop_far_from_a_freeway_limit_is_no_advisory(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 40, 40, 40, 38)
+    assert run(v, DROP_HOLD + 0.2, 25, 25, None, 30, curve=True)[0] == 25
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, 65, 60)
+    run(v, 30., 50, 50, 50, 50)  # 670 m on a 50 road since the freeway limit
+    assert run(v, DROP_HOLD + 0.2, 30, 30, None, 40, curve=True)[0] == 30
+
+  def test_it_ends_after_advisory_max_m(self):
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 60)
+    run(v, 3., 30, 30, None, 45, curve=True)
+    assert run(v, ADVISORY_MAX_M / ms(30) - 5., 30, 30, None, 30)[0] == 65
+    assert run(v, 10., 30, 30, None, 30)[0] == 30
 
 
 class TestCarLimitGapsAndSchoolSigns(unittest.TestCase):

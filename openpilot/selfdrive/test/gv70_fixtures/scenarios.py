@@ -1427,6 +1427,42 @@ SCENARIOS: list[dict] = [
                            "at 41 mph in the 30")],
    "expect": [_e("over_speed", "over-speed chime", "11:42.9", 3.0, absent=True), _e("vote", "limit 40 car", "11:42.7", 0.3)],
    "known_bad": None},
+  # freeway-exit curve advisories (drives 16f-187 video follow-up, research/fix-sl-advisory-ramp-2027-01-02.md): the nav and the dash drop to
+  # a yellow curve plaque's value on a connector / off-ramp with no white limit sign, OSM on no road or the freeway; the camera reports a
+  # curve warning sign (ISLA_AddtnlSign 26/27) around the drop. The limit before it stays: no over-speed chime after the curve
+  {"name": "sl_171_1747", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("17:22.0", "freeway-to-freeway connector: yellow square curve-arrow plaque \"25\" 17:22-17:24, chevrons on the connector " +
+                           "curve to ~17:38, no white 25 in view; (log) nav/dash 45 17:22.9, left-curve sign 17:25.6-17:30.6, 25 17:30.2, OSM none"),
+             _t("17:47.5", "(log) the logged vote's 25 from 17:31.1: over-speed chime at 40 mph before the merge (65 back 17:50.7)")],
+   "expect": [_e("over_speed", "over-speed chime", "17:40.0", 12.0, absent=True), _e("vote", r"limit 25 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_174_1715", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("17:00.4", "off-ramp after the 65: yellow curve warnings and chevrons 17:06-17:13, yellow left-arrow \"25\" plaque " +
+                           "17:16-17:17, no white 25 in view (none at 17:00.4 either); (log) nav/dash 25 17:00.4, OSM none, right-curve sign 17:08.5"),
+             _t("17:15.5", "(log) the logged vote's 25 from 17:10.3: over-speed chime at 46 mph; the ramp ends at a stop sign 17:23.9")],
+   "expect": [_e("over_speed", "over-speed chime", "17:15.5", 8.0, absent=True), _e("vote", r"limit 25 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_176_2255", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("22:46.9", "exit / connector after the 65: yellow diamond right-curve \"35\" 22:48-22:50, chevrons on the connector " +
+                           "22:44-23:00, no white 35; (log) nav/dash 35 22:46.9, OSM 65 / none, curve signs 22:50.2-23:01.5"),
+             _t("22:55.0", "(log) the logged vote's 35 from 22:52.7: over-speed chime at 46 mph in the 35; the Marina Fwy's 55 from 23:15.2")],
+   "expect": [_e("over_speed", "over-speed chime", "22:58.0", 7.0, absent=True), _e("vote", r"limit 35 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_ff_3100", "kind": "speed_limit_vote", "picture_checked": True,
+   "truth": [_t("30:34.0", "end of the Arroyo Seco Pkwy at a signal (red, then green 30:54): surface street, no speed-limit sign in view; " +
+                           "(log) nav/dash 55 -> 30 at 30:35.9 at 11 mph, OSM 55 (Arroyo Seco Pkwy) then Orange Grove Ave with no limit from 30:59.1"),
+             _t("31:00.0", "Orange Grove Ave: yellow right-curve sign with a 25 plaque (the camera's curve sign 31:00.5, 24.6 s after the 30); " +
+                           "CURVE pavement markings 31:24, a signal 31:40"),
+             _t("31:00.5", "(log) the first curve-advisory build restored the parkway's 55 here and kept it 1.5 km on the street")],
+   "expect": [_e("vote", "limit 30 car", "30:36.9", 1.5), _e("vote", r"limit 55 ", "31:10.0", 34.0, absent=True)],
+   "known_bad": None},
+  {"name": "sl_177_2007", "kind": "over_speed_false", "picture_checked": False,
+   "truth": [_t("19:45.9", "(log) connector after the 65: nav/dash 35 19:45.9 (segment 19 has no video), OSM 55 19:48.8-19:50.8 else " +
+                           "none, left-curve sign 19:50.7-19:55.8"),
+             _t("20:00.0", "segment 20: an elevated curving connector with yellow chevrons to ~20:03, no white 35 19:59-20:14"),
+             _t("20:06.6", "(log) the logged vote's 35 from 19:57.9: over-speed chime at 47 mph on the straight run to the freeway")],
+   "expect": [_e("over_speed", "over-speed chime", "20:06.6", 8.0, absent=True), _e("vote", r"limit 35 ", absent=True)],
+   "known_bad": None},
   # light colour (drives 13c-141 finding 7): at night the approach window reads amber for a red in the last 15-30 m (streetlights and lit
   # signs come into it beside the heads still lit red); at a stop, the stop read takes a lead's tail, brake and roof lamps for red heads
   {"name": "colour_140_0225", "kind": "red_stop", "picture_checked": True,

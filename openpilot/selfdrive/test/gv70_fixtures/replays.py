@@ -9,12 +9,13 @@ One pass per fixture (simulate) drives, like the device does:
 - selfdrived, per carState: MainNotAccepted on the recorded buttons and cruise state, its alert text as main_not_accepted_alert renders it
   (channel main_alert).
 - plannerd, per modelV2 (20 Hz): the GV70's LongitudinalPlanner as plannerd builds it (harness.gv70_planner, with WaitForGreen), on the
-  recorded inputs and the card's speed-limit follow state. Its map lookup runs on fixtures with gpsLocationSP and $GV70_SIGNALS (the
-  signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner channel is read off the planner's own
-  helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text (follow_alert), the vote (its speed-limit
-  resolver), early_stop, wfg (the cross alarm and its crossTrafficAlert), guard (the start-on-red guard's hold and the stop-sign hold; on a
-  drive openpilot long never drove, a second pass as if engaged), banner (the hold's waitForGreenHold / crossTrafficHold and the
-  waitForGreenPrompt it adds; wfg_ fixtures), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop
+  recorded inputs and the card's speed-limit follow state (on a fixture with CAN, carStateSP.speedLimitCurveSign from the camera's
+  FR_CMR_02_100ms on bus 2, as the car interface reads it: routes logged before the field have it False). Its map lookup runs on fixtures
+  with gpsLocationSP and $GV70_SIGNALS (the signals npz); elsewhere the map is invalid, as on a car without the signals file. Every planner
+  channel is read off the planner's own helpers and events: e2e, red_cue, stop_cue, over_speed, the follow alert and its text
+  (follow_alert), the vote (its speed-limit resolver), early_stop, wfg (the cross alarm and its crossTrafficAlert), guard (the start-on-red
+  guard's hold and the stop-sign hold; on a drive openpilot long never drove, a second pass as if engaged), banner (the hold's
+  waitForGreenHold / crossTrafficHold and the waitForGreenPrompt it adds; wfg_ fixtures), map_hold (CruiseGain), yellow (yellowWouldBrake), even_stop
   (CruiseGain.even_stop, shadow) and planner (its aTarget, shouldStop and source; "plannerd" is the same channel).
 - traffic_lightd, per modelV2, on fixtures with clip.npz: TrafficLightD.step on the clip's frames (the plan's waitForGreen of the frame
   before opens the approach window); its trafficLightSP replaces the logged one, and its state changes are the light channel.
@@ -31,11 +32,13 @@ from unittest import mock
 
 import numpy as np
 
+from opendbc.sunnypilot.car.hyundai.carstate_ext import ISLA_SIGN_CURVES
 from opendbc.sunnypilot.car.hyundai.tests import recorded
 from openpilot.common.constants import CV
 from openpilot.selfdrive.test.gv70_fixtures import fixtures
 from openpilot.selfdrive.test.gv70_fixtures.fixtures import fmt
 
+CAMERA_SIGNS_ADDR = 0x1FA  # FR_CMR_02_100ms
 PARAMS = {"GreenLightAlert": True, "LeadDepartAlert": True, "RedLightAlert": True, "SpeedLimitOverSpeedAlert": 10, "IsMetric": False,
           "SpeedLimitMode": 2, "SpeedLimitPolicy": 5, "UbloxAvailable": True}
 
@@ -416,9 +419,15 @@ def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
     plan_out = False
     c = fixtures.clip(name)
     light = None if c is None else _Light(c)
+    camera_signs = {"speedLimitCurveSign": False} if fixtures.index().get(name, {}).get("can") else {}
     for (t, w, msg), ok in zip(fixtures.events(name), fixtures.valid(name), strict=True):
       if w == "trafficLightSP" and light is not None:
         continue  # the replayed traffic_lightd's instead
+      if w == "can" and camera_signs:
+        for f in msg:
+          if f.address == CAMERA_SIGNS_ADDR and f.src == 2:
+            sign = recorded.decode(CAMERA_SIGNS_ADDR, bytes(f.dat), ("ISLA_AddtnlSign",))["ISLA_AddtnlSign"]
+            camera_signs["speedLimitCurveSign"] = sign in ISLA_SIGN_CURVES
       latest[w], t_of[w], valid_of[w] = msg, t, ok
       updated.add(w)
       if w == "longitudinalPlanSP" and pending_alerts:
@@ -476,7 +485,7 @@ def simulate(name: str, profile=None, as_engaged: bool = False) -> Output:
         updated.clear()
         sm["carStateSP"] = _Override(latest["carStateSP"], speedLimitFollow=card.out.speedLimitFollow,
                                      speedLimitFollowOffset=card.out.speedLimitFollowOffset, speedLimitFollowClass=card.out.speedLimitFollowClass,
-                                     speedLimitFollowFeedback=card.out.speedLimitFollowFeedback)
+                                     speedLimitFollowFeedback=card.out.speedLimitFollowFeedback, **camera_signs)
         if as_engaged:
           sm["carControl"] = _Override(latest["carControl"], longActive=True)
         clock.now = t
