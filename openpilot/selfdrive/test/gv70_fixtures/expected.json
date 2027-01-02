@@ -38,6 +38,29 @@
    "17:07.68 limit 30 car at 48 mph"
   ]
  },
+ "brakenow_17a_0930": {
+  "even_stop": [
+   "9:24.38 even stop on 140 m accel -1.69 v 21.49",
+   "9:30.18 even stop off v 13.30"
+  ],
+  "guard": [
+   "9:37.03 guard hold on v 0.27"
+  ],
+  "map_hold": [
+   "9:21.53 map hold on 204 m v 22.84",
+   "9:22.63 map hold off v 22.47",
+   "9:22.63 green lifts map hold 178 m v 22.47",
+   "9:23.03 map hold on 169 m v 22.27",
+   "9:23.03 green lift off v 22.27",
+   "9:29.78 map hold off v 14.36"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "9:23.03 yellow brake on red 169 m accel -1.49 v 22.27",
+   "9:29.78 yellow brake off v 14.36"
+  ]
+ },
  "colour_13c_1730": {
   "even_stop": [],
   "guard": [],

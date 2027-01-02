@@ -785,6 +785,11 @@ SCENARIOS: list[dict] = [
    "truth": [_t("4:27.9", "(log) BRAKE! for the stop the car then crawled past")],
    "expect": [_e("stop_cue", "BRAKE! cue", "4:27.9", 0.15), _e("stop_cue", ".", "4:20.0", 7.75, absent=True)],
    "known_bad": None},
+  {"name": "brakenow_17a_0930", "kind": "brake_now", "picture_checked": True,
+   "truth": [_t("9:30.7", "red light, openpilot long already braking -2.5..-3.2 m/s^2 for its own stop 31.7 m out (needs 2.3), no driver " +
+                          "input; stopped at the crosswalk 9:37.0: no BRAKE!")],
+   "expect": [_e("stop_cue", "BRAKE!", absent=True)],
+   "known_bad": None},
   # early_stop: the planner's early stop on the recorded stops
   {"name": "crawl_ae_0425", "kind": "early_stop", "picture_checked": False,
    "truth": [_t("4:32.0", "(log) crawled 2.4-4 s at 0.4-0.7 m/s past the line at a red before should_stop's 0.3 m/s")],

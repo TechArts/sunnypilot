@@ -152,7 +152,8 @@ class LongitudinalPlannerSP:
     light_red = w is not None and (w.light_state == TrafficLightState.red or (w.mapped_light and w.light_red_behind_lead))
     self.e2e_alerts_helper.update(sm, self.events_sp, light_red=light_red, mapped_light=w is not None and w.mapped_light)
     sign_m = None if w is None else w.map_ahead.cue_sign_ahead_m()  # this frame's lookup, a parking lot's stop sign left out
-    self.stop_cue_helper.update(sm, self.events_sp, red.stop_ahead, red.enabled, sign_m)
+    light_m = w.map_ahead.signal_ahead_m() if w is not None and w.map_ahead.light_ahead() else None
+    self.stop_cue_helper.update(sm, self.events_sp, red.stop_dist, red.enabled, sign_m, light_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(EventNameSP.speedLimitFollowActive)
