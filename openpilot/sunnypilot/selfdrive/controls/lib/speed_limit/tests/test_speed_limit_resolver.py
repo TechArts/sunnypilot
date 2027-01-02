@@ -191,7 +191,7 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     mocker.patch.object(resolver, 'update_params')  # keep the policy: the periodic refresh reads SpeedLimitPolicy from Params
     sm_mock = self._ahead_sm(mocker, 55, 50, distance, map_age)
     sm_mock['carStateSP'].speedLimit = sm_mock['carStateSP'].navSpeedLimit = 55 * CV.MPH_TO_MS
-    sm_mock['carStateSP'].speedLimitSchoolSign = False
+    sm_mock['carStateSP'].speedLimitSchoolSign = sm_mock['carStateSP'].speedLimitCurveSign = False
     for _ in range(round(seconds / DT_MDL)):
       resolver.update(79 * CV.MPH_TO_MS, sm_mock)
     return resolver
@@ -289,6 +289,7 @@ class TestSpeedLimitResolverValidation(OpenpilotTestCase):
     sm_mock['carStateSP'].speedLimit = dash * CV.MPH_TO_MS
     sm_mock['carStateSP'].navSpeedLimit = nav * CV.MPH_TO_MS
     sm_mock['carStateSP'].speedLimitSchoolSign = school_sign
+    sm_mock['carStateSP'].speedLimitCurveSign = False
     sm_mock['liveMapDataSP'].speedLimit = osm * CV.MPH_TO_MS
     sm_mock['liveMapDataSP'].speedLimitValid = osm > 0
     sm_mock.alive = {'carStateSP': True}

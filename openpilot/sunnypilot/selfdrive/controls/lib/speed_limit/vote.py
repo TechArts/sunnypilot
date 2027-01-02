@@ -22,6 +22,13 @@ cross streets mapd snaps to for a moment on the way: f5 De Soto Ave, Gresham St'
 keeps its own rule). OSM's higher limit waits for the car to read one: nothing confirms it (Lindley Ave's OSM 30 against the car's 25 on
 every pass, its posting not seen). A value read in the turn is the new road's (the nav changes as it takes the turn).
 
+Curve advisory: leaving a freeway, the car's nav (and the dash after it) may drop to the value of a yellow curve plaque on the connector or
+off-ramp (171 17:30 25, 174 17:00 25, 176 22:47 35, 177 19:46 35: no white limit sign in view). When the car's value falls to advisory_max or
+below, disagree or more under the limit in force, shortly after a freeway limit, with OSM on no road or a freeway-class one, and the camera
+reports a curve warning sign (ISLA_AddtnlSign) around it, the limit before the drop stays: the value is the curve's advisory. It lasts while the
+car's value stays that far under it, for ADVISORY_MAX_M; OSM naming a road under freeway class (the car is on the street the ramp led to)
+ends it, and the plain vote decides again.
+
 Lower limit ahead: when the car and OSM agree on the current limit and OSM has a lower one ahead, the vote takes the lower one so early that
 openpilot, slowing at the profile's limit_ahead_decel_mps2, is at it where OSM's own limit changes. The car's nav may change a few hundred m
 after that point, so the lower limit is kept a while past it while the car still shows the old one, but not after a turn onto another road.
@@ -46,6 +53,11 @@ BIG_DROP_HOLD = 10.  # s a big decrease at speed must persist unless both maps a
 BIG_DROP_CAR_HOLD = 3.  # s ... or when the dash and the nav agree on it and the car has already slowed to big_drop under the old limit
 CAR_GAP_HOLD = 10.  # s the car's limit may blank and keep its last value (mostly 2.5-6.5 s at 2-19 mph on the routes, back with the same value)
 IMPLAUSIBLE_MAX_M = 3000.  # m a rejected connector drop stays rejected (the connectors were 0.5-0.6 km); then the big-drop hold looks again
+CURVE_SIGN_MEMORY = 10.  # s before the car's drop a curve warning sign still marks it as the curve's advisory (171: the sign 4.6 s before)
+ADVISORY_FREEWAY_M = 500.  # m after a freeway limit a drop may be a ramp's advisory (171: 65 -> 45 -> 25 within ~90 m)
+ADVISORY_MAX_M = 1600.  # m a curve advisory keeps the limit before it, then the plain vote decides again: on routes 4d-187 the 11
+                        # freeway-to-freeway connectors with one took 270-1510 m (b3, 157: the Ventura Fwy), the off-ramps 230-760 m
+                        # to OSM naming the street, ff 31:00 none (South Pasadena Ave, no OSM limit: this cap ends it)
 
 LIMIT_AHEAD_LAG = 2.  # s at speed before openpilot slows: the vote's DROP_HOLD and the cruise easing into its decel
 LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph) is not one
@@ -77,11 +89,13 @@ class Units:
   school_min: int  # and at least this: a lower car value (a freeway ramp's nav 20) is no school zone
   freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65); a constant, not the follow's freeway_min_mph (40 there
                 # would end every school zone under OSM 40)
+  advisory_max: int  # a car value at most this after a freeway limit, with a curve warning sign, is a curve's advisory
 
 
 # school_max / school_base_min / school_min: the profile's (SpeedLimitVote); MPH holds its defaults
-MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph, 25, 55)
-KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90)  # the profile's _mph thresholds do not apply to a km/h display
+MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph, 25, 55,
+            35)
+KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90, 55)  # the profile's _mph thresholds do not apply to a km/h display
 
 
 @dataclass
@@ -172,6 +186,11 @@ class SpeedLimitVote:
     self.road_last = ""  # OSM's last road name
     self.turn_ref: tuple[float, float] | None = None  # (travel m, heading deg) TURN_BACK_M before OSM's road changed to road_last (None: none known)
     self.turn_from = 0.  # m, travel where it changed
+    self.curve_age = CURVE_SIGN_MEMORY + 1.  # s since the camera last reported a curve warning sign
+    self.freeway_at = -ADVISORY_FREEWAY_M - 1.  # m, travel when the limit in force was last a freeway's
+    self.advisory: tuple[int, bool] | None = None  # the limit (and from_map) in force before a drop that may be a curve's advisory
+    self.advisory_at = 0.  # m, travel where that drop was
+    self.advisory_curve = False  # a curve warning sign came with it: the limit before it stays
 
   def _turn_start(self, road: str, bearing: float, v_ego: float) -> float | None:
     """Travel (m) where the turn onto OSM's road began while the car is turning (or has just turned) onto it, else None: its heading TURN_DEG
@@ -188,6 +207,22 @@ class SpeedLimitVote:
         and abs((bearing - self.turn_ref[1] + 180.) % 360. - 180.) >= TURN_DEG):
       return self.turn_ref[0]
     return None
+
+  def _update_advisory(self, car: int | None, o: int | None, curve_sign: bool, u: Units) -> None:
+    """The curve advisory (see the module docstring): starts when the car's value changes to advisory_max or below, disagree or more under the
+    limit in force, within ADVISORY_FREEWAY_M of a freeway limit, with OSM on no road or a freeway-class one; a curve warning sign within
+    CURVE_SIGN_MEMORY before it or while it lasts makes it the curve's. Call before car_last takes this frame's value."""
+    self.curve_age = 0. if curve_sign else self.curve_age + self.dt
+    if self.applied is not None and self.applied >= u.freeway:
+      self.freeway_at = self.travel
+    off_freeway = o is not None and o < u.freeway
+    if self.advisory is not None and (car is None or off_freeway or car > u.advisory_max or self.travel - self.advisory_at > ADVISORY_MAX_M):
+      self.advisory, self.advisory_curve = None, False
+    if (self.advisory is None and car is not None and car != self.car_last and car <= u.advisory_max and self.applied is not None
+        and self.applied - car >= u.disagree and not off_freeway and self.travel - self.freeway_at <= ADVISORY_FREEWAY_M):
+      self.advisory, self.advisory_at, self.advisory_curve = (self.applied, self.applied_from_map), self.travel, False
+    if self.advisory is not None:
+      self.advisory_curve = self.advisory_curve or self.curve_age <= CURVE_SIGN_MEMORY
 
   def _start_distance(self, v_ego: float, limit: float) -> float:
     """How far before a lower limit (m/s) openpilot has to start, at v_ego, to be at it there."""
@@ -232,10 +267,12 @@ class SpeedLimitVote:
     return self.ahead[0] if self.ahead is not None else None
 
   def update(self, dash: float, nav: float, osm: float, school_sign: bool, v_ego: float, is_metric: bool,
-             ahead: float = 0., ahead_dist: float = 0., road: str = "", alive: bool = True, bearing: float = -1.) -> VoteResult:
+             ahead: float = 0., ahead_dist: float = 0., road: str = "", alive: bool = True, bearing: float = -1.,
+             curve_sign: bool = False) -> VoteResult:
     """ahead, ahead_dist: OSM's limit ahead (m/s, 0 = none) and the distance to its start now (m), only from fresh map data (OSM's current limit
     may be missing: the next road's limit on a road OSM has none for); road: OSM's name of the current road ("" = unknown); alive: the car's
-    producer is alive (a dead one's blank is no gap to bridge); bearing: the GPS heading (deg, < 0 = unknown)."""
+    producer is alive (a dead one's blank is no gap to bridge); bearing: the GPS heading (deg, < 0 = unknown); curve_sign: the camera reports a
+    curve warning sign."""
     u = KPH if is_metric else self.mph
     sign_onset = school_sign and self.school_sign_age > SCHOOL_SIGN_MEMORY
     self.school_sign_age = 0. if school_sign else self.school_sign_age + self.dt
@@ -278,6 +315,7 @@ class SpeedLimitVote:
     elif car != self.sign_car:
       self.sign_car = None
     sign_counts = self.sign_car is None
+    self._update_advisory(car, o, curve_sign, u)
     self.car_last = car if car is not None else self.car_last
     self.osm_age = self.osm_age + self.dt if (o, road) == self.osm_last else 0.
     self.osm_last = (o, road)
@@ -318,6 +356,8 @@ class SpeedLimitVote:
       else:
         cand, from_map = self.applied, self.applied_from_map
 
+    if self.advisory_curve and self.advisory is not None and not school:
+      cand, from_map = self.advisory  # the car's value is the curve's advisory: the limit before it
     if ahead_u is not None and cand is not None and cand > ahead_u:
       cand, from_map = ahead_u, True
 
@@ -338,7 +378,9 @@ class SpeedLimitVote:
         # the dash and the nav catching up with OSM's limit that has persisted already: no second wait (174 11:42.5: OSM 40 for 8 s, the nav
         # 40, the camera 40 0.2 s later; the 2 s hold chimed at 41 mph in the old 30). Both maps changing together (a cross street snap) waits,
         # so does a new road (OSM's age restarts on any road change) and stale map data (road "")
-        hold = 0. if d == n == o == cand and road and self.osm_age >= RAISE_HOLD else RAISE_HOLD
+        # the limit before a drop the curve sign showed to be an advisory: at once, it was in force there
+        restore = self.advisory_curve and self.advisory is not None and cand == self.advisory[0]
+        hold = 0. if (d == n == o == cand and road and self.osm_age >= RAISE_HOLD) or restore else RAISE_HOLD
       elif self.applied - cand > u.big_drop and v > u.fast and not (o == cand and car == cand):
         # the dash mostly shows the nav's own map limit (dash == nav is one source), but a car already slowed well under the old limit has
         # left the freeway (an off-ramp 65 -> 30 with no OSM); at freeway speed it may be a nav snap

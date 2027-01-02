@@ -514,6 +514,7 @@ struct CarStateSP @0xb86e6369214c01c8 {
   mainCruiseLong @8 :Bool;  # Hyundai CAN-FD CCNC: the car's long-MAIN bit held (CRUISE_BUTTONS NORMAL_CRUISE_MAIN_BTN); a short MAIN is ADAPTIVE_CRUISE_MAIN_BTN
   speedLimitFollowClass @9 :SpeedLimitFollowClass;  # card: the class of the follow's last known limit this session (its offset), none before one
   speedLimitFollowFeedback @10 :UInt8;  # card: +1 (wrapping) for each RES+/SET- the low-limit offset's range dropped: the follow alert plays again
+  speedLimitCurveSign @11 :Bool;  # Hyundai CAN-FD CCNC camera saw a curve warning sign (FR_CMR_02_100ms ISLA_AddtnlSign 26-28)
 
   enum SpeedLimitFollowClass {
     none @0;  # not following, or no limit known yet this session

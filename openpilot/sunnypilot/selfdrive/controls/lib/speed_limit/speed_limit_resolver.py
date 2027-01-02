@@ -187,7 +187,8 @@ class SpeedLimitResolver:
     dash = car_sp.speedLimit if alive else 0.
     nav = car_sp.navSpeedLimit if alive else 0.
     result = self._vote.update(dash, nav, osm, alive and car_sp.speedLimitSchoolSign,
-                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road, alive=alive, bearing=bearing)
+                               self.v_ego, self.is_metric, ahead=ahead, ahead_dist=ahead_dist, road=road, alive=alive, bearing=bearing,
+                               curve_sign=alive and car_sp.speedLimitCurveSign)
     self.speed_limit_in_force = result.in_force
     if result.limit <= 0.:
       return 0., 0., SpeedLimitSource.none

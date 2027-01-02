@@ -6518,6 +6518,20 @@
   "wfg": [],
   "yellow": []
  },
+ "sl_171_1747": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "17:05.06 limit 65 car at 58 mph",
+   "17:23.86 limit 45 car at 26 mph",
+   "17:52.06 limit 65 car at 52 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
  "sl_174_1143": {
   "even_stop": [],
   "guard": [],
@@ -6543,6 +6557,73 @@
    "11:25.96 yellow brake on red 22 m accel -2.31 v 9.46",
    "11:26.31 yellow brake off v 9.61"
   ]
+ },
+ "sl_174_1715": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "17:20.64 map hold on 163 m v 20.42",
+   "17:21.19 map hold off v 20.64",
+   "17:22.09 map hold on 142 m v 20.92",
+   "17:22.14 map hold off v 20.94",
+   "17:22.19 map hold on 141 m v 20.98",
+   "17:22.24 map hold off v 21.01",
+   "17:22.29 map hold on 140 m v 21.03",
+   "17:22.34 map hold off v 21.04",
+   "17:22.54 map hold on 138 m v 21.10",
+   "17:24.24 map hold off v 21.05",
+   "17:24.29 map hold on 115 m v 21.01",
+   "17:24.44 map hold off v 20.87"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "16:37.54 limit 65 car at 70 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "sl_176_2255": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "22:38.52 map hold on 164 m v 27.93",
+   "22:38.62 map hold off v 27.99",
+   "22:38.72 map hold on 158 m v 28.03",
+   "22:38.97 map hold off v 28.18",
+   "22:39.12 map hold on 147 m v 28.25",
+   "22:42.07 map hold off v 28.71",
+   "22:42.12 map hold on 61 m v 28.72",
+   "22:42.17 map hold off v 28.72",
+   "22:43.22 map hold on 29 m v 28.46",
+   "22:43.27 map hold off v 28.44"
+  ],
+  "over_speed": [],
+  "stop_cue": [
+   "22:41.92 stop sign cue 64 mph map 67 m"
+  ],
+  "vote": [
+   "22:21.67 limit 65 car at 73 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "sl_177_2007": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [
+   "19:22.81 over-speed chime 72 mph in 55"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "19:20.81 limit 55 car at 72 mph",
+   "19:43.06 limit 65 car at 65 mph",
+   "19:49.76 limit 55 map at 57 mph",
+   "19:50.76 limit 65 car at 56 mph"
+  ],
+  "wfg": [],
+  "yellow": []
  },
  "sl_84_ca138": {
   "over_speed": [],
