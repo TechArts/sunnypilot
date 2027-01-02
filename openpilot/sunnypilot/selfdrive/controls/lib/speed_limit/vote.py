@@ -24,9 +24,10 @@ every pass, its posting not seen). A value read in the turn is the new road's (t
 
 Curve advisory: leaving a freeway, the car's nav (and the dash after it) may drop to the value of a yellow curve plaque on the connector or
 off-ramp (171 17:30 25, 174 17:00 25, 176 22:47 35, 177 19:46 35: no white limit sign in view). When the car's value falls to advisory_max or
-below, disagree or more under the limit in force, shortly after a freeway limit, with OSM on no road or a freeway-class one, and the camera
-reports a curve warning sign (ISLA_AddtnlSign) within CURVE_SIGN_MEMORY before or after it, the limit before the drop stays: the value is
-the curve's advisory. It lasts while the car's value stays at advisory_max or below, for ADVISORY_MAX_M; OSM on a road under freeway class,
+below, disagree or more under the limit in force, shortly after a freeway limit (advisory_freeway: 60 mph, not a 55 highway's), with OSM on
+no road or a freeway-class one, and the camera reports a curve warning sign (ISLA_AddtnlSign) within CURVE_SIGN_MEMORY before or after it,
+the limit before the drop stays: the value is the curve's advisory. It lasts while the car's value stays the one it dropped to (another
+value with no curve sign that recent is a new reading) and at advisory_max or below, for ADVISORY_MAX_M; OSM on a road under freeway class,
 or on a named road with no limit for STREET_SETTLE (the car is on the street the ramp led to: ff 31:00 Orange Grove Ave, no OSM limit, the
 car's 30), ends it, and the plain vote decides again.
 
@@ -93,12 +94,14 @@ class Units:
   freeway: int  # OSM at least this is no school zone's street (the ramp's OSM 65); a constant, not the follow's freeway_min_mph (40 there
                 # would end every school zone under OSM 40)
   advisory_max: int  # a car value at most this after a freeway limit, with a curve warning sign, is a curve's advisory
+  advisory_freeway: int  # a limit in force at least this is a freeway's for the curve advisory (not freeway: a 55 highway or parkway has
+                         # curve plaques and real 35 stretches alike)
 
 
 # school_max / school_base_min / school_min: the profile's (SpeedLimitVote); MPH holds its defaults
 MPH = Units(CV.MPH_TO_MS, 10, 45, 15, DEFAULT_PROFILE.speed_limit.school_zone_max_mph, DEFAULT_PROFILE.speed_limit.school_street_min_mph, 25, 55,
-            35)
-KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90, 55)  # the profile's _mph thresholds do not apply to a km/h display
+            35, 60)
+KPH = Units(CV.KPH_TO_MS, 15, 70, 25, 30, 50, 30, 90, 55, 100)  # the profile's _mph thresholds do not apply to a km/h display
 
 
 @dataclass
@@ -194,6 +197,7 @@ class SpeedLimitVote:
     self.advisory: tuple[int, bool] | None = None  # the limit (and from_map) in force before a drop that may be a curve's advisory
     self.advisory_at = 0.  # m, travel where that drop was
     self.advisory_age = 0.  # s since that drop
+    self.advisory_car: int | None = None  # the car's value it dropped to
     self.advisory_curve = False  # a curve warning sign came with it: the limit before it stays
 
   def _turn_start(self, road: str, bearing: float, v_ego: float) -> float | None:
@@ -214,20 +218,23 @@ class SpeedLimitVote:
 
   def _update_advisory(self, car: int | None, o: int | None, road: str, curve_sign: bool, u: Units) -> None:
     """The curve advisory (see the module docstring): starts when the car's value changes to advisory_max or below, disagree or more under the
-    limit in force, within ADVISORY_FREEWAY_M of a freeway limit, with OSM on no road or a freeway-class one; a curve warning sign within
-    CURVE_SIGN_MEMORY before or after it makes it the curve's. road: OSM's road name. Call after osm_age and before car_last take this
+    limit in force (advisory_freeway or more), within ADVISORY_FREEWAY_M of it, with OSM on no road or a freeway-class one; a curve warning
+    sign within CURVE_SIGN_MEMORY before or after it makes it the curve's. The car's value changing again with no curve sign that recent is
+    a new reading (the ramp's end, or a posted limit), which ends it. road: OSM's road name. Call after osm_age and before car_last take this
     frame's values."""
     self.curve_age = 0. if curve_sign else self.curve_age + self.dt
-    if self.applied is not None and self.applied >= u.freeway:
+    if self.applied is not None and self.applied >= u.advisory_freeway:
       self.freeway_at = self.travel
     off_freeway = o is not None and o < u.freeway
     street = bool(road) and o is None and self.osm_age >= STREET_SETTLE
-    if self.advisory is not None and (car is None or off_freeway or street or car > u.advisory_max
+    new_value = car != self.advisory_car and self.curve_age > CURVE_SIGN_MEMORY
+    if self.advisory is not None and (car is None or off_freeway or street or car > u.advisory_max or new_value
                                       or self.travel - self.advisory_at > ADVISORY_MAX_M):
       self.advisory, self.advisory_curve = None, False
     if (self.advisory is None and car is not None and car != self.car_last and car <= u.advisory_max and self.applied is not None
         and self.applied - car >= u.disagree and not off_freeway and self.travel - self.freeway_at <= ADVISORY_FREEWAY_M):
       self.advisory, self.advisory_at, self.advisory_age, self.advisory_curve = (self.applied, self.applied_from_map), self.travel, 0., False
+      self.advisory_car = car
     if self.advisory is not None:
       self.advisory_age += self.dt
       self.advisory_curve = self.advisory_curve or (self.curve_age <= CURVE_SIGN_MEMORY and self.advisory_age <= CURVE_SIGN_MEMORY)

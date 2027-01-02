@@ -19,7 +19,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.sunnypilot.selfdrive.controls.lib.speed_limit.vote import (MPH, SpeedLimitVote, vote, BIG_DROP_CAR_HOLD, BIG_DROP_HOLD,
                                                                          CAR_GAP_HOLD, DROP_HOLD, FRESH_READ_M, IMPLAUSIBLE_MAX_M,
                                                                          LIMIT_AHEAD_CONFIRM, LIMIT_AHEAD_LAG, RAISE_HOLD, SCHOOL_DROP_MEMORY, ADVISORY_MAX_M,
-                                                                         SCHOOL_SIGN_MEMORY, STREET_SETTLE)
+                                                                         SCHOOL_SIGN_MEMORY, STREET_SETTLE, CURVE_SIGN_MEMORY)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 
@@ -633,6 +633,20 @@ class TestCurveAdvisory(unittest.TestCase):
     assert run(v, STREET_SETTLE - 0.5, 30, 30, None, 35, road="Dawes Avenue")[0] == 65  # mapd's short snap to a street under the connector
     run(v, 1., 30, 30, None, 35)
     assert run(v, STREET_SETTLE + DROP_HOLD + 0.2, 30, 30, None, 30, road="Orange Grove Avenue")[0] == 30
+
+  def test_a_55_highway_is_no_freeway_for_it(self):
+    # review 7g (a): a 55 road's 35 with a curve sign is a plain drop (a curve plaque and a real 35 look alike there)
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 55, 55, 55, 55)
+    assert run(v, DROP_HOLD + 0.2, 35, 35, 55, 35, curve=True)[0] == 35
+
+  def test_a_new_value_after_the_curve_sign_ends_it(self):
+    # review 7g (b): 65 -> 25 with a curve sign, then 30 with mapd stale (no road, no OSM): the 30 is a new reading, no sign with it
+    v = SpeedLimitVote(DT_MDL)
+    run(v, 2., 65, 65, None, 60)
+    assert run(v, 5., 25, 25, None, 40, curve=True)[0] == 65
+    assert run(v, CURVE_SIGN_MEMORY + 1., 25, 25, None, 35)[0] == 65
+    assert run(v, DROP_HOLD + 0.2, 30, 30, None, 30)[0] == 30
 
   def test_the_street_the_ramp_leads_to_ends_it(self):
     # 174 17:41.8-17:43.5: OSM names San Fernando Rd (50); a lower street after the ramp applies once OSM is on it
