@@ -70,10 +70,15 @@ class TestFlashingRed(OpenpilotTestCase):
   def test_far_reads_do_not_count(self):
     assert run(blink(d0=180.0, v=0.0)) == []
 
-  def test_it_holds_until_the_flashing_stops(self):
-    reads = blink() + [(3.6 + n * READ_S, 20.0, 1) for n in range(12)]
+  def test_it_holds_for_the_approach_through_dropouts(self):
+    # after the latch: unclear reads (2 of 3 lamps, a lead hiding a head), a steady red, then dark: still this light's flashing red
+    reads = blink() + [(3.6 + n * READ_S, 20.0 - n, r) for n, r in enumerate([2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 1, 1])]
     on = run(reads)
-    assert on and on[-1] < 3.6 + 1.6
+    assert on and on[-1] == reads[-1][0]
+    f = FlashingRed()
+    for t, d, r in reads:
+      f.update(t, d, r, 0, 0)
+    assert not f.update(6.2, -1.0, 0, 0, 0)  # the approach ends: reset
 
   def test_a_new_light_starts_over(self):
     f = FlashingRed()
