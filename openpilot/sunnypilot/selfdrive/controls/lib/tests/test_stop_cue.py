@@ -81,7 +81,8 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
 class TestBrakeNowNeeded(OpenpilotTestCase):
   def args(self, **kw):
     a = {'long_active': True, 'v_ego': BRAKE_NOW_MIN_SPEED_MS + 1.0, 'model_accel': CFG.brake_now_accel_mps2 - 0.5, 'a_ego': 0.0,
-         'accel_cmd': 0.0, 'brake_pressed': False, 'gas_pressed': False, 'model_should_stop': True, 'stop_dist': None, 'light_m': None}
+         'accel_cmd': 0.0, 'brake_pressed': False, 'gas_pressed': False, 'model_should_stop': True, 'stop_dist': None, 'light_m': None,
+         'light_green': False}
     a.update(kw)
     return a
 
@@ -117,6 +118,12 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
     self.assertFalse(brake_now_needed(**f5))
     self.assertTrue(brake_now_needed(**{**f5, 'light_m': 14.5}))
     self.assertFalse(brake_now_needed(**{**f5, 'light_m': 24.0 - OWN_STOP_LIGHT_SLACK_M + 0.1}))
+
+  def test_a_green_mapped_light_is_no_stop_to_reach(self):
+    # the same braking, the model's stop past a mapped light traffic_lightd reads green: openpilot stops for something beyond it
+    f5 = self.args(v_ego=11.89, model_accel=-2.95, a_ego=-3.04, accel_cmd=-2.95, model_should_stop=False, stop_dist=30.3, light_m=14.5)
+    self.assertFalse(brake_now_needed(**{**f5, 'light_green': True}))
+    self.assertTrue(brake_now_needed(**{**f5, 'light_green': True, 'a_ego': -2.0}))  # still short of the need: fires
 
   def test_openpilot_short_of_the_need_still_fires(self):
     # ae 4:27.9: 26.9 mph, the model's stop 28.9 m out needs 2.78; the car at -2.48, commanded -2.66 (it crawled past the line)

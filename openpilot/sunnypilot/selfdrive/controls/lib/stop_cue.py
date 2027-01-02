@@ -34,7 +34,8 @@ from openpilot.sunnypilot.selfdrive.selfdrived.events import EventsSP
 # 17a) fired at 26-30 mph with the plan at -2.6..-2.9 m/s^2 for a model stop needing 2.2-2.8. Three braked (measured and commanded) above
 # OWN_STOP_MARGIN x the need through the 0.3 s hold and stopped with no driver input: 17a and 151 1:30.8 at the line (pictures), f5 ~9 m
 # past its mapped light (no video), so a mapped light ahead must also be reached: the stop at that braking ends within OWN_STOP_LIGHT_SLACK_M
-# past the light's mapped line (17a: 0-1 m on replay, the car at the crosswalk; 151: 5 m short; f5: 9-12 m past; da: 7 m past). Kept:
+# past the light's mapped line (17a: 0-1 m on replay, the car at the crosswalk; 151: 5 m short; f5: 9-12 m past; da: 7 m past); a light
+# traffic_lightd reads green is no stop, so a model stop past it is judged by the ratio alone (at all 7 the read was none). Kept:
 # braking at ~0.8-1.0 x the need (da: the driver braked mid-stop; ae: crawled past the line; dd, 151 7:38.1: stopped alone). The margin
 # covers the frame-to-frame aEgo noise (+-0.3 m/s^2 on a ~2.5 need); 1.2 would let 17a and 151 1:30.8 fire again.
 MAP_SIGN_MIN_M = 10.0  # m: closer, the lookup is about to drop the sign and the car is at the line
@@ -90,27 +91,28 @@ def map_sign_too_fast(sign_m: float | None, v_ego: float, a_ego: float, brake_pr
 
 
 def openpilot_braking_for_stop(a_ego: float, accel_cmd: float, gas_pressed: bool, v_ego: float, stop_dist: float | None,
-                               light_m: float | None) -> bool:
+                               light_m: float | None, light_green: bool) -> bool:
   """openpilot long already brakes for the model's stop stop_dist m ahead: the car decelerates (aEgo) and openpilot commands (carControl
   accel) at least OWN_STOP_MARGIN x what a stop there needs (stop_decel, LINE_MARGIN_M short of it), the driver off the gas, and with a
-  mapped light light_m m ahead that braking stops the car within OWN_STOP_LIGHT_SLACK_M past it."""
+  mapped light light_m m ahead not read green (light_green) that braking stops the car within OWN_STOP_LIGHT_SLACK_M past it."""
   if stop_dist is None or gas_pressed:
     return False
   braking = min(-a_ego, -accel_cmd)
   if braking < OWN_STOP_MARGIN * stop_decel(v_ego, stop_dist):
     return False
-  return light_m is None or v_ego * v_ego / (2.0 * braking) <= light_m + OWN_STOP_LIGHT_SLACK_M
+  return light_m is None or light_green or v_ego * v_ego / (2.0 * braking) <= light_m + OWN_STOP_LIGHT_SLACK_M
 
 
 def brake_now_needed(long_active: bool, v_ego: float, model_accel: float, a_ego: float, accel_cmd: float, brake_pressed: bool,
-                     gas_pressed: bool, model_should_stop: bool, stop_dist: float | None, light_m: float | None,
+                     gas_pressed: bool, model_should_stop: bool, stop_dist: float | None, light_m: float | None, light_green: bool,
                      cfg: StopCue = DEFAULT_PROFILE.stop_cue) -> bool:
   """The model requests a hard decel at speed for a stop it plans itself (e2e shouldStop, or a path ending at standstill stop_dist m ahead
   with no lead explaining it) and openpilot is not already braking hard enough for it (openpilot_braking_for_stop; light_m: m to a
-  mapped light ahead, None without one). Hard braking without that stop source is the MPC following a lead, which is not for this cue."""
+  mapped light ahead, None without one; light_green: traffic_lightd reads it green). Hard braking without that stop source is the MPC
+  following a lead, which is not for this cue."""
   return (long_active and v_ego > cfg.brake_now_min_speed_mph * CV.MPH_TO_MS and model_accel < cfg.brake_now_accel_mps2 and
           not brake_pressed and (model_should_stop or stop_dist is not None) and
-          not openpilot_braking_for_stop(a_ego, accel_cmd, gas_pressed, v_ego, stop_dist, light_m))
+          not openpilot_braking_for_stop(a_ego, accel_cmd, gas_pressed, v_ego, stop_dist, light_m, light_green))
 
 
 class StopCueHelper:
@@ -133,8 +135,9 @@ class StopCueHelper:
     self.since_gas = 1e3  # s since the last frame with the gas pressed (driver_coasting)
 
   def update(self, sm: messaging.SubMaster, events_sp: EventsSP, stop_dist: float | None, red_light_alert_on: bool,
-             sign_m: float | None = None, light_m: float | None = None) -> None:
-    """sign_m / light_m: m to the mapped stop sign / light ahead (the wait-for-green map lookup), None without one."""
+             sign_m: float | None = None, light_m: float | None = None, light_green: bool = False) -> None:
+    """sign_m / light_m: m to the mapped stop sign / light ahead (the wait-for-green map lookup), None without one; light_green:
+    traffic_lightd reads the light green."""
     CS = sm['carState']
     long_active = self.openpilot_longitudinal and sm['carControl'].enabled
     self.since_gas = 0.0 if CS.gasPressed else self.since_gas + DT_MDL
@@ -171,7 +174,7 @@ class StopCueHelper:
 
     model = sm['modelV2']
     brake_cond = brake_now_needed(long_active, CS.vEgo, model.action.desiredAcceleration, CS.aEgo, sm['carControl'].actuators.accel,
-                                  CS.brakePressed, CS.gasPressed, model.action.shouldStop, stop_dist, light_m, self.cfg)
+                                  CS.brakePressed, CS.gasPressed, model.action.shouldStop, stop_dist, light_m, light_green, self.cfg)
     self.brake_now_alert = self.brake_now.step(brake_cond, brake_cond, CS.vEgo)
 
     if self.stop_sign_alert:

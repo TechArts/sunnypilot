@@ -156,7 +156,8 @@ class LongitudinalPlannerSP:
     if w is not None and sign_m is None:
       sign_m = w.flashing_red_ahead_m()
     light_m = w.map_ahead.signal_ahead_m() if w is not None and w.map_ahead.light_ahead() else None
-    self.stop_cue_helper.update(sm, self.events_sp, red.stop_dist, red.enabled, sign_m, light_m)
+    self.stop_cue_helper.update(sm, self.events_sp, red.stop_dist, red.enabled, sign_m, light_m,
+                                w is not None and w.light_state == TrafficLightState.green)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
     if self.follow_alert.update(sm['carStateSP'], sm['carControl'].enabled):
       self.events_sp.add(EventNameSP.speedLimitFollowActive)
