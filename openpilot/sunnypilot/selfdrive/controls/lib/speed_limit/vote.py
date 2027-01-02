@@ -55,9 +55,9 @@ CAR_GAP_HOLD = 10.  # s the car's limit may blank and keep its last value (mostl
 IMPLAUSIBLE_MAX_M = 3000.  # m a rejected connector drop stays rejected (the connectors were 0.5-0.6 km); then the big-drop hold looks again
 CURVE_SIGN_MEMORY = 10.  # s before the car's drop a curve warning sign still marks it as the curve's advisory (171: the sign 4.6 s before)
 ADVISORY_FREEWAY_M = 500.  # m after a freeway limit a drop may be a ramp's advisory (171: 65 -> 45 -> 25 within ~90 m)
-ADVISORY_MAX_M = 1600.  # m a curve advisory keeps the limit before it, then the plain vote decides again: on routes 4d-187 the 11
-                        # freeway-to-freeway connectors with one took 270-1510 m (b3, 157: the Ventura Fwy), the off-ramps 230-760 m
-                        # to OSM naming the street, ff 31:00 none (South Pasadena Ave, no OSM limit: this cap ends it)
+ADVISORY_MAX_M = 1600.  # m a curve advisory keeps the limit before it, then the plain vote decides again: on routes 4d-187 the connectors
+                        # back to a freeway's limit took up to 1510 m (b3, 157: the Ventura Fwy); ff 31:00's off-ramp onto South
+                        # Pasadena Ave (no OSM limit) ends only here
 
 LIMIT_AHEAD_LAG = 2.  # s at speed before openpilot slows: the vote's DROP_HOLD and the cruise easing into its decel
 LIMIT_STEP = 5  # posted limits are multiples of 5 (mph and km/h); OSM's "37" (a 60 km/h tag read as mph) is not one
