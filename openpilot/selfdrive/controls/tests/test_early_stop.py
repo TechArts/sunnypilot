@@ -187,6 +187,7 @@ class TestEarlyStopPlanner(unittest.TestCase):
                                   light_ahead=lambda: False)
       def update(self, sm, stop_dist): pass
       def red_light_ahead_m(self): return None
+      def flashing_red_ahead_m(self): return None
 
     for hold in (True, False):
       planner = _planner('gv70')

@@ -785,6 +785,11 @@ SCENARIOS: list[dict] = [
    "truth": [_t("4:27.9", "(log) BRAKE! for the stop the car then crawled past")],
    "expect": [_e("stop_cue", "BRAKE! cue", "4:27.9", 0.15), _e("stop_cue", ".", "4:20.0", 7.75, absent=True)],
    "known_bad": None},
+  {"name": "brakenow_17a_0930", "kind": "brake_now", "picture_checked": True,
+   "truth": [_t("9:30.7", "red light, openpilot long already braking -2.5..-3.2 m/s^2 for its own stop 31.7 m out (needs 2.3), no driver " +
+                          "input; stopped at the crosswalk 9:37.0: no BRAKE!")],
+   "expect": [_e("stop_cue", "BRAKE!", absent=True)],
+   "known_bad": None},
   # early_stop: the planner's early stop on the recorded stops
   {"name": "crawl_ae_0425", "kind": "early_stop", "picture_checked": False,
    "truth": [_t("4:32.0", "(log) crawled 2.4-4 s at 0.4-0.7 m/s past the line at a red before should_stop's 0.3 m/s")],
@@ -1227,6 +1232,28 @@ SCENARIOS: list[dict] = [
              _t("19:18.7", "(log) stop cue (map source)"), _t("19:24.6", "(log) rolls the sign at 11 mph")],
    "expect": [_e("stop_cue", "stop sign cue", "19:18.6", 2.0, absent=True)],
    "known_bad": None},  # driver 2026-12-16: a rolling stop is not danger
+  # a flashing red is a stop sign (driver 2027-01-02; research/fix-flashing-red-stop-2027-01-02.md): the stop-sign cue when not slowing, no red
+  # cue. The lookup has the light only from 12:59.5 (30 m to its line): the window sees one and a half flashes before the line
+  {"name": "flashred_17a_1259", "kind": "flashing_red", "picture_checked": True,
+   "truth": [_t("12:57.6", "night, both heads of the light ahead lit red; dark 12:57.8-12:58.1"),
+             _t("12:58.2", "heads lit 12:58.2-12:58.7, dark 12:58.8-12:59.2, lit 12:59.3-12:59.7 (flash mode, ~1.1 s period)"),
+             _t("13:00.4", "lit 13:00.4-13:00.8, dark 13:00.9-13:01.3, lit 13:01.4-13:01.9"),
+             _t("13:01.8", "(log) manual, passes the line at 29 mph without a stop; brake only 12:59.1 (31 -> 28 mph)")],
+   "expect": [_e("stop_cue", "stop sign cue 2[6-9] mph flashing red", "13:00.8", 0.4), _e("red_cue", "red cue", absent=True)],
+   "known_bad": None},
+  # normal lights whose approach window red count dipped and came back like a blink (the first detector draft's mined false triggers):
+  # logs only, each light reads green later on the same approach, which a flashing red never does. No flashing red, no stop cue.
+  *[{"name": name, "kind": "flashing_red", "picture_checked": False,
+     "truth": [_t(at, f"(log) approach window red count dips and comes back, {what}"), _t(green, "(log) turned green later on this approach")],
+     "expect": [_e("stop_cue", "flashing red on", absent=True), _e("stop_cue", "stop sign cue", absent=True)],
+     "known_bad": None}
+    for name, at, what, green in (("flashred_13e_1026", "10:26.3", "45 m, 14 mph", "10:27.2"),
+                                  ("flashred_14b_0418", "4:18.3", "66 m, 22 mph", "5:07.1"),
+                                  ("flashred_155_0356", "3:56.3", "78 m, 11 mph", "4:07.7"),
+                                  ("flashred_158_2621", "26:21.5", "85 m, 32 mph", "26:26.4"),
+                                  ("flashred_15b_4634", "46:34.0", "24 m, 21 mph", "46:34.2"),
+                                  ("flashred_176_2532", "25:32.7", "51 m, 23 mph", "25:36.1"),
+                                  ("flashred_159_3530", "35:30.3", "35 m, 10 mph, stops 15 m short", "35:59.5"))],
   # driving slowly at a stop sign (driver 2027-01-01 "too sensitive"; research/stop-cue-slowing-fix-2027-01-01.md): manual, below 14 mph no cue
   {"name": "stopsign_14a_0311", "kind": "stop_sign_ok", "picture_checked": False,
    "truth": [_t("3:05.3", "(log) off a stop, on the gas"), _t("3:11.2", "(log) stop cue at 13.4 mph, camera sign, mapped sign 16 m"),
@@ -1399,6 +1426,42 @@ SCENARIOS: list[dict] = [
              _t("11:42.5", "(log) the nav 40 (OSM 40), the camera 40 at 11:42.7; the logged vote kept 30 to 11:44.5, over-speed chime 11:42.9 " +
                            "at 41 mph in the 30")],
    "expect": [_e("over_speed", "over-speed chime", "11:42.9", 3.0, absent=True), _e("vote", "limit 40 car", "11:42.7", 0.3)],
+   "known_bad": None},
+  # freeway-exit curve advisories (drives 16f-187 video follow-up, research/fix-sl-advisory-ramp-2027-01-02.md): the nav and the dash drop to
+  # a yellow curve plaque's value on a connector / off-ramp with no white limit sign, OSM on no road or the freeway; the camera reports a
+  # curve warning sign (ISLA_AddtnlSign 26/27) around the drop. The limit before it stays: no over-speed chime after the curve
+  {"name": "sl_171_1747", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("17:22.0", "freeway-to-freeway connector: yellow square curve-arrow plaque \"25\" 17:22-17:24, chevrons on the connector " +
+                           "curve to ~17:38, no white 25 in view; (log) nav/dash 45 17:22.9, left-curve sign 17:25.6-17:30.6, 25 17:30.2, OSM none"),
+             _t("17:47.5", "(log) the logged vote's 25 from 17:31.1: over-speed chime at 40 mph before the merge (65 back 17:50.7)")],
+   "expect": [_e("over_speed", "over-speed chime", "17:40.0", 12.0, absent=True), _e("vote", r"limit 25 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_174_1715", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("17:00.4", "off-ramp after the 65: yellow curve warnings and chevrons 17:06-17:13, yellow left-arrow \"25\" plaque " +
+                           "17:16-17:17, no white 25 in view (none at 17:00.4 either); (log) nav/dash 25 17:00.4, OSM none, right-curve sign 17:08.5"),
+             _t("17:15.5", "(log) the logged vote's 25 from 17:10.3: over-speed chime at 46 mph; the ramp ends at a stop sign 17:23.9")],
+   "expect": [_e("over_speed", "over-speed chime", "17:15.5", 8.0, absent=True), _e("vote", r"limit 25 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_176_2255", "kind": "over_speed_false", "picture_checked": True,
+   "truth": [_t("22:46.9", "exit / connector after the 65: yellow diamond right-curve \"35\" 22:48-22:50, chevrons on the connector " +
+                           "22:44-23:00, no white 35; (log) nav/dash 35 22:46.9, OSM 65 / none, curve signs 22:50.2-23:01.5"),
+             _t("22:55.0", "(log) the logged vote's 35 from 22:52.7: over-speed chime at 46 mph in the 35; the Marina Fwy's 55 from 23:15.2")],
+   "expect": [_e("over_speed", "over-speed chime", "22:58.0", 7.0, absent=True), _e("vote", r"limit 35 ", absent=True)],
+   "known_bad": None},
+  {"name": "sl_ff_3100", "kind": "speed_limit_vote", "picture_checked": True,
+   "truth": [_t("30:34.0", "end of the Arroyo Seco Pkwy at a signal (red, then green 30:54): surface street, no speed-limit sign in view; " +
+                           "(log) nav/dash 55 -> 30 at 30:35.9 at 11 mph, OSM 55 (Arroyo Seco Pkwy) then Orange Grove Ave with no limit from 30:59.1"),
+             _t("31:00.0", "Orange Grove Ave: yellow right-curve sign with a 25 plaque (the camera's curve sign 31:00.5, 24.6 s after the 30); " +
+                           "CURVE pavement markings 31:24, a signal 31:40"),
+             _t("31:00.5", "(log) the first curve-advisory build restored the parkway's 55 here and kept it 1.5 km on the street")],
+   "expect": [_e("vote", "limit 30 car", "30:36.9", 1.5), _e("vote", r"limit 55 ", "31:10.0", 34.0, absent=True)],
+   "known_bad": None},
+  {"name": "sl_177_2007", "kind": "over_speed_false", "picture_checked": False,
+   "truth": [_t("19:45.9", "(log) connector after the 65: nav/dash 35 19:45.9 (segment 19 has no video), OSM 55 19:48.8-19:50.8 else " +
+                           "none, left-curve sign 19:50.7-19:55.8"),
+             _t("20:00.0", "segment 20: an elevated curving connector with yellow chevrons to ~20:03, no white 35 19:59-20:14"),
+             _t("20:06.6", "(log) the logged vote's 35 from 19:57.9: over-speed chime at 47 mph on the straight run to the freeway")],
+   "expect": [_e("over_speed", "over-speed chime", "20:06.6", 8.0, absent=True), _e("vote", r"limit 35 ", absent=True)],
    "known_bad": None},
   # light colour (drives 13c-141 finding 7): at night the approach window reads amber for a red in the last 15-30 m (streetlights and lit
   # signs come into it beside the heads still lit red); at a stop, the stop read takes a lead's tail, brake and roof lamps for red heads

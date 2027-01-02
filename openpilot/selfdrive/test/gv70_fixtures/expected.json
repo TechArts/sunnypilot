@@ -38,6 +38,29 @@
    "17:07.68 limit 30 car at 48 mph"
   ]
  },
+ "brakenow_17a_0930": {
+  "even_stop": [
+   "9:24.38 even stop on 140 m accel -1.69 v 21.49",
+   "9:30.18 even stop off v 13.30"
+  ],
+  "guard": [
+   "9:37.03 guard hold on v 0.27"
+  ],
+  "map_hold": [
+   "9:21.53 map hold on 204 m v 22.84",
+   "9:22.63 map hold off v 22.47",
+   "9:22.63 green lifts map hold 178 m v 22.47",
+   "9:23.03 map hold on 169 m v 22.27",
+   "9:23.03 green lift off v 22.27",
+   "9:29.78 map hold off v 14.36"
+  ],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "9:23.03 yellow brake on red 169 m accel -1.49 v 22.27",
+   "9:29.78 yellow brake off v 14.36"
+  ]
+ },
  "colour_13c_1730": {
   "even_stop": [],
   "guard": [],
@@ -2131,6 +2154,148 @@
    "5:31.08 a +1.0 e2e v 10.32",
    "5:33.08 a +0.5 e2e v 12.87"
   ]
+ },
+ "flashred_13e_1026": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "10:25.35 yellow brake on red 49 m accel -0.37 v 5.86",
+   "10:27.40 yellow brake off v 6.61",
+   "10:29.00 yellow brake on amber 27 m accel -0.86 v 6.46",
+   "10:29.85 yellow brake off v 6.34"
+  ]
+ },
+ "flashred_14b_0418": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "4:15.35 yellow brake on red 100 m accel -0.83 v 12.75",
+   "4:24.30 yellow brake off v 4.48"
+  ]
+ },
+ "flashred_155_0356": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "3:45.87 map hold on 12 m v 6.19",
+   "3:46.18 map hold off v 6.61"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "3:50.53 yellow brake on red 121 m accel -0.43 v 10.09",
+   "3:50.77 yellow brake off v 10.32",
+   "3:50.82 yellow brake on red 118 m accel -0.47 v 10.35",
+   "3:50.93 yellow brake off v 10.40",
+   "3:50.97 yellow brake on red 116 m accel -0.48 v 10.40",
+   "3:51.02 yellow brake off v 10.41",
+   "3:51.37 yellow brake on red 112 m accel -0.48 v 10.21",
+   "3:51.52 yellow brake off v 9.99",
+   "3:53.12 yellow brake on red 97 m accel -0.30 v 7.50",
+   "4:04.62 yellow brake off v 4.50"
+  ]
+ },
+ "flashred_158_2621": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "26:18.97 map hold on 109 m v 17.08",
+   "26:21.12 map hold off v 14.75"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "26:19.37 yellow brake on red 105 m accel -1.38 v 16.78",
+   "26:24.32 yellow brake off v 8.28",
+   "26:24.37 yellow brake on red 55 m accel -0.66 v 8.25",
+   "26:24.42 yellow brake off v 8.25",
+   "26:25.02 yellow brake on red 49 m accel -0.70 v 8.06",
+   "26:25.17 yellow brake off v 8.00",
+   "26:25.42 yellow brake on red 46 m accel -0.70 v 7.82",
+   "26:26.62 yellow brake off v 6.64",
+   "26:27.42 yellow brake on amber 34 m accel -0.51 v 5.68",
+   "26:28.02 yellow brake off v 4.39"
+  ]
+ },
+ "flashred_159_3530": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "35:23.72 yellow brake on red 80 m accel -0.96 v 12.16",
+   "35:25.32 yellow brake off v 9.05",
+   "35:26.92 yellow brake on red 50 m accel -0.42 v 6.27",
+   "35:27.12 yellow brake off v 5.95",
+   "35:27.62 yellow brake on red 46 m accel -0.33 v 5.31",
+   "35:27.72 yellow brake off v 5.18",
+   "35:27.92 yellow brake on red 45 m accel -0.29 v 4.91",
+   "35:28.27 yellow brake off v 4.49",
+   "35:30.52 yellow brake on red 34 m accel -0.33 v 4.51",
+   "35:33.12 yellow brake off v 4.42"
+  ]
+ },
+ "flashred_15b_4634": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "46:29.80 map hold on 72 m v 13.39",
+   "46:34.90 map hold off v 8.51"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "46:30.60 yellow brake on red 61 m accel -1.40 v 12.77",
+   "46:34.45 yellow brake off v 8.83"
+  ]
+ },
+ "flashred_176_2532": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "25:26.98 map hold on 132 m v 18.31",
+   "25:29.18 map hold off v 15.38"
+  ],
+  "red_cue": [],
+  "stop_cue": [],
+  "wfg": [],
+  "yellow": [
+   "25:28.68 yellow brake on red 102 m accel -1.32 v 16.15",
+   "25:36.13 yellow brake off v 4.46"
+  ]
+ },
+ "flashred_17a_1259": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "12:59.78 approach red 27 m",
+   "13:02.53 approach none"
+  ],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [
+   "13:00.53 flashing red on 17 m v 12.56",
+   "13:00.98 stop sign cue 28 mph flashing red 11 m",
+   "13:01.48 flashing red off v 12.82"
+  ],
+  "wfg": [
+   "12:30.88 cross alarm on v 2.77 a 0.23",
+   "12:30.98 cross alarm off v 2.81 a 0.28"
+  ],
+  "yellow": []
  },
  "gasrelease_91_2803": {
   "early_stop": [],
@@ -6518,6 +6683,20 @@
   "wfg": [],
   "yellow": []
  },
+ "sl_171_1747": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "17:05.06 limit 65 car at 58 mph",
+   "17:23.86 limit 45 car at 26 mph",
+   "17:52.06 limit 65 car at 52 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
  "sl_174_1143": {
   "even_stop": [],
   "guard": [],
@@ -6544,6 +6723,73 @@
    "11:26.31 yellow brake off v 9.61"
   ]
  },
+ "sl_174_1715": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "17:20.64 map hold on 163 m v 20.42",
+   "17:21.19 map hold off v 20.64",
+   "17:22.09 map hold on 142 m v 20.92",
+   "17:22.14 map hold off v 20.94",
+   "17:22.19 map hold on 141 m v 20.98",
+   "17:22.24 map hold off v 21.01",
+   "17:22.29 map hold on 140 m v 21.03",
+   "17:22.34 map hold off v 21.04",
+   "17:22.54 map hold on 138 m v 21.10",
+   "17:24.24 map hold off v 21.05",
+   "17:24.29 map hold on 115 m v 21.01",
+   "17:24.44 map hold off v 20.87"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "16:37.54 limit 65 car at 70 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "sl_176_2255": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [
+   "22:38.52 map hold on 164 m v 27.93",
+   "22:38.62 map hold off v 27.99",
+   "22:38.72 map hold on 158 m v 28.03",
+   "22:38.97 map hold off v 28.18",
+   "22:39.12 map hold on 147 m v 28.25",
+   "22:42.07 map hold off v 28.71",
+   "22:42.12 map hold on 61 m v 28.72",
+   "22:42.17 map hold off v 28.72",
+   "22:43.22 map hold on 29 m v 28.46",
+   "22:43.27 map hold off v 28.44"
+  ],
+  "over_speed": [],
+  "stop_cue": [
+   "22:41.92 stop sign cue 64 mph map 67 m"
+  ],
+  "vote": [
+   "22:21.67 limit 65 car at 73 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
+ "sl_177_2007": {
+  "even_stop": [],
+  "guard": [],
+  "map_hold": [],
+  "over_speed": [
+   "19:22.81 over-speed chime 72 mph in 55"
+  ],
+  "stop_cue": [],
+  "vote": [
+   "19:20.81 limit 55 car at 72 mph",
+   "19:43.06 limit 65 car at 65 mph",
+   "19:49.76 limit 55 map at 57 mph",
+   "19:50.76 limit 65 car at 56 mph"
+  ],
+  "wfg": [],
+  "yellow": []
+ },
  "sl_84_ca138": {
   "over_speed": [],
   "vote": [
@@ -6565,6 +6811,47 @@
   "vote": [
    "9:23.62 limit 65 car at 56 mph",
    "9:59.52 limit 45 car at 57 mph"
+  ]
+ },
+ "sl_ff_3100": {
+  "even_stop": [],
+  "guard": [
+   "30:43.05 guard hold on v 0.22",
+   "30:51.40 guard hold off v -0.00"
+  ],
+  "map_hold": [
+   "31:31.05 map hold on 67 m v 12.90",
+   "31:31.65 map hold off v 13.10",
+   "31:31.70 map hold on 62 m v 13.12",
+   "31:32.00 map hold off v 13.21",
+   "31:32.05 map hold on 60 m v 13.21",
+   "31:32.15 map hold off v 13.24",
+   "31:32.20 map hold on 58 m v 13.22",
+   "31:32.25 map hold off v 13.19",
+   "31:32.30 map hold on 58 m v 13.15",
+   "31:34.80 map hold off v 11.13",
+   "31:34.85 map hold on 32 m v 11.09",
+   "31:36.05 map hold off v 10.04",
+   "31:37.65 map hold on 21 m v 8.06",
+   "31:39.70 map hold off v 4.41"
+  ],
+  "over_speed": [],
+  "stop_cue": [],
+  "vote": [
+   "30:15.20 limit 55 car at 0 mph",
+   "30:36.90 limit 30 car at 12 mph"
+  ],
+  "wfg": [],
+  "yellow": [
+   "30:35.20 yellow brake on amber 7 m accel -2.49 v 4.51",
+   "30:35.90 yellow brake off v 4.83",
+   "30:36.35 yellow brake on amber 25 m accel -0.59 v 5.05",
+   "30:37.14 yellow brake off v 5.09",
+   "31:32.85 yellow brake on amber 53 m accel -1.67 v 12.92",
+   "31:34.25 yellow brake on red 39 m accel -1.89 v 11.61",
+   "31:34.70 yellow brake off v 11.22",
+   "31:37.65 yellow brake on red 21 m accel -1.83 v 8.06",
+   "31:38.15 yellow brake off v 7.06"
   ]
  },
  "sloffset_b2_2212": {

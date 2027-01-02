@@ -11,8 +11,10 @@ from openpilot.cereal import custom
 from openpilot.common.constants import CV
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.realtime import DT_MDL
-from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MANUAL_MIN_SPEED_MPS, MAP_SIGN_MIN_M, StopCueHelper,
-                                                                  brake_now_needed, map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
+from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import stop_decel
+from openpilot.sunnypilot.selfdrive.controls.lib.stop_cue import (MANUAL_CAMERA_SIGN_NEED, MANUAL_MIN_SPEED_MPS, MAP_SIGN_MIN_M,
+                                                                  OWN_STOP_LIGHT_SLACK_M, OWN_STOP_MARGIN, StopCueHelper, brake_now_needed,
+                                                                  map_sign_need, map_sign_too_fast, stop_sign_not_slowing)
 from openpilot.sunnypilot.selfdrive.driver_profile import DEFAULT_PROFILE
 
 CFG = DEFAULT_PROFILE.stop_cue
@@ -78,8 +80,9 @@ class TestStopSignNotSlowing(OpenpilotTestCase):
 
 class TestBrakeNowNeeded(OpenpilotTestCase):
   def args(self, **kw):
-    a = {'long_active': True, 'v_ego': BRAKE_NOW_MIN_SPEED_MS + 1.0, 'model_accel': CFG.brake_now_accel_mps2 - 0.5, 'brake_pressed': False,
-         'model_should_stop': True, 'stop_planned': False}
+    a = {'long_active': True, 'v_ego': BRAKE_NOW_MIN_SPEED_MS + 1.0, 'model_accel': CFG.brake_now_accel_mps2 - 0.5, 'a_ego': 0.0,
+         'accel_cmd': 0.0, 'brake_pressed': False, 'gas_pressed': False, 'model_should_stop': True, 'stop_dist': None, 'light_m': None,
+         'light_green': False}
     a.update(kw)
     return a
 
@@ -87,10 +90,10 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
     self.assertTrue(brake_now_needed(**self.args()))
 
   def test_stop_planned_is_enough(self):
-    self.assertTrue(brake_now_needed(**self.args(model_should_stop=False, stop_planned=True)))
+    self.assertTrue(brake_now_needed(**self.args(model_should_stop=False, stop_dist=30.0)))
 
   def test_hard_braking_without_stop_source_is_lead_following(self):
-    self.assertFalse(brake_now_needed(**self.args(model_should_stop=False, stop_planned=False)))
+    self.assertFalse(brake_now_needed(**self.args(model_should_stop=False, stop_dist=None)))
 
   def test_each_gate(self):
     self.assertFalse(brake_now_needed(**self.args(long_active=False)))
@@ -98,13 +101,42 @@ class TestBrakeNowNeeded(OpenpilotTestCase):
     self.assertFalse(brake_now_needed(**self.args(model_accel=CFG.brake_now_accel_mps2 + 0.1)))
     self.assertFalse(brake_now_needed(**self.args(brake_pressed=True)))
 
+  def test_not_while_openpilot_brakes_enough_for_its_stop(self):
+    # 17a 9:30.7: 25.9 mph, the model's stop 31.7 m out needs 2.33 m/s^2; the car at -3.25, openpilot commanding -2.76; it stopped alone
+    own = self.args(v_ego=11.57, model_accel=-2.73, a_ego=-3.25, accel_cmd=-2.76, model_should_stop=False, stop_dist=31.7)
+    self.assertFalse(brake_now_needed(**own))
+    need = stop_decel(11.57, 31.7)
+    self.assertTrue(brake_now_needed(**{**own, 'a_ego': -OWN_STOP_MARGIN * need + 0.05}))  # the car decelerates short of it
+    self.assertTrue(brake_now_needed(**{**own, 'accel_cmd': -OWN_STOP_MARGIN * need + 0.05}))  # openpilot commands short of it
+    self.assertTrue(brake_now_needed(**{**own, 'gas_pressed': True}))
+    self.assertTrue(brake_now_needed(**{**own, 'model_should_stop': True, 'stop_dist': None}))  # no stop distance to judge by
+    self.assertFalse(brake_now_needed(**{**own, 'light_m': 24.2}))  # that braking stops it at its mapped light (the crosswalk)
+
+  def test_fires_when_openpilot_stops_past_the_mapped_light(self):
+    # f5 3:51.3: braking 1.1-1.2 x the model stop's need, but that stop (24.0 m) ends ~9 m past the mapped red 14.5 m out
+    f5 = self.args(v_ego=11.89, model_accel=-2.95, a_ego=-3.04, accel_cmd=-2.95, model_should_stop=False, stop_dist=30.3)
+    self.assertFalse(brake_now_needed(**f5))
+    self.assertTrue(brake_now_needed(**{**f5, 'light_m': 14.5}))
+    self.assertFalse(brake_now_needed(**{**f5, 'light_m': 24.0 - OWN_STOP_LIGHT_SLACK_M + 0.1}))
+
+  def test_a_green_mapped_light_is_no_stop_to_reach(self):
+    # the same braking, the model's stop past a mapped light traffic_lightd reads green: openpilot stops for something beyond it
+    f5 = self.args(v_ego=11.89, model_accel=-2.95, a_ego=-3.04, accel_cmd=-2.95, model_should_stop=False, stop_dist=30.3, light_m=14.5)
+    self.assertFalse(brake_now_needed(**{**f5, 'light_green': True}))
+    self.assertTrue(brake_now_needed(**{**f5, 'light_green': True, 'a_ego': -2.0}))  # still short of the need: fires
+
+  def test_openpilot_short_of_the_need_still_fires(self):
+    # ae 4:27.9: 26.9 mph, the model's stop 28.9 m out needs 2.78; the car at -2.48, commanded -2.66 (it crawled past the line)
+    self.assertTrue(brake_now_needed(**self.args(v_ego=12.01, model_accel=-2.71, a_ego=-2.48, accel_cmd=-2.66, model_should_stop=False,
+                                                 stop_dist=28.9)))
+
 
 
 class TestUpdateReadsRealSchema(OpenpilotTestCase):
   @staticmethod
   def sm(sign=True, accel=0.0, long_enabled=True, desired=0.0, should_stop=False, v_ego=V, gas=False):
     return {'carState': SimpleNamespace(vEgo=v_ego, aEgo=accel, brakePressed=False, gasPressed=gas),
-            'carControl': SimpleNamespace(enabled=long_enabled),
+            'carControl': SimpleNamespace(enabled=long_enabled, actuators=SimpleNamespace(accel=accel)),
             'carStateSP': SimpleNamespace(cameraStopSign=sign),
             'modelV2': SimpleNamespace(action=SimpleNamespace(desiredAcceleration=desired, shouldStop=should_stop))}
 
@@ -119,7 +151,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm()
     for _ in range(frames(CFG.stop_sign_hold_s) * 10):
-      helper.update(sm, ev, False, True)
+      helper.update(sm, ev, None, True)
     self.assertEqual(len(ev.names), 1)
 
   def test_no_cue_when_openpilot_longitudinal_off(self):
@@ -127,7 +159,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(long_enabled=False)
     for _ in range(frames(2.0)):
-      helper.update(sm, ev, False, True)
+      helper.update(sm, ev, None, True)
     self.assertEqual(ev.names, [])
 
   def test_brake_now_fires_for_model_stop(self):
@@ -135,7 +167,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
     for _ in range(frames(CFG.brake_now_hold_s)):
-      helper.update(sm, ev, False, True)
+      helper.update(sm, ev, None, True)
     self.assertTrue(helper.brake_now_alert)
     self.assertEqual(len(ev.names), 1)
 
@@ -144,7 +176,7 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(sign=False, desired=-3.4, should_stop=False, v_ego=18.0)
     for _ in range(frames(2.0)):
-      helper.update(sm, ev, False, True)
+      helper.update(sm, ev, None, True)
     self.assertEqual(ev.names, [])
 
   def test_brake_now_fires_for_the_red_light_helpers_stop(self):
@@ -152,29 +184,37 @@ class TestUpdateReadsRealSchema(OpenpilotTestCase):
     ev = self.events()
     sm = self.sm(sign=False, desired=-3.4, should_stop=False, v_ego=18.0)
     for _ in range(frames(CFG.brake_now_hold_s)):
-      helper.update(sm, ev, True, True)
+      helper.update(sm, ev, 40.0, True)
     self.assertTrue(helper.brake_now_alert)
+
+  def test_brake_now_quiet_while_openpilot_brakes_for_its_stop(self):
+    helper = make_helper()
+    ev = self.events()
+    sm = self.sm(sign=False, accel=-3.0, desired=-3.0, should_stop=False, v_ego=12.0)  # 30 m stop needs 2.67 m/s^2, 1.1 x is 2.93
+    for _ in range(frames(2.0)):
+      helper.update(sm, ev, 30.0, True)
+    self.assertEqual(ev.names, [])
 
   def test_red_light_alert_param_off_silences_both(self):
     helper = make_helper()
     ev = self.events()
     for _ in range(frames(2.0)):
-      helper.update(self.sm(), ev, False, False)
-      helper.update(self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0), ev, False, False)
+      helper.update(self.sm(), ev, None, False)
+      helper.update(self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0), ev, None, False)
     self.assertEqual(ev.names, [])
 
   def test_profile_timers_reach_the_cues(self):
     helper = make_helper(stop_sign_hold_s=1.0, stop_sign_rearm_clear_s=2.0)
     ev = self.events()
-    fired = [helper.update(self.sm(), ev, False, True) or helper.stop_sign_alert for _ in range(frames(1.0))]
+    fired = [helper.update(self.sm(), ev, None, True) or helper.stop_sign_alert for _ in range(frames(1.0))]
     self.assertEqual(fired.index(True), frames(1.0) - 1)
     for _ in range(frames(2.0)):  # the sign flag off for the profile's 2 s re-arms the cue
-      helper.update(self.sm(sign=False), ev, False, True)
-    self.assertTrue(any(helper.update(self.sm(), ev, False, True) or helper.stop_sign_alert for _ in range(frames(1.0))))
+      helper.update(self.sm(sign=False), ev, None, True)
+    self.assertTrue(any(helper.update(self.sm(), ev, None, True) or helper.stop_sign_alert for _ in range(frames(1.0))))
 
     helper = make_helper(brake_now_hold_s=0.8)
     sm = self.sm(sign=False, desired=-3.4, should_stop=True, v_ego=18.0)
-    fired = [helper.update(sm, ev, False, True) or helper.brake_now_alert for _ in range(frames(0.8))]
+    fired = [helper.update(sm, ev, None, True) or helper.brake_now_alert for _ in range(frames(0.8))]
     self.assertEqual(fired.index(True), frames(0.8) - 1)
 
 
@@ -197,7 +237,7 @@ class TestMapStopSign(OpenpilotTestCase):
   def drive(self, helper, ev, v, d_from, d_to, long_enabled=False, sign=False):
     d, out = d_from, []
     while d > d_to:
-      helper.update(TestUpdateReadsRealSchema.sm(sign=sign, long_enabled=long_enabled, v_ego=v), ev, False, True, sign_m=d)
+      helper.update(TestUpdateReadsRealSchema.sm(sign=sign, long_enabled=long_enabled, v_ego=v), ev, None, True, sign_m=d)
       out.append(helper.stop_sign_alert)
       d -= v * DT_MDL
     return out
@@ -219,7 +259,7 @@ class TestMapStopSign(OpenpilotTestCase):
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     d, at = 60.0, None
     while d > 10.5:
-      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=9.0, accel=-0.2), ev, False, True, sign_m=d)
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=9.0, accel=-0.2), ev, None, True, sign_m=d)
       if helper.stop_sign_alert and at is None:
         at = d
       d -= 9.0 * DT_MDL
@@ -230,17 +270,17 @@ class TestMapStopSign(OpenpilotTestCase):
     # moving to the brake, so the on-gas line (2.2 m/s^2 after the reaction at 80 m) still cues
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     d = 82.0
-    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=0.5, gas=True), ev, False, True, sign_m=d)
+    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=0.5, gas=True), ev, None, True, sign_m=d)
     for _ in range(frames(0.9)):
       d -= 16.0 * DT_MDL
-      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=-0.1), ev, False, True, sign_m=d)
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=16.0, accel=-0.1), ev, None, True, sign_m=d)
     assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]
 
   def test_quiet_without_the_red_light_param(self):
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     d = 30.0
     for _ in range(40):
-      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False), ev, False, False, sign_m=d)
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False), ev, None, False, sign_m=d)
       d -= 0.3
     assert ev.names == []
 
@@ -249,7 +289,7 @@ class TestMapStopSign(OpenpilotTestCase):
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     self.drive(helper, ev, 6.7, 60.0, 11.0)
     for d in (9.0, 7.0, 6.0):
-      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=3.0), ev, False, True, sign_m=d)
+      helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=3.0), ev, None, True, sign_m=d)
     self.drive(helper, ev, 6.7, 95.0, 11.0)
     assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert] * 2
 
@@ -268,6 +308,6 @@ class TestMapStopSign(OpenpilotTestCase):
     # the near sign misses a lookup gate for one frame and the next block's sign shows up: no second cue for the near one
     helper, ev = make_helper(), TestUpdateReadsRealSchema.events()
     self.drive(helper, ev, 6.7, 30.0, 17.0)
-    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=6.7), ev, False, True, sign_m=120.0)
+    helper.update(TestUpdateReadsRealSchema.sm(sign=False, long_enabled=False, v_ego=6.7), ev, None, True, sign_m=120.0)
     self.drive(helper, ev, 6.7, 16.6, 11.0)
     assert ev.names == [custom.OnroadEventSP.EventName.stopSignAlert]

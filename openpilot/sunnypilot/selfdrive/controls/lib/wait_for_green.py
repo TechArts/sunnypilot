@@ -34,6 +34,7 @@ from openpilot.cereal import messaging, custom
 from opendbc.car import structs
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.selfdrive.car.main_button_engage import RESUME_BUTTONS
+from openpilot.sunnypilot.selfdrive.controls.lib.flashing_red import FlashingRed
 from openpilot.sunnypilot.selfdrive.controls.lib.map_signals import (GO_SIDE_DECEL, LIGHT, LIGHTS, SIGNALS_PATH, MapAhead, MapSignals,
                                                                       stop_decel)
 from openpilot.sunnypilot.selfdrive.controls.lib.op_long import op_long_active
@@ -250,6 +251,7 @@ class WaitForGreen:
     self._light_m: float | None = None  # m to the mapped light ahead at the last update, None without one
     self._new_light_t = -NEVER  # s, the frame the lookup last moved on to the next light
     self._green_far = False  # the green the approach reads was first read GREEN_MIN_M or more short of this light's line
+    self.flashing_red = FlashingRed()  # the approach window at the mapped light ahead reads a flashing red: a stop sign (stop_cue.py)
     self.green_ahead = False  # this frame: a green that counts (GREEN_MIN_M, NEW_LIGHT_GREEN_S) at the mapped light ahead
     self.red_latch = False  # start-on-red guard: traffic_lightd read red at this stop, no green since
     self.green_seen = False
@@ -342,6 +344,11 @@ class WaitForGreen:
     self.light_red_behind_lead = self.light_state == TrafficLightState.noRed and sm['trafficLightSP'].redHeads > 0 and \
       t - self._boxed_lead_t <= BOXED_LEAD_S
     self._update_yellow(t, v, sm['trafficLightSP'].approachState if light_fresh else TrafficLightState.none)
+    if not light_fresh:
+      self.flashing_red.reset()
+    elif sm.updated['trafficLightSP']:
+      tl = sm['trafficLightSP']
+      self.flashing_red.update(sm.logMonoTime['trafficLightSP'] * 1e-9, tl.approachDistance, tl.windowRed, tl.windowAmber, tl.windowGreen)
     # a live red is the guard's evidence; a live or map-confirmed green clears it even with no fresh live read (occluded by a lead at a queue)
     green_confirmed = self.light_state == TrafficLightState.green or self.green_ahead
     if v > ALARM_MIN_SPEED and abs(CS.steeringAngleDeg) >= ALARM_MAX_STEER_DEG:
@@ -435,8 +442,13 @@ class WaitForGreen:
 
   def red_light_ahead_m(self) -> float | None:
     """m to the mapped light ahead's line once the approach has read it red (red_ahead) for RED_CONFIRM_S, from the last update; None
+    otherwise, and at a flashing red (a stop sign: flashing_red_ahead_m)."""
+    return self.map_ahead.ahead_distance if self.red_ahead and self.red_age >= RED_CONFIRM_S and not self.flashing_red.flashing else None
+
+  def flashing_red_ahead_m(self) -> float | None:
+    """m to the mapped light ahead's line while its approach window reads a flashing red (flashing_red.py), from the last update; None
     otherwise."""
-    return self.map_ahead.ahead_distance if self.red_ahead and self.red_age >= RED_CONFIRM_S else None
+    return self.map_ahead.ahead_distance if self.flashing_red.flashing and self.map_ahead.light_ahead() else None
 
   def fill(self, wfg) -> None:
     m = self.map_ahead

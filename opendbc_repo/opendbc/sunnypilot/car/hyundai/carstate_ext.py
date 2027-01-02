@@ -25,6 +25,7 @@ CAMERA_SIGN_STOP = 8  # CCNC_0x162 SIGNS: the camera sees a stop sign ahead (on 
 SWRC_STALE_FRAMES = 50  # 0.5 s of CarState updates: SWRC_01 arrives at ~5 Hz and on every change, so 0.5 s is > 2 periods
 CUSTOM_BUTTON_PRESSED = 1  # SWRC_01 Audio_CustomSw3Sta while the programmable wheel button is held (only 0 and 1 seen)
 ISLA_SIGN_SCHOOL_CROSSING = 1  # FR_CMR_02_100ms ISLA_AddtnlSign "School Crossing" (1.5 % of moving time; ISLA_SchoolZone never set)
+ISLA_SIGN_CURVES = (26, 27, 28)  # ISLA_AddtnlSign "Right Curve", "Left Curve", "Winding Road": a curve warning sign, whose plaque is an advisory
 
 
 def ccnc_lfa_steering(CP, CP_SP) -> bool:
@@ -102,13 +103,13 @@ class CarStateExt(AdasDrvInterceptorCarState):
     swrc = self._fresh_msg(cp, "SWRC_01_200ms", "Audio_CustomSw3Sta", stale_frames=SWRC_STALE_FRAMES)
     return swrc is not None and swrc["Audio_CustomSw3Sta"] == CUSTOM_BUTTON_PRESSED
 
-  def update_school_sign(self, cp, cp_cam) -> bool:
-    """The camera reports a "School Crossing" sign (FR_CMR_02_100ms ISLA_AddtnlSign == 1) while the message keeps arriving: one input of the
-    speed-limit vote's school-zone rule (openpilot speed_limit/vote.py)."""
+  def update_addtnl_sign(self, cp, cp_cam) -> int:
+    """The camera's additional traffic sign (FR_CMR_02_100ms ISLA_AddtnlSign) while the message keeps arriving, else 0: a "School Crossing"
+    and a curve warning sign are inputs of the speed-limit vote (openpilot speed_limit/vote.py)."""
     if not (self.CP_SP.flags & HyundaiFlagsSP.SPEED_LIMIT_AVAILABLE and self.CP_SP.flags & HyundaiFlagsSP.CCNC):
-      return False
+      return 0
     sign = self._fresh_msg(cp if self.CP.flags & HyundaiFlags.CANFD_LKA_STEER_MSG else cp_cam, "FR_CMR_02_100ms", "ISLA_AddtnlSign")
-    return sign is not None and sign["ISLA_AddtnlSign"] == ISLA_SIGN_SCHOOL_CROSSING
+    return 0 if sign is None else int(sign["ISLA_AddtnlSign"])
 
   def update_speed_limit(self, cp, cp_cam) -> float:
     speed_limit = 0
@@ -216,7 +217,9 @@ class CarStateExt(AdasDrvInterceptorCarState):
                                  self.msg_162["SIGNS"] == CAMERA_SIGN_STOP)
     ret_sp.navSpeedLimit = self.update_nav_speed_limit(cp)
     ret_sp.customButton = self.update_custom_button(cp)
-    ret_sp.speedLimitSchoolSign = self.update_school_sign(cp, cp_cam)
+    addtnl_sign = self.update_addtnl_sign(cp, cp_cam)
+    ret_sp.speedLimitSchoolSign = addtnl_sign == ISLA_SIGN_SCHOOL_CROSSING
+    ret_sp.speedLimitCurveSign = addtnl_sign in ISLA_SIGN_CURVES
     # GV70 CCNC: a long MAIN is its own bit, held until the release; a short MAIN is a ~0.11 s ADAPTIVE_CRUISE_MAIN_BTN pulse
     ret_sp.mainCruiseLong = bool(self.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN", 0))
 
