@@ -312,8 +312,9 @@ class _PlannerLines:
       elif n == "redLightAlert":
         out.red_cue.append(f"{fmt(t)} red cue {_mph(v)} mph a {cs.aEgo:.2f}")
       elif n == "stopSignAlert":
-        sign_m = w.map_ahead.cue_sign_ahead_m()
+        sign_m, flash_m = w.map_ahead.cue_sign_ahead_m(), w.flashing_red_ahead_m()
         mapped = f" map {sign_m:.0f} m" if sign_m is not None and p.stop_cue_helper.camera_marked else ""
+        mapped += f" flashing red {flash_m:.0f} m" if sign_m is None and flash_m is not None else ""
         out.stop_cue.append(f"{fmt(t)} stop sign cue {_mph(v)} mph{mapped}")
       elif n == "brakeNowAlert":
         out.stop_cue.append(f"{fmt(t)} BRAKE! cue {_mph(v)} mph accel {model.action.desiredAcceleration:.2f}")
@@ -673,7 +674,7 @@ VOTE = ("offramp_", "navsnap_", "navdrop_", "bigdrop_", "sl_", "school_", "schoo
 FOLLOW = ("mainlong_ab_", "mainlong_b2_", "mainlong_b3_", "mainlong_b5_", "sloffset_", "overspeed_", "school_ab_", "offramp_", "bigdrop_",
           "sl_b3_")
 STOPS = ("crawl_", "earlystop_", "relaunch_", "cue_", "launch", "gasrelease_", "softstop_", "late_", "stop", "red", "slowgain_", "fcw_")
-CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red")
+CUES = ("cue_", "nocue_", "curvymiss_", "stopsign_", "crawl_ae_", "late_", "stop", "red", "flashred_")
 E2E = ("leaddep_", "lead_depart_", "earlystop_", "crawl_", "relaunch_", "greenchime_")
 SCCV = ("sccv_",)
 

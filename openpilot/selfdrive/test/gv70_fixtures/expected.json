@@ -2132,6 +2132,24 @@
    "5:33.08 a +0.5 e2e v 12.87"
   ]
  },
+ "flashred_17a_1259": {
+  "even_stop": [],
+  "guard": [],
+  "light": [
+   "12:59.78 approach red 27 m",
+   "13:02.53 approach none"
+  ],
+  "map_hold": [],
+  "red_cue": [],
+  "stop_cue": [
+   "13:00.98 stop sign cue 28 mph flashing red 11 m"
+  ],
+  "wfg": [
+   "12:30.88 cross alarm on v 2.77 a 0.23",
+   "12:30.98 cross alarm off v 2.81 a 0.28"
+  ],
+  "yellow": []
+ },
  "gasrelease_91_2803": {
   "early_stop": [],
   "planner": [
