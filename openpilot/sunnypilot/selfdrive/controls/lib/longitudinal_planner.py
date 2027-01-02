@@ -139,7 +139,7 @@ class LongitudinalPlannerSP:
     self.events_sp.clear()
     red = self.red_light_alert_helper
     # the last frame's lookup and light: this frame's needs red.stop_dist
-    red.update(sm, self.events_sp, self.map_stop_sign_ahead_m(), self.map_red_light_ahead_m())
+    red.update(sm, self.events_sp, self.map_cue_stop_ahead_m(), self.map_red_light_ahead_m())
     if self.wait_for_green is not None:
       try:
         self.wait_for_green.update(sm, red.stop_dist)
@@ -151,7 +151,10 @@ class LongitudinalPlannerSP:
     # at a mapped light a red seen only behind the lead counts: it may be the signal's head over the lead's roof
     light_red = w is not None and (w.light_state == TrafficLightState.red or (w.mapped_light and w.light_red_behind_lead))
     self.e2e_alerts_helper.update(sm, self.events_sp, light_red=light_red, mapped_light=w is not None and w.mapped_light)
-    sign_m = None if w is None else w.map_ahead.cue_sign_ahead_m()  # this frame's lookup, a parking lot's stop sign left out
+    # this frame's lookup, a parking lot's stop sign left out; a flashing red is a stop sign (driver 2027-01-02)
+    sign_m = None if w is None else w.map_ahead.cue_sign_ahead_m()
+    if w is not None and sign_m is None:
+      sign_m = w.flashing_red_ahead_m()
     light_m = w.map_ahead.signal_ahead_m() if w is not None and w.map_ahead.light_ahead() else None
     self.stop_cue_helper.update(sm, self.events_sp, red.stop_dist, red.enabled, sign_m, light_m)
     self.over_speed_alert_helper.update(sm, self.resolver.speed_limit_in_force, self.events_sp, self.resolver.speed_limit_last)
@@ -217,6 +220,14 @@ class LongitudinalPlannerSP:
   def map_stop_sign_ahead_m(self) -> float | None:
     """m to a mapped stop sign ahead on a stopping approach, None without one or without the lookup."""
     return None if self.wait_for_green is None else self.wait_for_green.map_ahead.stop_sign_ahead_m()
+
+  def map_cue_stop_ahead_m(self) -> float | None:
+    """map_stop_sign_ahead_m, or m to a mapped light ahead that flashes red (WaitForGreen.flashing_red_ahead_m): the stops the stop-sign cue
+    takes, so a model stop there is not the red cue's. Cues only: the stop-sign hold and stop (stop_sign_stop.py) take mapped signs alone."""
+    if self.wait_for_green is None:
+      return None
+    sign_m = self.wait_for_green.map_ahead.stop_sign_ahead_m()
+    return sign_m if sign_m is not None else self.wait_for_green.flashing_red_ahead_m()
 
   def map_red_light_ahead_m(self) -> float | None:
     """m to the mapped light ahead while traffic_lightd reads it red on the approach, None without one or without the lookup."""

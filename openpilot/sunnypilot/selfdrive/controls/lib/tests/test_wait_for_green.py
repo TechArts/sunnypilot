@@ -32,7 +32,8 @@ class FakeSM:
     self.buttons = ButtonStateTracker()  # selfdrived's, at the carState rate
     self.long_active = True
     self.lead = SimpleNamespace(present=False, dRel=0.0, radarTrackId=-1)
-    self.light = SimpleNamespace(state=State.none, approachState=State.none, redHeads=0)
+    self.light = SimpleNamespace(state=State.none, approachState=State.none, redHeads=0, approachDistance=-1.0, windowRed=0, windowAmber=0,
+                                 windowGreen=0)
     self.light_valid = True
     self.gps_alive = True
     self.points: list = []
@@ -48,7 +49,7 @@ class FakeSM:
 
   @property
   def updated(self):
-    return {'radarTracks': True}
+    return {'radarTracks': True, 'trafficLightSP': True}
 
   @property
   def alive(self):
@@ -859,6 +860,26 @@ class TestRedAhead(WaitForGreenCase):
     assert self.w.red_light_ahead_m() is None
     self.hold(120.0, State.red, self.CONFIRM + 5)
     assert self.w.red_light_ahead_m() == 120.0
+
+  def test_a_flashing_red_is_a_stop_sign_not_a_red_light(self):
+    # the approach state reads red throughout (approach.HOLD_S carries it over the dark phases): 0.5 s lit, 0.6 s dark, as on 17a 13:00
+    d = 60.0
+    for lit_frames, red in ((10, 3), (12, 1), (10, 3), (12, 1), (10, 3)):
+      self.sm.light.windowRed = red
+      self.sm.light.approachDistance = d
+      self.hold(d, State.red, lit_frames)
+      d -= 10.0
+    assert self.w.flashing_red_ahead_m() == d + 10.0
+    assert self.w.red_light_ahead_m() is None
+    self.sm.light.windowRed = 3  # steady from here: after flashing_red.KEEP_S the red light's again
+    self.hold(d, State.red, 40)
+    assert self.w.flashing_red_ahead_m() is None
+    assert self.w.red_light_ahead_m() == d
+
+  def test_a_steady_red_is_no_flashing_red(self):
+    self.sm.light.windowRed, self.sm.light.approachDistance = 3, 60.0
+    self.hold(60.0, State.red, 60)
+    assert self.w.flashing_red_ahead_m() is None and self.w.red_light_ahead_m() == 60.0
 
 
 class TestStopSignAhead(WaitForGreenCase):
